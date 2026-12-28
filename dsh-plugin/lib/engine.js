@@ -63,6 +63,8 @@ import {
   WORK_QUEUE_MAX_WORKER_LIMIT, normalizeWorkPlan, workQueueList, workQueueVerify, workQueueIngestPlan,
   applyWorkPlan,
 } from "./work-queue.js";
+import { scheduleQueueCloseout, recoverQueueCloseouts } from "./queue-closeout.js";
+import { workspaceRootOfCampaign } from "./evidence-path.js";
 import { normalizeExplicitModel, normalizeTaskSchedule, TASK_GATES } from "./task-entry.js";
 import { normalizeProjectSeed } from "./work-projection.js";
 import { loadUiHidden, normalizeHiddenProjectId, normalizeHiddenWorkspaceKey, saveUiHidden } from "./ui-hidden.js";
@@ -6252,7 +6254,7 @@ export class ClusterEngine {
         this._restoreCampaignSnapshot(campaign, snapshot);
         return { ok: false, code: "QUEUE_PERSIST_FAILED", status: 503, error: `复核通过落盘失败：${String(error?.message || error).slice(0, 200)}` };
       }
-      return { ...result, revision: campaign.workQueue.revision, counts: summarizeWorkQueue(campaign)?.counts || null };
+      scheduleQueueCloseout(this, campaign.id); return { ...result, revision: campaign.workQueue.revision, counts: summarizeWorkQueue(campaign)?.counts || null };
     } finally {
       lock.release();
     }
@@ -6371,7 +6373,7 @@ export class ClusterEngine {
         risk: "r1", oracle: "machine", duration: "oneShot", units: record.items.length,
         independentUnits, shape: record.items.every((item) => item.kind === "map") ? "homogeneous" : "heterogeneous",
       },
-      plan: { units, topology: "dynamicDAG", verify: false, maxFixRounds: 0 },
+      plan: { units, topology: "dynamicDAG", verify: true, maxFixRounds: 0 },
       ...(hostModel && typeof hostModel === "object" ? { hostModel } : {}),
       workPlan: {
         planId: record.planId, ...(record.goal ? { goal: record.goal } : {}),
@@ -6537,7 +6539,7 @@ export class ClusterEngine {
         this._restoreCampaignSnapshot(campaign, snapshot);
         return { ok: false, code: "QUEUE_PERSIST_FAILED", status: 503, error: `complete 落盘失败：${String(error?.message || error).slice(0, 200)}` };
       }
-      let verification = null;
+      let verification = null; scheduleQueueCloseout(this, campaign.id);
       if (result.result === "delivered" && !result.replayed) {
         verification = this._scheduleQueueVerification(campaign.id, result.itemId);
       }
@@ -11084,7 +11086,7 @@ export class ClusterEngine {
       );
     }
     // 自动独立 verifier 的持久恢复：delivered + 非终态复核在重启后重派（仅复核，不重跑生产）。
-    const recoveredVerifications = this.quarantined ? [] : this.recoverQueueVerifications();
+    const recoveredVerifications = this.quarantined ? [] : this.recoverQueueVerifications(); recoverQueueCloseouts(this);
     if (recoveredVerifications.length) {
       this.logger(`recovered ${recoveredVerifications.length} pending queue verification(s): `
         + recoveredVerifications.map((entry) => `${entry.taskId}/${entry.itemId}`).join(", "));
@@ -11632,7 +11634,13 @@ export class ClusterEngine {
       ? overrides
       : { models: overrides && typeof overrides === "object" ? overrides : {} };
     // 合并语义：只改传入的模型，不丢其他人工覆盖（多客户端同时保存也不互相覆盖）。
-    const merged = { ...(this.overrides || {}), models: { ...(this.overrides?.models || {}), ...(data.models || {}) } };
+    // 显式 null 表示删除该模型覆盖（面板“清除标记”），避免旧条目的 tier/roles 被合并语义复活。
+    const mergedModels = { ...(this.overrides?.models || {}) };
+    for (const [key, value] of Object.entries(data.models || {})) {
+      if (value === null) delete mergedModels[key];
+      else mergedModels[key] = value;
+    }
+    const merged = { ...(this.overrides || {}), models: mergedModels };
     this.overrides = writeModelOverrides(this.overridesDir(), merged);
     this.store.append("model-profiles.updated", null, { count: Object.keys(this.overrides.models).length });
     // 人工覆盖（尤其 available=false）必须立即生效：不能命中 60s 目录缓存。
@@ -11793,7 +11801,7 @@ export class ClusterEngine {
         let supersededIds = [];
         try { supersededIds = typeof this.supersededAttemptIdsOf === "function" ? this.supersededAttemptIdsOf(producer) : []; } catch { supersededIds = []; }
         const res = validateEvidenceProvenance({
-          evidence: [ref],
+          evidence: [ref], workspaceRoot: workspaceRootOfCampaign(campaign),
           producer: {
             campaignId, unitId: producer.id, attemptId: producer.attemptId || null,
             retryHistory: Array.isArray(producer.retryHistory) ? producer.retryHistory : [],
@@ -11811,7 +11819,7 @@ export class ClusterEngine {
         if (res.ok) { accepted = true; break; }
         for (const problem of res.problems) {
           reasons.push(problem);
-          if (["superseded_attempt", "cross_attempt_forgery", "hash_mismatch"].includes(problem.reason)) sawSupersededOrForgery = true;
+          if (["superseded_attempt", "cross_attempt_forgery", "hash_mismatch", "invalid_path"].includes(problem.reason)) sawSupersededOrForgery = true;
         }
       }
       if (accepted) continue;

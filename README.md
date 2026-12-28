@@ -67,6 +67,12 @@ cd agent-cluster-governance
 - **先人工标记模型强度**：至少一个模型需由人类在「集群治理」面板的「资源 → 模型强度」手动标记 tier（面板右上「资源」按钮 → 模型强度；路径以当前客户端为准）。插件不会按模型名自动推断能力；未标记时自动选型 fail-closed，任务会 `blocked`（强度未标记）。若任务或宿主会话已显式指定模型（且该模型在目录中可用/角色允许），则不走自动选型，也不要求人工 tier 标注；只有需要插件自动选型的节点依赖人工标记的 tier。
 - 其余可选配置以当前面板与 `docs/specs/contracts/` 为准；模型强度与角色手册是实例级共享配置。
 
+## 行为边界（0.2.0 preview）
+
+- **`teamId` 交办不进入独立复核**：向现有团队交办单件走常驻 Leader 的 `kind=completed` 报告与终态回执，不等于 `verified` 或真人 `accepted`；需要逐项独立复核并以 `verified` 收口，请使用 `items` 工作池或 `planId` 工作池。
+- **默认 web profile 的 `ui-cua`**：DSH 0.4 默认 web profile 启用 `ui-cua` 时无需关闭；插件受限节点/成员会自动隐藏或拒绝调用宿主 CUA 工具，宿主无可用拦截手段时节点 fail-closed。未登记的其它 own-scoped 宿主工具仍按 `tool_still_visible` fail-closed。
+- **证据路径**：优先写工作区相对路径；工作区内绝对路径按 realpath 归属规范化后校验，工作区外路径与插件/宿主状态文件不作为交付证据。
+
 ## 方法论（核心文档）
 
 - [SKILL 极简迭代与 bench](docs/implementation/runbooks/skill-prompt-lean-bench.md)：知识边界三分法（已知/未知/不确定必 bench）、三层 bench、多版择优。

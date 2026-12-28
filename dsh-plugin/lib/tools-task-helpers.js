@@ -4,7 +4,7 @@
  * 从 tools.js 下沉；函数显式接收 engine/exec/rows 等依赖，不反向 import tools.js。
  */
 import { resolve as resolvePath } from "node:path";
-import { deriveCampaignState } from "./state-view.js";
+import { deriveCampaignState, canonicalPath } from "./state-view.js";
 import { projectTaskCard } from "./task-entry.js";
 import { projectOwnerToolCallerSessionId } from "./tools-common.js";
 
@@ -41,7 +41,7 @@ export function taskWorkspaceInfo(sources) {
 
 export function taskPathMatches(left, right) {
   if (!left || !right) return false;
-  try { return resolvePath(left) === resolvePath(right); } catch { return left === right; }
+  try { return (canonicalPath(left) || resolvePath(left)) === (canonicalPath(right) || resolvePath(right)); } catch { return left === right; }
 }
 
 export function taskMatchesWorkspace(sources, context) {

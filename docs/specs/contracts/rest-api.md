@@ -93,8 +93,10 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 | 25 | POST | `/api/values` | **human** | 人类面板保存/恢复六条价值观覆盖层（2026-12-21；见 §5.15） |
 | 26 | POST | `/api/standing-rules` | **human** | 人类面板保存/恢复常驻红线标题与原文覆盖层（2026-12-21；见 §5.16） |
 | 27 | POST | `/api/projects/parallelism` | **human** | 按项目配置默认并行度限额（默认 5，落到 `project-parallelism.json`，只影响之后新增常驻团队；见 §5.17） |
+| 28 | POST | `/api/capacity` | **human** | 修改全局调度容量 `effectiveK`（仅影响之后的新派发；见 `policy-schema-v3.md`） |
+| 29 | POST | `/api/supervisors/archive` | **human** | 归档/取消归档监工/会话（只写归档表，不动 campaign/账本/会话） |
 
-本表未逐行列出的新增端点（如 `/api/workbench`、`/api/workbench/project`、`/api/workbench/seat`、`/api/campaign/archive|unarchive|abandon`、`/api/campaign/budget/adjust`、`/api/projects/hide`、`/api/native-subagent/message|interrupt`、`/api/projects/parallelism` 等）见 §7 与正文；路由名以当前 `lib/server.js` 为准。
+本表未逐行列出的新增端点（如 `/api/workbench`、`/api/workbench/project`、`/api/workbench/seat`、`/api/campaign/archive|unarchive|abandon`、`/api/campaign/budget/adjust`、`/api/projects/hide`、`/api/native-subagent/message|interrupt` 等）见 §7 与正文；路由名以当前 `lib/server.js` 为准。
 
 **没有** `GET /api/approvals`：审批不存在独立集合端点，读路径是 `GET /api/campaign` 的 `detail.approvals / approvalRequests / grants` 与 `GET /api/state` 的 `attention/queue/seat`。
 

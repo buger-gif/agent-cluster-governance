@@ -10,6 +10,8 @@
  * 旧快照读时归一（deriveCampaignState 为纯函数、不改入参），写入前经 ensureSchemaV2
  * 落 schemaVersion:2；不做批量迁移。
  */
+import { normalizeRelPath, normalizeEvidencePath } from "./evidence-path.js";
+export { normalizeRelPath, canonicalPath } from "./evidence-path.js";
 
 export const SCHEMA_VERSION = 2;
 
@@ -179,7 +181,7 @@ function fixRoundSummaryOf(campaign) {
  * node.result.structured.pass/groupAccepted 只是回执原文，不是验收结论。
  */
 export function deriveAcceptance(campaign) {
-  const units = Array.isArray(campaign?.units) ? campaign.units.filter(isObject) : [];
+  const units = (Array.isArray(campaign?.units) ? campaign.units : []).filter((unit) => isObject(unit) && !(unit.supervision === true || unit.production === false));
   const total = units.length;
   const acceptedIds = [];
   const rejectedIds = [];
@@ -601,22 +603,6 @@ export function attemptRootOf({ campaignId, unitId, attemptId }) {
   return `${ATTEMPT_ROOT_PREFIX}/${safe(campaignId)}/${safe(unitId)}/${safe(attemptId)}`;
 }
 
-/** 规范化 workspace 相对路径；返回 null 表示非法（绝对路径/盘符/.. 逃逸/反斜杠）。 */
-export function normalizeRelPath(raw) {
-  if (typeof raw !== "string") return null;
-  let p = raw.trim().replace(/\\/g, "/");
-  if (!p || p.startsWith("/") || /^[a-zA-Z]:/.test(p) || p.startsWith("~")) return null;
-  p = p.replace(/^\.\//, "").replace(/\/+/g, "/");
-  const parts = [];
-  for (const seg of p.split("/")) {
-    if (!seg || seg === ".") continue;
-    if (seg === "..") return null;
-    parts.push(seg);
-  }
-  if (!parts.length) return null;
-  return parts.join("/");
-}
-
 function pathWithin(root, path) {
   const r = root.endsWith("/") ? root : `${root}/`;
   return path === root || path.startsWith(r);
@@ -650,7 +636,7 @@ export function validateEvidenceProvenance({
   verifier = null,
   writeScopes = [],
   manifest = null,
-  readOnlyRoots = [],
+  readOnlyRoots = [], workspaceRoot = null,
 } = {}) {
   const problems = [];
   const accepted = [];
@@ -670,17 +656,17 @@ export function validateEvidenceProvenance({
   const scopes = flattenScopes(writeScopes)
     .map(scopePathOf)
     .filter((p) => typeof p === "string" && p.trim().length > 0)
-    .map((p) => normalizeRelPath(p.trim().replace(/\/\*\*?$/, ""))).filter(Boolean);
+    .map((p) => normalizeEvidencePath(p.trim().replace(/\/\*\*?$/, ""), workspaceRoot)).filter(Boolean);
   const manifestMap = new Map();
   if (manifest) {
     const list = Array.isArray(manifest) ? manifest : (Array.isArray(manifest.artifacts) ? manifest.artifacts : []);
     for (const item of list) {
       if (!isObject(item)) continue;
-      const p = normalizeRelPath(item.path);
+      const p = normalizeEvidencePath(item.path, workspaceRoot);
       if (p) manifestMap.set(p, { hash: text(item.hash) || null, attemptId: text(item.attemptId) || text(item.producerAttemptId) || null });
     }
   }
-  const rawReadRoots = (Array.isArray(readOnlyRoots) ? readOnlyRoots : [readOnlyRoots]).map((p) => normalizeRelPath(String(p || "").replace(/\/\*\*?$/, ""))).filter(Boolean);
+  const rawReadRoots = (Array.isArray(readOnlyRoots) ? readOnlyRoots : [readOnlyRoots]).map((p) => normalizeEvidencePath(String(p || "").replace(/\/\*\*?$/, ""), workspaceRoot)).filter(Boolean);
   // W70-1：上游 producer 当前 attempt 根与 verifier 自身 attempt 根天然可读（不要求证据落 verifier 根）。
   const readRoots = [...new Set([...rawReadRoots, ...(producerCurrentRoot ? [producerCurrentRoot] : []), ...(verifierOwnRoot ? [verifierOwnRoot] : [])])];
 
@@ -691,9 +677,9 @@ export function validateEvidenceProvenance({
     const type = text(ref.type) || "file";
     if (type !== "file") { accepted.push(ref); continue; }
     const rawRef = text(ref.ref) || text(ref.path) || "";
-    const path = normalizeRelPath(rawRef);
+    const path = normalizeEvidencePath(rawRef, workspaceRoot);
     if (!path) {
-      problems.push({ ref: rawRef, reason: "invalid_path", message: "证据路径非法（绝对路径/.. 逃逸/空路径）" });
+      problems.push({ ref: rawRef, reason: "invalid_path", message: "证据路径非法（工作区外绝对路径/.. 逃逸/空路径）" });
       continue;
     }
     const declaredAttempt = evidenceAttemptId(ref);

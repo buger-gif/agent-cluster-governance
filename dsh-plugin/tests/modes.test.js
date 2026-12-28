@@ -410,6 +410,11 @@ test("modes: 模型覆盖写入是合并而非整体覆盖，空表不会清掉�
     await engine.saveModelOverrides({ "deepseek-official/deepseek-v4.1-flash": { tier: 2 } });
     assert.equal(engine.overrides.models["deepseek-official/deepseek-v4.1-flash"].tier, 2);
     assert.equal(engine.overrides.models["moonshot/kimi-k3"].tier, 3);
+    // 清除标记：显式 null 删除单条覆盖，其余模型覆盖保留。
+    await engine.saveModelOverrides({ models: { "moonshot/kimi-k3": null } });
+    assert.equal(engine.overrides.models["moonshot/kimi-k3"], undefined);
+    assert.equal(engine.overrides.models["deepseek-official/deepseek-v4.1-flash"].tier, 2);
+    assert.equal(engine.overrides.models["minimax/minimax-m4"].maxParallel, 2);
   } finally {
     cleanup();
   }

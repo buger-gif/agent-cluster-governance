@@ -471,7 +471,7 @@ export function acceptedCell(campaign, cell) {
  * 只是「未验证」，绝不构成通过：即使快照被伪造成 accepted，也不得据此收口。
  */
 export function missionComplete(campaign) {
-  const units = campaign && Array.isArray(campaign.units) ? campaign.units : [];
+  const units = (campaign && Array.isArray(campaign.units) ? campaign.units : []).filter((unit) => !(unit && (unit.supervision === true || unit.production === false)));
   if (units.length === 0) return { ok: false, reason: "requirements is empty" };
   const mode = campaign?.verification?.mode;
   const selfDeclared = mode === "lead-self"

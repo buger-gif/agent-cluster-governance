@@ -54,6 +54,13 @@ cd agent-cluster-governance
 
 安装后 Web GUI 出现「集群治理」入口（当前布局：左侧「全局面板」→「集群治理」；具体以当前客户端为准）。安装/升级/回滚只走上述官方安装通道，不手改 profile 或产物。首次使用需由人类在面板「资源 → 模型强度」手动标记至少一个可用模型的强度；未标记模型不参与自动选型。若任务或宿主会话已显式指定模型（且该模型在目录中可用、角色允许），则不走自动选型，也不要求人工 tier 标注；只有需要插件自动选型的节点依赖人工标记的 tier。其余常规使用无需额外配置；可选配置键以 `dsh-plugin/lib/index.js` 的 `RUNTIME_CONFIG_KEYS` 为准，`stateDir` 默认 `<DSH_HOME>/storages/agent-cluster`。
 
+## 行为边界（0.2.0 preview）
+
+- **`teamId` 交办不进入独立复核**：向现有团队交办单件走常驻 Leader 的 `kind=completed` 报告与终态回执，不等于 `verified` 或真人 `accepted`，不进入工作池的独立复核生命周期。需要逐项独立复核并以 `verified` 收口，请使用 `items` 工作池或 `planId` 工作池。
+- **默认 web profile 的 `ui-cua`**：DSH 0.4 默认 web profile 启用 `ui-cua` 时无需关闭；插件受限节点/成员会自动隐藏或拒绝调用宿主 CUA 工具（`cua` / `cua_run_code`），宿主无可用拦截手段时节点 fail-closed，不会带着可调用 CUA 启动。未登记的其它 own-scoped 宿主工具仍按 `tool_still_visible` fail-closed。
+- **证据路径**：文件证据优先写工作区相对路径；工作区内绝对路径会先按 realpath 归属规范化再校验，工作区外路径、插件/宿主状态文件与账本不作为交付证据。`..` 逃逸、跨 attempt、superseded 与 manifest hash 不一致仍拒绝。
+- **工作池收口**：`items` 工作池的所有生产项由独立 verifier 复核为 `verified`、监督项已交付后，campaign 级收口自动完成并进入既有 `finalize`；真人 gate 不会被绕过。仍有未收口项时保持运行，由 Leader 用 `next` 推进。
+
 ## 面板与状态
 
 - 面板是只读观察与人工关口入口，优先读取同源 `/api/workbench`（详情按需懒加载；旧服务端回退时才读 `/api/state`），展示项目、工作卡、证据指针与人类需要拍板的事项；具体可见项以当前面板实现和 0045 验收为准。面板只做展示与同源 POST，不做业务判断。

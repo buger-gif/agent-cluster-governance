@@ -104,6 +104,7 @@ test("NODE_DENIED_TOOLS：冻结、去重、覆盖人类入口/绕道消息/未�
     "send_message", "session_send", "session_list", "list_agents", "im_watch",
     "subagent", "subagent_fork", "workflow", "schedule_create", "schedule_edit",
     "cluster_peers", "cluster_peer_send", "cluster_team", "cluster_task",
+    "cua", "cua_run_code",
   ]) {
     assert.ok(NODE_DENIED_TOOLS.includes(name), `应裁掉 ${name}`);
   }
@@ -119,6 +120,7 @@ test("NODE_DENIED_TOOLS：冻结、去重、覆盖人类入口/绕道消息/未�
   }
   const grouped = Object.values(NODE_DENIED_TOOL_GROUPS).flat();
   assert.equal(new Set(grouped).size, NODE_DENIED_TOOLS.length, "分组与总表一致且不重叠");
+  assert.deepEqual([...NODE_DENIED_TOOL_GROUPS.computerUse], ["cua", "cua_run_code"]);
 });
 
 // ---------------------------------------------------------------------------
@@ -289,6 +291,35 @@ test("applyNodeSurface：agent 自有作用域工具（subagent）restrict 报�
   assert.match(denial.reason, /禁止调用 subagent/);
   assert.deepEqual(denial.info, { name: "AbortError", code: "ABORTED_BEFORE_DISPATCH" });
   assert.equal(tools.guardReason({ name: "workflow", agent }), undefined);
+});
+
+test("applyNodeSurface：DSH 0.4 ui-cua 的 own-scoped cua/cua_run_code 走调用期 guard 拒绝，不报 tool_still_visible", async () => {
+  const host = createHost();
+  const cua = new Set(["cua", "cua_run_code"]);
+  const guards = [];
+  const tools = {
+    restrict() { return () => {}; },
+    get(name) { return cua.has(name) ? { name } : undefined; },
+    guard(fn) { guards.push(fn); return () => {}; },
+    checkGuards(exec) {
+      for (const fn of guards) {
+        const verdict = fn(exec);
+        if (verdict) return verdict;
+      }
+      return undefined;
+    },
+  };
+  const agent = { id: "a1", ctx: { tools } };
+  host.services.get("sessionController").resolveAgent = async () => ({ agent });
+  const receipt = await applyNodeSurface({ ctx: host.ctx, sessionId: "s1" });
+  assert.deepEqual([...receipt.guarded].sort(), ["cua", "cua_run_code"]);
+  for (const name of ["cua", "cua_run_code"]) {
+    const denial = tools.checkGuards({ name, agent });
+    assert.match(denial.reason, /禁止调用/);
+    assert.deepEqual(denial.info, { name: "AbortError", code: "ABORTED_BEFORE_DISPATCH" });
+    assert.equal(receipt.verifiedAbsent.includes(name), false);
+  }
+  assert.equal(tools.checkGuards({ name: "read", agent }), undefined);
 });
 
 test("applyNodeSurface：作用域没有 get 可回读时如实记 unverified，不伪造已复核", async () => {

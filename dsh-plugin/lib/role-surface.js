@@ -13,7 +13,7 @@
 import { roleRule } from "./role-rules.js";
 import {
   narrowTaskParameters, MANAGED_ROLE_ALLOW_CANDIDATES, PRE_OWNER_TASK_ACTIONS,
-  ORDINARY_GOVERNANCE_DENY, PRE_OWNER_GOVERNANCE_DENY,
+  ORDINARY_GOVERNANCE_DENY, PRE_OWNER_GOVERNANCE_DENY, CUA_HOST_TOOLS,
 } from "./role-tool-profile.js";
 import { createLeaderSendMessageGuard } from "./node-surface.js";
 import { valuesRoleBlock } from "./values-core.js";
@@ -607,14 +607,14 @@ export function mustHideProbesFor(profileKey, allow = MANAGED_ROLE_ALLOW_CANDIDA
   else if (profileKey === "leader" || profileKey === "campaignLead") {
     probes = new Set([
       ...common, "session_send", "session_list", "workspace_open", "skill", "im_watch",
-      "schedule_create", "schedule_edit", "schedule_list", "schedule_view", "ask_user_question", "present",
+      "schedule_create", "schedule_edit", "schedule_list", "schedule_view", "ask_user_question", "present", ...CUA_HOST_TOOLS,
     ]);
   } else {
     probes = new Set([
       ...common, "subagent", "subagent_fork", "send_message", "list_agents", "wait_agent", "list_subagent_models",
       "session_send", "session_list", "workspace_open", "workspace_list", "skill", "im_watch", "im_memory",
       "schedule_create", "schedule_edit", "schedule_list", "schedule_view", "present", "ask_user_question", "todo_write",
-      "cluster_team", "cluster_peers", "cluster_peer_send",
+      "cluster_team", "cluster_peers", "cluster_peer_send", ...CUA_HOST_TOOLS,
     ]);
     if (!["reduce", "supervisor", "auditor"].includes(profileKey)) probes.add("cluster_task");
     if (profileKey === "workerReadonly" || profileKey === "verifier" || profileKey === "supervisor" || profileKey === "auditor") {
@@ -634,12 +634,10 @@ export function residualGuardTargets(profileKey, residualNames, allow = MANAGED_
 /** 回读残留的统一收口：allow 内工具永不算 unexpected、永不加 residual guard；其余残留按 strict 语义抛错/拦截。 */
 function finalizeResidualVisibility({ profileKey, allow, tools, strict, residualVisible, batch, guarded, softIssues }) {
   const allowSet = new Set(nameList(allow));
-  const ownExempt = new Set(["subagent", "list_subagent_models", "send_message", "list_agents"]);
+  const ownExempt = new Set(["subagent", "list_subagent_models", "send_message", "list_agents", ...CUA_HOST_TOOLS]);
   const unexpected = residualVisible.filter((name) => !allowSet.has(name) && !ownExempt.has(name));
-  if (strict && unexpected.length > 0) {
-    throw Object.assign(new Error(`裁剪后仍可见禁用工具：${unexpected.join(", ")}`),
-      { code: "tool_still_visible", residualVisible: [...unexpected] });
-  }
+  const failVisible = (names) => { throw Object.assign(new Error(`裁剪后仍可见禁用工具：${names.join(", ")}`), { code: "tool_still_visible", residualVisible: [...names] }); };
+  if (strict && unexpected.length > 0) failVisible(unexpected);
   const guardCandidates = strict ? residualVisible.filter((name) => ownExempt.has(name)) : residualVisible;
   const toGuard = residualGuardTargets(profileKey, guardCandidates, allow);
   let unguardedResidual = residualGuardTargets(profileKey, residualVisible, allow);
@@ -652,6 +650,8 @@ function finalizeResidualVisibility({ profileKey, allow, tools, strict, residual
     guarded.push(...toGuard);
   }
   if (strict) { const guardedSet = new Set(guarded); unguardedResidual = unguardedResidual.filter((name) => !guardedSet.has(name)); }
+  // 已知 CUA 工具必须真正被 guard 拒掉；缺 tools.guard 时仍 fail-closed，不携带可调用 CUA 启动节点。
+  if (strict) { const unguardedCua = unguardedResidual.filter((name) => CUA_HOST_TOOLS.includes(name)); if (unguardedCua.length > 0) failVisible(unguardedCua); }
   if (toGuard.length > 0 || unguardedResidual.length > 0) softIssues.push(`residual_visible_guarded:${toGuard.join(",") || unguardedResidual.join(",")}`);
   return unguardedResidual;
 }

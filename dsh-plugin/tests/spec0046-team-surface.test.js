@@ -24,11 +24,13 @@ const WORKER_HIDE_PROBES = [
   "session_send", "session_list", "workspace_open", "workspace_list", "skill", "im_watch", "im_memory",
   "schedule_create", "schedule_edit", "schedule_list", "schedule_view", "present", "ask_user_question", "todo_write",
   "cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send",
+  "cua", "cua_run_code",
 ];
 const LEADER_HIDE_PROBES = [
   "plugin_manager", "cordis_inspect", "get_goal", "create_goal", "update_goal",
   "session_send", "session_list", "workspace_open", "skill", "im_watch",
   "schedule_create", "schedule_edit", "schedule_list", "schedule_view", "ask_user_question", "present",
+  "cua", "cua_run_code",
 ];
 
 const CLUSTER_TASK_BASE = {

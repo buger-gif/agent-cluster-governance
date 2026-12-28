@@ -13082,11 +13082,12 @@
     if (!key || dock.modelSaving) return;
     var models = cloneOverrides();
     if (patch === null) {
-      delete models[key];
+      // 服务端 /api/models 是合并语义，必须用显式 null 表示删除该模型覆盖；只从请求体删键会被旧值合并回来。
+      models[key] = null;
     } else {
       var next = mergeOverride(models[key], patch);
       if (Object.keys(next).length) models[key] = next;
-      else delete models[key];
+      else models[key] = null;
     }
     dock.modelSaving = key;
     dock.modelsError = null;

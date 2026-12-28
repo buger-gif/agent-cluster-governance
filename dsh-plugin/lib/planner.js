@@ -255,12 +255,12 @@ function nodeDoneWhenLines(campaign, node) {
 function nodeAttemptBoundaryLines(node, attemptRoot) {
   if (!attemptRoot) return [];
   if (node.kind === "verify" || node.kind === "audit") {
-    return ["可读边界：只读共享输入 + 上游 producer 当前 attempt 输出 + 自身 attempt 根；只排除同一 unit/producer 已被 superseded 的旧 attempt 产物；跨 attempt 伪造路径一律拒绝。证据可引用上游 producer 当前 attempt 的产物路径，不要求落在自己的 attempt 根。"];
+    return ["可读边界：只读共享输入 + 上游 producer 当前 attempt 输出 + 自身 attempt 根；只排除同一 unit/producer 已被 superseded 的旧 attempt 产物；跨 attempt 伪造路径一律拒绝。证据可引用上游 producer 当前 attempt 的产物路径，不要求落在自己的 attempt 根。证据路径：文件证据优先写工作区相对路径（工作区内绝对路径会被规范化）；工作区外路径、插件/宿主状态文件与账本不作为证据。"];
   }
   // 0047 G10：删除项目专属硬编码目录（apps/<app>/、work/probes/<app>/ 等），只留通用边界。
   return [
     "attempt 根用途：仅作本次 attempt 的附加工作/交接产物区，不覆盖声明的 writeScope 或任务/项目规则明确指定的路径；声明范围内路径照常使用。",
-    "provenance：文件证据必须位于声明 writeScope 或本次 attempt 根/产物 manifest 内；不得引用自己或其他 unit 已 superseded 的旧 attempt 产物，不得伪造别家 attempt 路径。",
+    "provenance：文件证据必须位于声明 writeScope 或本次 attempt 根/产物 manifest 内；优先写工作区相对路径，工作区外路径与插件/宿主状态文件不作为证据；不得引用自己或其他 unit 已 superseded 的旧 attempt 产物，不得伪造别家 attempt 路径。",
   ];
 }
 

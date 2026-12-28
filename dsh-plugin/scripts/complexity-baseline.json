@@ -470,10 +470,6 @@
       "cc": 49,
       "lines": 45
     },
-    "web/panel-model.js::buildQuestionReply": {
-      "cc": 49,
-      "lines": 43
-    },
     "lib/node-surface.js::applyNodeSurfaceSync": {
       "cc": 48,
       "lines": 137

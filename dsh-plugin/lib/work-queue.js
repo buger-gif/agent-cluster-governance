@@ -471,7 +471,7 @@ export function applyWorkPlan(campaign, { plan, now = new Date().toISOString() }
       state: "open", attempt: 0, currentClaimId: null, createdAt: now, updatedAt: now, result: null, inputHash: "",
     };
     if (node.id !== item.id) item.nodeId = node.id;
-    if (item.kind === "supervise") { item.readOnly = true; item.production = false; item.supervision = true; }
+    if (item.kind === "supervise") { item.readOnly = true; item.production = false; item.supervision = true; node.supervision = true; node.readOnly = true; node.production = false; }
     const plannedWriteScope = item.kind === "supervise" ? [] : [...(source.writeScope || [])];
     const isolatedScope = item.kind === "supervise" ? [] : queueItemWriteScope(campaign, item.id);
     if (item.kind !== "supervise" && !isolatedScope.length) return planFailure("QUEUE_INPUT_INVALID", 422, `无法为 WorkPlan item ${item.id} 生成隔离写域。`);
@@ -482,7 +482,7 @@ export function applyWorkPlan(campaign, { plan, now = new Date().toISOString() }
     node.writeScope = [...isolatedScope];
     node.title = node.title || item.title;
     const unit = (campaign.units || []).find((entry) => entry && entry.id === node.id);
-    if (unit) unit.writeScope = [...node.writeScope];
+    if (unit) { unit.writeScope = [...node.writeScope]; unit.supervision = item.kind === "supervise"; unit.readOnly = item.kind === "supervise"; unit.production = item.kind !== "supervise"; }
     queue.order.push(item.id);
     queue.items[item.id] = item;
   }

@@ -7,7 +7,7 @@ import {
   workQueueNext, workQueueComplete, workQueueVerify, summarizeWorkQueue, workQueueList,
 } from "../lib/work-queue.js";
 import { projectTaskCard } from "../lib/task-entry.js";
-import { makeEngine, makeRunner, withTempDir, baseRequest } from "./fake-runner.mjs";
+import { makeEngine, makeRunner, withTempDir, baseRequest, waitFor } from "./fake-runner.mjs";
 
 const T0 = "2026-01-01T00:00:00.000Z";
 const T1 = Date.parse("2026-01-01T00:00:01.000Z");
@@ -224,6 +224,12 @@ test("WorkPlan：ingest 直接登记（无复核/修订），start(planId) 直�
     const final = summarizeWorkQueue(run);
     assert.equal(final.counts.verified, 2);
     assert.equal(final.counts.accepted, 0);
+    await waitFor(() => engine.store.getCampaign(run.id).status === "completed", { label: "WorkPlan 池全部 verified 后自动收口" });
+    const closed = engine.store.getCampaign(run.id);
+    assert.equal(closed.mission.ok, true);
+    assert.equal(closed.verification.mode, "independent");
+    assert.ok(closed.nodes.filter((node) => node.kind === "verify").every((node) => node.status === "completed"));
+    assert.equal(closed.nodes.some((node) => ["pending", "running", "queued"].includes(node.status)), false);
   } finally {
     engine.disposed = true;
     cleanup();

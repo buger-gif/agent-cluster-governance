@@ -1,5 +1,5 @@
 import { roleForNode, roleRule, nodeVisibleTools } from "./role-rules.js";
-import { narrowTaskParameters, PRE_OWNER_TASK_ACTIONS } from "./role-tool-profile.js";
+import { narrowTaskParameters, PRE_OWNER_TASK_ACTIONS, CUA_HOST_TOOLS } from "./role-tool-profile.js";
 import { valuesRoleBlock } from "./values-core.js";
 
 /**
@@ -59,9 +59,9 @@ const TEAM_MANAGEMENT = ["cluster_team"];
 /** 任务入口：节点不得从 cluster_task 反向指挥项目，具体动作由工具按角色拒绝。 */
 const GOVERNANCE = ["cluster_task"];
 
-/** 节点会话必须裁掉的工具名（冻结；新增交互类工具时同步这里并补测试）。 */
+/** 节点会话必须裁掉的工具名（冻结；含宿主 CUA own 工具；新增交互类工具时同步这里并补测试）。 */
 export const NODE_DENIED_TOOLS = Object.freeze([
-  ...HUMAN_FACING, ...BYPASS_MESSAGING, ...UNMANAGED_FANOUT, ...PEER_COMM, ...TEAM_MANAGEMENT, ...GOVERNANCE,
+  ...HUMAN_FACING, ...BYPASS_MESSAGING, ...UNMANAGED_FANOUT, ...PEER_COMM, ...TEAM_MANAGEMENT, ...GOVERNANCE, ...CUA_HOST_TOOLS,
 ]);
 
 export const NODE_DENIED_TOOL_GROUPS = Object.freeze({
@@ -70,7 +70,7 @@ export const NODE_DENIED_TOOL_GROUPS = Object.freeze({
   unmanagedFanout: Object.freeze([...UNMANAGED_FANOUT]),
   peerComm: Object.freeze([...PEER_COMM]),
   teamManagement: Object.freeze([...TEAM_MANAGEMENT]),
-  governance: Object.freeze([...GOVERNANCE]),
+  governance: Object.freeze([...GOVERNANCE]), computerUse: Object.freeze([...CUA_HOST_TOOLS]),
 });
 
 export const NODE_SURFACE_CODE = "node_surface_unavailable";

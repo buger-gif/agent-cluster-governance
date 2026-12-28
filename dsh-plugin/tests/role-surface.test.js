@@ -512,3 +512,67 @@ test("同画像提前返回不跳过 degradedIssues：上次软降级装的 preO
   assert.equal(f.tools._stats().activeRestricts, 1, "重试后 restrict 不叠层");
   c.dispose();
 });
+
+test("DSH 0.4 ui-cua：受限角色面把 own-scoped cua/cua_run_code 记为 guarded 并调用期拒绝，不再报 tool_still_visible", () => {
+  const cuaOwn = ["cua", "cua_run_code"].map((name) => ({ name, description: "host computer use" }));
+  for (const profileKey of ["worker", "workerReadonly", "verifier", "leader", "supervisor"]) {
+    const f = makeFakeTools({ extraOwnTools: cuaOwn });
+    const r = applyManagedWhitelistSync({ ctx: f.agent.ctx, agent: f.agent, profileKey });
+    assert.equal(r.ok, true, `${profileKey}: ${r.error || r.reason}`);
+    for (const name of ["cua", "cua_run_code"]) {
+      assert.ok(r.guarded.includes(name), `${profileKey}: ${name} 记入 guarded`);
+      assert.equal(r.residualVisible.includes(name), false, `${profileKey}: strict 模式 guarded 工具不再算未处理 residual`);
+      const verdict = f.tools.checkGuard({ name, arguments: {} });
+      assert.ok(verdict, `${profileKey}: ${name} 调用被 guard 拒绝`);
+      assert.equal(verdict.info?.code, "ROLE_TOOL_DENIED");
+      assert.match(verdict.reason, /当前角色不支持调用/);
+    }
+    const allow = MANAGED_ROLE_ALLOW_CANDIDATES[profileKey];
+    for (const name of allow.filter((tool) => ["read", "bash", "glob", "grep"].includes(tool))) {
+      assert.notEqual(f.tools.get(name), undefined, `${profileKey}: allow 工具 ${name} 仍可见`);
+      assert.equal(f.tools.checkGuard({ name, arguments: {} }), undefined, `${profileKey}: allow 工具 ${name} 不被 guard 误伤`);
+    }
+    assert.equal(r.guarded.some((name) => allow.includes(name)), false, `${profileKey}: allow 工具不进 guarded`);
+  }
+});
+
+test("DSH 0.4 ui-cua 处理不豁免未知 own-scoped residual：strict 仍 tool_still_visible 并回滚", () => {
+  const f = makeFakeTools({
+    extraOwnTools: [
+      { name: "cua_run_code", description: "host computer use" },
+      { name: "mystery_own_tool", description: "unknown own tool" },
+    ],
+  });
+  const r = applyManagedWhitelistSync({ ctx: f.agent.ctx, agent: f.agent, profileKey: "worker" });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, "tool_still_visible");
+  assert.deepEqual(r.missing, ["mystery_own_tool"]);
+  assert.equal(f.tools._stats().activeRestricts, 0, "失败回滚不留 restrict 层");
+  assert.equal(f.tools._stats().guardCount, 0, "失败回滚不留 guard");
+});
+
+test("DSH 0.4 ui-cua：宿主没有 tools.guard 时受限角色仍 fail-closed，不携带可调用 CUA 工具启动", () => {
+  const f = makeFakeTools({ extraOwnTools: [{ name: "cua_run_code", description: "host computer use" }] });
+  f.tools.guard = undefined;
+  const r = applyManagedWhitelistSync({ ctx: f.agent.ctx, agent: f.agent, profileKey: "worker" });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, "tool_still_visible");
+  assert.ok(r.missing.includes("cua_run_code"));
+  assert.equal(f.tools._stats().activeRestricts, 0, "失败回滚不留 restrict 层");
+});
+
+test("Owner/普通会话不因 ui-cua 扩权或误伤：Owner allow 不扩，ordinary 保留宿主自有工具面", () => {
+  const owner = makeFakeTools({ extraOwnTools: [{ name: "cua_run_code", description: "host computer use" }] });
+  const ro = applyManagedWhitelistSync({ ctx: owner.agent.ctx, agent: owner.agent, profileKey: "projectOwner" });
+  assert.equal(ro.ok, true, ro.error);
+  assert.equal(ro.allow.includes("cua_run_code"), false, "不得把 CUA 加入 Owner allow");
+  assert.equal(ro.allow.includes("cua"), false);
+  assert.ok(owner.tools.checkGuard({ name: "cua_run_code", arguments: {} }), "既有 residual guard 行为保持：Owner 残留 CUA 仍被拒");
+
+  const ordinary = makeFakeTools({ extraOwnTools: [{ name: "cua_run_code", description: "host computer use" }] });
+  const rord = applyManagedWhitelistSync({ ctx: ordinary.agent.ctx, agent: ordinary.agent, profileKey: "ordinary" });
+  assert.equal(rord.ok, true, rord.error);
+  assert.equal(rord.guarded.includes("cua_run_code"), false, "普通会话不加 residual guard");
+  assert.notEqual(ordinary.tools.get("cua_run_code"), undefined, "普通会话保留宿主自有工具");
+  assert.equal(ordinary.tools.checkGuard({ name: "cua_run_code", arguments: {} }), undefined);
+});

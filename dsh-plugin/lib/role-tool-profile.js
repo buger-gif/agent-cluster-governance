@@ -66,7 +66,7 @@ export const BASE_WORK_TOOLS = Object.freeze([
 export const READONLY_WORK_TOOLS = Object.freeze(["bash", "read", "glob", "grep"]);
 
 export const VERIFIER_TOOLS = Object.freeze(["bash", "read", "grep", "glob"]);
-
+export const CUA_HOST_TOOLS = Object.freeze(["cua", "cua_run_code"]); // DSH 0.4 ui-cua（@deepseek-ai/dsh-cua）：program=`cua_run_code` / raw=`cua`，agent own 层注册，restrict 裁不掉只能 guard
 /**
  * 受管角色白名单候选表（restrict({ allow }) 用；own 层窄 cluster_task 另由注册保证）。
  * projectOwner / leader 保留 web_fetch/web_search 供只读取证（若 profile 挂载且为继承工具）。
