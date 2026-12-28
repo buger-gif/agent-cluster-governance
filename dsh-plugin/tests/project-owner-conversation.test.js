@@ -110,6 +110,7 @@ test("会话指令解析：完整命令可识别，普通长句与误触不匹�
     ["已读 rep-1", { action: "ack_report", target: "rep-1" }],
     ["回答 批准", { action: "answer", target: null, answer: "批准" }],
     ["选择 q-abcdef01 批准", { action: "answer", target: "q-abcdef01", answer: "批准" }],
+    ["回答 q-abcdef01", null],
     ["验收通过", { action: "accept_delivery", target: null }],
     ["通过验收 c-1", { action: "accept_delivery", target: "c-1" }],
     ["拒收 c-1 证据不足", { action: "reject_delivery", raw: "c-1 证据不足" }],
@@ -240,6 +241,38 @@ test("多目标不误批：存在两个待批任务时，无目标「批准」�
   assert.equal(pendingCount(), 1);
 });
 
+test("排队消息：inserted 阶段不执行；编辑后 claimed 只按最终文本执行一次；同 id 重放无效", async (t) => {
+  const env = await makeConversationEnv(t);
+  const first = await startGated(env, { objective: "排队审批一", gates: ["high_risk"] });
+  const second = await startGated(env, { objective: "排队审批二", gates: ["high_risk"] });
+  const granted = (id) => env.engine.humanGateGranted(env.engine.store.getCampaign(id), "high_risk");
+
+  // 插入阶段消息仍可被编辑/删除：不得提前批准。
+  const inserted = await env.engine.handleProjectOwnerInbound({
+    sessionId: OWNER, phase: "inserted", message: ownerMessage(`批准 ${first}`, "m-edit"),
+  });
+  assert.equal(inserted.handled, false);
+  assert.equal(inserted.reason, "awaiting_claimed");
+  assert.equal(granted(first), false);
+  assert.equal(granted(second), false);
+
+  // 排队期间编辑为另一个目标；真正被领取后只按最终文本执行。
+  const claimed = await env.engine.handleProjectOwnerInbound({
+    sessionId: OWNER, phase: "claimed", message: ownerMessage(`批准 ${second}`, "m-edit"),
+  });
+  assert.equal(claimed.ok, true, JSON.stringify(claimed));
+  assert.equal(granted(first), false, "编辑前文本不得生效");
+  assert.equal(granted(second), true, "只执行 claimed 时的最终文本");
+
+  // 同一 messageId 再次出现（重放/误重插）即使仍指另一待批任务也不得执行。
+  const replay = await env.engine.handleProjectOwnerInbound({
+    sessionId: OWNER, phase: "claimed", message: ownerMessage(`批准 ${first}`, "m-edit"),
+  });
+  assert.equal(replay.handled, false);
+  assert.equal(replay.code, "duplicate_message");
+  assert.equal(granted(first), false);
+});
+
 test("身份边界：agent 消息、缺 rpcId、非负责人会话、伪造 actor 都不能批准；普通长句不误触", async (t) => {
   const env = await makeConversationEnv(t);
   const taskId = await startGated(env, { objective: "身份边界", gates: ["high_risk"] });
@@ -289,11 +322,16 @@ test("身份边界：agent 消息、缺 rpcId、非负责人会话、伪造 acto
   assert.equal(approved.ok, true, JSON.stringify(approved));
   assert.equal(env.engine.humanGateGranted(env.engine.store.getCampaign(taskId), "high_risk"), true);
   const ledgerCount = env.engine.store.listEntries(taskId).filter((entry) => entry.kind === "approval.granted").length;
+  // 重放时故意出现一个新的待批任务；同一消息 id 不得再次被解释为批准。
+  const another = await startGated(env, { objective: "重放时的新待批", gates: ["high_risk"] });
   const replay = await env.engine.handleProjectOwnerInbound({
     sessionId: OWNER, message: ownerMessage("批准", "m-real"),
   });
+  assert.equal(replay.handled, false);
+  assert.equal(replay.code, "duplicate_message");
   assert.equal(replay.ok, false, "同一消息重复执行不得重复批准");
   assert.equal(env.engine.store.listEntries(taskId).filter((entry) => entry.kind === "approval.granted").length, ledgerCount);
+  assert.equal(env.engine.humanGateGranted(env.engine.store.getCampaign(another), "high_risk"), false);
 });
 
 test("非批准类人工交互：回答待决问题、确认汇报、验收通过、拒收都可在会话口述", async (t) => {

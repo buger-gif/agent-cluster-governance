@@ -833,3 +833,33 @@ test("manuals: v3 默认共享 shared/manuals，旧 store 注入沿用根 manual
   });
   assert.equal(legacy.manuals.dirs[1].path, path.join(dir, "manuals"));
 });
+
+test("index: 原生 inbox inserted 只登记消息，claimed 才交给 engine 执行真人指令", async () => {
+  const { ctx, state } = makeCtx();
+  const calls = [];
+  const recorded = [];
+  const engine = makeEngine({
+    recordInboxMessage(message) { recorded.push(message); },
+    handleProjectOwnerInbound(payload) {
+      calls.push(payload);
+      return Promise.resolve({ handled: true });
+    },
+  });
+  const { dir, deps } = runtimeDeps({ deps: { engine } });
+  const ready = apply(ctx, { stateDir: dir }, deps);
+  await ready;
+  const message = { id: "m-native-1", content: [{ type: "text", text: "批准" }], source: { kind: "user", rpcId: "rpc-1" } };
+  const payload = { agent: { session: { id: "s-owner" } }, message };
+
+  for (const handler of state.eventHandlers["agent/inbox/inserted"] || []) handler(payload);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].phase, "inserted");
+  assert.equal(calls[0].message, message);
+
+  for (const handler of state.eventHandlers["agent/inbox/claimed"] || []) handler(payload);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].phase, "claimed");
+  assert.equal(calls[1].sessionId, "s-owner");
+  assert.equal(recorded.length >= 2, true, "inserted/claimed 都把消息登记到 inbox 索引");
+  await state.disposers[0]();
+});

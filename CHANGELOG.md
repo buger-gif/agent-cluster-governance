@@ -2,7 +2,7 @@
 
 ## 0.2.0 — 未发布
 
-- **真人交互回归会话**：项目负责人原生会话里的宿主 `source.kind=user + rpcId` 消息现在可直接完成批准/调整批准范围、回答待决问题、确认汇报、验收/拒收交付、暂停/恢复/取消/重试/归档/解档/放弃，以及约束、预算、全局/项目并行度、模型强度、默认规则/价值观恢复等常用控制；引擎用不可伪造的内部 Symbol 把消息映射为真人 actor，保留 `human:message:<id>`、`via:"conversation"` 与消息 id 审计，agent 转述/工具调用/请求体自述/缺 `rpcId`/非负责人会话均无效。多候选目标不带 ID 时拒绝执行，有歧义不误批。面板入口保留且与口述写同一账本；`approve`/`answerQuestion`/`ackReport`/`acceptDelivery`/`rejectDelivery` 及归档/放弃等人身校验均支持该原生会话 actor。README 与契约同步列出会话指令与身份边界。
+- **真人交互回归会话**：项目负责人原生会话里的宿主 `source.kind=user + rpcId` 消息现在可直接完成批准/调整批准范围、回答待决问题、确认汇报、验收/拒收交付、暂停/恢复/取消/重试/归档/解档/放弃，以及约束、预算、全局/项目并行度、模型强度、默认规则/价值观恢复等常用控制；引擎用不可伪造的内部 Symbol 把消息映射为真人 actor，保留 `human:message:<id>`、`via:"conversation"` 与消息 id 审计，agent 转述/工具调用/请求体自述/缺 `rpcId`/非负责人会话均无效。非紧急指令待宿主 `agent/inbox/claimed` 领取后执行（排队期编辑/删除不会提前生效），`停`/`恢复` 可即时停机；同一消息 id 去重，重放或重复插入不二次执行。多候选目标不带 ID 时拒绝执行，有歧义不误批。面板入口保留且与口述写同一账本；`approve`/`answerQuestion`/`ackReport`/`acceptDelivery`/`rejectDelivery` 及归档/放弃等人身校验均支持该原生会话 actor。README 与契约同步列出会话指令与身份边界。
 - **常驻 Leader 首步工具面稳定**：协调器接管 `teamHire` 预装的健康 Leader 工具面时只认领所有权、不在 `agent/pre-step` 释放重装；仅认领当前引擎实例且完整 signature 匹配的面，跨 HMR/新引擎不复用旧闭包；修复新 Leader 首次 `cluster_task` 调用偶发 `UNKNOWN_TOOL`。
 - **工作池 `project_final` 批准后自动收口**：`approve()` 批准真人关口后触发工作池收口检查；`items + gates:["project_final"]` 在全部项 verified、真人批准后自动完成，不再停到重启才补；批准前保持 `awaiting-human`。
 - **工具回执契约修复**：`cluster_task action=next/complete` 的 `owner` 补齐宿主输出 schema 必填的 `role`（team/teamLeader、team-member/teamMember、session/projectOwner），避免 DSH 0.4 以 `INVALID_TOOL_OUTPUT` 拒收工作池领取/提交回执；新增按宿主官方 `output.schema` 校验真实工具返回值的回归测试。

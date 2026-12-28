@@ -25,9 +25,9 @@
     "lib/engine-attempt-helpers.js": 88,
     "lib/engine-attempt-outcome.js": 683,
     "lib/engine-attempt.js": 359,
-    "lib/engine.js": 20254,
+    "lib/engine.js": 20278,
     "lib/host-results.js": 19,
-    "lib/index.js": 1511,
+    "lib/index.js": 1517,
     "lib/ledger.js": 604,
     "lib/legacy-owner-compat.js": 247,
     "lib/manuals.js": 806,
@@ -227,8 +227,8 @@
       "lines": 88
     },
     "lib/engine.js::handleProjectOwnerInbound": {
-      "cc": 74,
-      "lines": 181
+      "cc": 80,
+      "lines": 191
     },
     "lib/server.js::normalizeStartRequest": {
       "cc": 69,
@@ -576,7 +576,7 @@
     },
     "lib/engine.js::constructor#2": {
       "cc": 42,
-      "lines": 171
+      "lines": 173
     },
     "web/panel.js::deskFilterFallbackAcks": {
       "cc": 42,
@@ -1300,7 +1300,7 @@
     },
     "lib/index.js::apply": {
       "cc": 1,
-      "lines": 232
+      "lines": 239
     },
     "lib/team-report.js::createTeamReportTools": {
       "cc": 1,

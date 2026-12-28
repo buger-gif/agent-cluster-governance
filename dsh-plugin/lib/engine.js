@@ -1262,6 +1262,8 @@ export class ClusterEngine {
     this.teamStateFault = null;
     /** 宿主投递进来的原生消息（agent/inbox/inserted → recordInboxMessage），只保留最近 500 条。 */
     this.inbox = new Map();
+    /** 已处理的原生项目负责人消息（按 sessionId+messageId 去重）；claimed 后重放不再执行。 */
+    this.processedProjectOwnerMessages = new Map();
     /** tick single-flight 句柄：非空表示有 tick 在跑，重叠调用直接 skipped。 */
     this.tickInFlight = null;
     // ---------- 0015 W60：在岗项目负责人占用观测（纯内存 tracker，复用既有 supervisor tick） ----------
@@ -9510,10 +9512,22 @@ export class ClusterEngine {
 
   /**
    * W80 宿主 inbox 钩子入口（index.js 调用）：只认来自 active 项目负责人 session 的
-   * user-rpc 原生消息（source.kind==="user" 且显式 source.rpcId），文本去边后全等短令。
-   * 原生 UI 停止按钮/turn cancel 不产生此消息；不会拦截；普通长句不含全等，不误触。
+   * user-rpc 原生消息（source.kind==="user" 且显式 source.rpcId）。
+   * 非紧急指令只在宿主 claimed（消息真正被领取）后执行，排队期编辑/删除不会提前生效；
+   * 停/恢复紧急短令可在 inserted 即时执行。每个 sessionId+messageId 最多处理一次。
    */
-  async handleProjectOwnerInbound({ sessionId, message } = {}) {
+  claimProjectOwnerInboundMessage(sessionId, messageId) {
+    if (!messageId) return { duplicate: false };
+    const key = `${sessionId}:${messageId}`;
+    if (this.processedProjectOwnerMessages.has(key)) return { duplicate: true };
+    this.processedProjectOwnerMessages.set(key, this.isoNow());
+    while (this.processedProjectOwnerMessages.size > 2000) {
+      this.processedProjectOwnerMessages.delete(this.processedProjectOwnerMessages.keys().next().value);
+    }
+    return { duplicate: false };
+  }
+
+  async handleProjectOwnerInbound({ sessionId, message, phase = "claimed" } = {}) {
     if (typeof sessionId !== "string" || !sessionId || !message || typeof message !== "object") {
       return { handled: false, reason: "invalid_inbound" };
     }
@@ -9525,10 +9539,21 @@ export class ClusterEngine {
       return { handled: false, reason: "not_native_user_rpc" };
     }
     this.recordInboxMessage(message);
+    const messageId = typeof message.id === "string" && message.id.trim() ? message.id.trim() : null;
     const inboundText = projectOwnerInboundMessageText(message);
     const command = normalizeProjectOwnerStanddownCommand(inboundText);
     const isStop = PROJECT_OWNER_STANDDOWN_STOP_WORDS.has(command);
     const isResume = PROJECT_OWNER_STANDDOWN_RESUME_WORDS.has(command);
+    if (!isStop && !isResume && phase === "inserted") {
+      return { handled: false, reason: "awaiting_claimed" };
+    }
+    const claimed = this.claimProjectOwnerInboundMessage(sessionId, messageId);
+    if (claimed.duplicate) {
+      return {
+        handled: false, ok: false, code: "duplicate_message", reason: "duplicate_message",
+        messageId, action: isStop ? "stop" : isResume ? "resume" : undefined,
+      };
+    }
     if (!isStop && !isResume) {
       const parsed = parseProjectOwnerConversationCommand(inboundText);
       if (!parsed) return { handled: false, reason: "not_standdown_command" };
@@ -9550,7 +9575,6 @@ export class ClusterEngine {
       });
       return { handled: true, action: parsed.action, ...(result && typeof result === "object" ? result : {}) };
     }
-    const messageId = typeof message.id === "string" && message.id.trim() ? message.id.trim() : null;
     const evidenceBy = {
       kind: "chairman-message",
       sessionId,

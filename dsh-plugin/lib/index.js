@@ -1156,33 +1156,40 @@ export function apply(ctx, config = {}, deps = {}) {
   // 宿主原生消息 → engine.inbox：只认这里记录的 source.kind=user；
   // agent 参数里自述身份一律不采信（伪造来源 403）。
   ctx.effect(() => {
-    let off = null;
-    try {
-      off = ctx.on("agent/inbox/inserted", (payload) => {
-        const message = payload && typeof payload === "object" ? (payload.message || payload) : null;
-        try {
-          runtime.engine?.recordInboxMessage?.(message);
-        } catch {}
-        // W80：原生项目负责人输入 → 持久停机/恢复短令。用 payload.agent.session.id 精确映射项目负责人；
-        // 异步只为 pause/schedule 联动，stop 的持久化与内存生效在其第一个 await 前完成。
-        const agent = payload && typeof payload === "object" ? payload.agent : null;
-        const sessionId = agent && agent.session && typeof agent.session.id === "string"
-          ? agent.session.id
-          : (agent && typeof agent.sessionId === "string" ? agent.sessionId : null);
-        if (sessionId && runtime.engine && typeof runtime.engine.handleProjectOwnerInbound === "function") {
-          try {
-            const pending = runtime.engine.handleProjectOwnerInbound({ sessionId, message });
-            if (pending && typeof pending.catch === "function") {
-              pending.catch((error) => log(`projectOwner standdown inbound failed: ${String(error?.message || error).slice(0, 200)}`));
-            }
-          } catch (error) {
-            log(`projectOwner standdown inbound failed: ${String(error?.message || error).slice(0, 200)}`);
-          }
+    const listeners = [];
+    const onInbox = (phase) => (payload) => {
+      const message = payload && typeof payload === "object" ? (payload.message || payload) : null;
+      try {
+        runtime.engine?.recordInboxMessage?.(message);
+      } catch {}
+      // W80：原生项目负责人输入 → 持久停机/恢复短令。用 payload.agent.session.id 精确映射项目负责人；
+      // 非紧急指令由 engine 等到宿主 claimed（消息真正被领取）后才执行，排队期编辑/删除不会提前生效。
+      const agent = payload && typeof payload === "object" ? payload.agent : null;
+      const sessionId = agent && agent.session && typeof agent.session.id === "string"
+        ? agent.session.id
+        : (agent && typeof agent.sessionId === "string" ? agent.sessionId : null);
+      if (!sessionId || !runtime.engine || typeof runtime.engine.handleProjectOwnerInbound !== "function") return;
+      try {
+        const pending = runtime.engine.handleProjectOwnerInbound({ sessionId, message, phase });
+        if (pending && typeof pending.catch === "function") {
+          pending.catch((error) => log(`projectOwner inbound failed: ${String(error?.message || error).slice(0, 200)}`));
         }
-      });
-    } catch {}
+      } catch (error) {
+        log(`projectOwner inbound failed: ${String(error?.message || error).slice(0, 200)}`);
+      }
+    };
+    for (const event of ["agent/inbox/inserted", "agent/inbox/claimed"]) {
+      try {
+        const off = ctx.on(event, onInbox(event.endsWith("/claimed") ? "claimed" : "inserted"));
+        if (typeof off === "function") listeners.push(off);
+      } catch (error) {
+        log(`projectOwner inbox listener ${event} failed: ${String(error?.message || error).slice(0, 200)}`);
+      }
+    }
     return () => {
-      if (typeof off === "function") off();
+      for (const off of listeners) {
+        try { off(); } catch {}
+      }
     };
   });
 

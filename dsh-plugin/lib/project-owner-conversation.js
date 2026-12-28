@@ -112,6 +112,8 @@ function matchRule(normalized) {
 }
 
 function parseAnswerRest(rest) {
+  // 只有问题 ID、没有答案内容时不构成指令，避免把 ID 本身当作答案。
+  if (/^q-[0-9a-f]{6,}$/i.test(rest)) return null;
   const q = rest.match(/^(q-[0-9a-f]{6,})\s+(.+)$/i);
   return q
     ? { action: "answer", target: q[1], answer: q[2].trim() }
@@ -458,7 +460,7 @@ function handleAbandon(engine, command, ctx) {
   if (!resolved.item) return campaignError("abandon", resolved.error);
   const reason = resolved.remainder || "";
   return replayResult(
-    engine.abandonCampaign(resolved.item.id, { actor: ctx.actor, reason, confirmed: true }),
+    engine.abandonCampaign(resolved.item.id, { actor: ctx.actor, reason, confirmed: false }),
     { campaignId: resolved.item.id },
   );
 }

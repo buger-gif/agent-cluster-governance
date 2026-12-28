@@ -134,6 +134,8 @@ const actor = actorFromBody(reqBody, actorFromPanel(panelFacts));
 
 - `lib/index.js` 在宿主 `agent/inbox/inserted` 中把消息写入 `engine` 内存索引；
   只有 `source.kind === "user"`、`source.rpcId` 非空且存在消息 id 的宿主消息才能进入人工裁决路径。
+  非紧急指令在宿主 `agent/inbox/claimed`（消息真正被领取）后执行，排队期编辑/删除不会提前生效；
+  `停`/`恢复` 为即时停机令，可在 `inserted` 执行。每个 `sessionId + message.id` 最多处理一次。
 - `lib/actor.js` 的 `nativeHumanActor(message)` 生成 `principalId="human:message:<id>"`、
   `kind="human"`、`origin="conversation"`、`trust="unverified"`，并在不可枚举 Symbol 上记录
   `{messageId, rpcId, sessionId}`；`isNativeHumanActor(actor)` 只认这个内部标记。
