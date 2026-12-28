@@ -1,0 +1,5 @@
+# dsh-agent-cluster bundle patch: 把集群治理插件挂进 web 组合。
+# 通过 `dsh plugin --profile <name> add <path>` 安装时自动生效。
+- insert:
+    - id: dsh-agent-cluster
+      name: dsh-agent-cluster

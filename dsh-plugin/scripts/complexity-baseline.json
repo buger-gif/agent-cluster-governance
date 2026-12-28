@@ -1,0 +1,1322 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-28T07:19:30.421Z",
+  "limits": {
+    "functionCC": 25,
+    "functionLines": 120,
+    "fileLines": 800
+  },
+  "fileLines": {
+    "lib/actor.js": 263,
+    "lib/artifacts.js": 827,
+    "lib/attach.js": 282,
+    "lib/budget.js": 984,
+    "lib/campaign-tombstones.js": 315,
+    "lib/capacity.js": 411,
+    "lib/catalog.js": 406,
+    "lib/charter.js": 930,
+    "lib/cluster-topology.js": 648,
+    "lib/commit-writer.js": 1796,
+    "lib/constraints.js": 1020,
+    "lib/contracts.js": 869,
+    "lib/dispatch-lint.js": 176,
+    "lib/duty.js": 953,
+    "lib/economy.js": 88,
+    "lib/engine-attempt-helpers.js": 88,
+    "lib/engine-attempt-outcome.js": 683,
+    "lib/engine-attempt.js": 359,
+    "lib/engine.js": 20205,
+    "lib/host-results.js": 19,
+    "lib/index.js": 1511,
+    "lib/ledger.js": 604,
+    "lib/legacy-owner-compat.js": 247,
+    "lib/manuals.js": 806,
+    "lib/messages.js": 1447,
+    "lib/migrations.js": 750,
+    "lib/native-sessions.js": 630,
+    "lib/native-subagents.js": 712,
+    "lib/node-surface.js": 901,
+    "lib/occupancy.js": 316,
+    "lib/peer-comm-messages.js": 15,
+    "lib/peer-comm.js": 1243,
+    "lib/persistent-teams.js": 1081,
+    "lib/planner-build-campaign.js": 366,
+    "lib/planner-build-gates.js": 62,
+    "lib/planner-build-inputs.js": 353,
+    "lib/planner-build-models.js": 252,
+    "lib/planner-core.js": 566,
+    "lib/planner-units.js": 210,
+    "lib/planner.js": 585,
+    "lib/presets.js": 292,
+    "lib/project-owner-first-entry.js": 650,
+    "lib/project-owner-goal-surface.js": 752,
+    "lib/project-owner-registry.js": 1104,
+    "lib/project-parallelism.js": 221,
+    "lib/public-surface.js": 114,
+    "lib/public-tool-keepalive.js": 356,
+    "lib/result-prompt-contract.js": 58,
+    "lib/revisions.js": 666,
+    "lib/role-rules.js": 84,
+    "lib/role-surface.js": 1642,
+    "lib/role-tool-descriptions.js": 109,
+    "lib/role-tool-profile.js": 166,
+    "lib/runner-subagent-activation.js": 56,
+    "lib/runner.js": 4893,
+    "lib/runtime-info.js": 162,
+    "lib/server.js": 3373,
+    "lib/standing-rules-store.js": 184,
+    "lib/standing-rules.js": 69,
+    "lib/state-view.js": 747,
+    "lib/supervisor-archive.js": 101,
+    "lib/supervisor.js": 575,
+    "lib/task-entry.js": 682,
+    "lib/team-assignment-receipts.js": 173,
+    "lib/team-governance-history.js": 51,
+    "lib/team-ledger.js": 817,
+    "lib/team-report.js": 317,
+    "lib/team.js": 974,
+    "lib/temp-workspace-session.js": 1152,
+    "lib/tools-common.js": 573,
+    "lib/tools-entry.js": 324,
+    "lib/tools-render.js": 404,
+    "lib/tools-runtime.js": 71,
+    "lib/tools-schemas.js": 353,
+    "lib/tools-task-actions.js": 582,
+    "lib/tools-task-dispatch.js": 106,
+    "lib/tools-task-helpers.js": 342,
+    "lib/tools-task-report.js": 293,
+    "lib/tools-task-reports.js": 734,
+    "lib/tools-task-start.js": 391,
+    "lib/tools-task-view.js": 528,
+    "lib/tools-team.js": 314,
+    "lib/tools-work-runtime.js": 353,
+    "lib/tools.js": 50,
+    "lib/ui-hidden.js": 138,
+    "lib/values-core.js": 191,
+    "lib/values-store.js": 237,
+    "lib/work-projection.js": 1578,
+    "lib/work-queue.js": 1621,
+    "lib/workspace-path.js": 104,
+    "lib/workspace-tools.js": 514,
+    "web/panel-model.js": 4831,
+    "web/panel.js": 16891
+  },
+  "functions": {
+    "lib/server.js::route": {
+      "cc": 272,
+      "lines": 478
+    },
+    "web/panel-model.js::deskFallbackPending": {
+      "cc": 189,
+      "lines": 245
+    },
+    "lib/work-projection.js::buildWorkProjection": {
+      "cc": 177,
+      "lines": 375
+    },
+    "lib/team-ledger.js::buildTeamLedger": {
+      "cc": 175,
+      "lines": 494
+    },
+    "lib/role-surface.js::applyManagedWhitelistSync": {
+      "cc": 171,
+      "lines": 328
+    },
+    "lib/engine.js::startCampaign": {
+      "cc": 169,
+      "lines": 407
+    },
+    "lib/engine.js::watchTeamAssignment": {
+      "cc": 156,
+      "lines": 359
+    },
+    "lib/engine.js::exportCampaign": {
+      "cc": 108,
+      "lines": 307
+    },
+    "lib/work-projection.js::projectQueueItemCard": {
+      "cc": 105,
+      "lines": 143
+    },
+    "lib/engine.js::queueNext": {
+      "cc": 99,
+      "lines": 165
+    },
+    "lib/work-projection.js::projectCampaignCard": {
+      "cc": 94,
+      "lines": 122
+    },
+    "lib/engine.js::hydrateBudget": {
+      "cc": 93,
+      "lines": 110
+    },
+    "lib/task-entry.js::normalizeTaskStart": {
+      "cc": 92,
+      "lines": 197
+    },
+    "lib/peer-comm.js::execute#2": {
+      "cc": 91,
+      "lines": 246
+    },
+    "web/panel-model.js::normalizeCampaign": {
+      "cc": 88,
+      "lines": 226
+    },
+    "lib/work-queue.js::workQueueComplete": {
+      "cc": 87,
+      "lines": 142
+    },
+    "lib/budget.js::budgetSummary": {
+      "cc": 86,
+      "lines": 131
+    },
+    "lib/engine.js::queueComplete": {
+      "cc": 81,
+      "lines": 160
+    },
+    "web/panel.js::<anonymous>#588": {
+      "cc": 80,
+      "lines": 114
+    },
+    "lib/engine.js::probeAttachSession": {
+      "cc": 79,
+      "lines": 155
+    },
+    "lib/engine.js::notifyStagnantObjectiveMetrics": {
+      "cc": 79,
+      "lines": 96
+    },
+    "lib/presets.js::expandPreset": {
+      "cc": 77,
+      "lines": 169
+    },
+    "lib/index.js::resolveConfig": {
+      "cc": 76,
+      "lines": 173
+    },
+    "lib/engine.js::teamAssign": {
+      "cc": 75,
+      "lines": 203
+    },
+    "lib/engine.js::_admitTeamHire": {
+      "cc": 75,
+      "lines": 191
+    },
+    "web/panel.js::renderBudgetSection": {
+      "cc": 74,
+      "lines": 115
+    },
+    "lib/index.js::maybeInjectObjectiveAlignmentOnScheduleWake": {
+      "cc": 74,
+      "lines": 76
+    },
+    "web/panel.js::renderOverview": {
+      "cc": 71,
+      "lines": 224
+    },
+    "lib/runner.js::retireAttempt": {
+      "cc": 71,
+      "lines": 184
+    },
+    "lib/engine.js::_decisionDeskPending": {
+      "cc": 71,
+      "lines": 143
+    },
+    "lib/engine.js::classifyDecisionLedgerEntry": {
+      "cc": 70,
+      "lines": 88
+    },
+    "lib/engine.js::handleProjectOwnerInbound": {
+      "cc": 69,
+      "lines": 159
+    },
+    "lib/server.js::normalizeStartRequest": {
+      "cc": 69,
+      "lines": 122
+    },
+    "web/panel.js::restoreViewState": {
+      "cc": 69,
+      "lines": 86
+    },
+    "lib/engine.js::revokeProjectOwner": {
+      "cc": 68,
+      "lines": 119
+    },
+    "lib/engine.js::_attachSessionImpl": {
+      "cc": 67,
+      "lines": 339
+    },
+    "lib/migrations.js::migrateLegacyState": {
+      "cc": 66,
+      "lines": 337
+    },
+    "lib/team-report.js::execute": {
+      "cc": 66,
+      "lines": 114
+    },
+    "lib/state-view.js::validateEvidenceProvenance": {
+      "cc": 65,
+      "lines": 101
+    },
+    "web/panel.js::fallbackCampaign": {
+      "cc": 65,
+      "lines": 90
+    },
+    "lib/ledger.js::campaignSummary": {
+      "cc": 65,
+      "lines": 76
+    },
+    "lib/work-queue.js::summarizeWorkQueue": {
+      "cc": 65,
+      "lines": 74
+    },
+    "lib/engine.js::deliverTeamAssignmentReceipt": {
+      "cc": 64,
+      "lines": 145
+    },
+    "lib/work-queue.js::workQueueNext": {
+      "cc": 63,
+      "lines": 118
+    },
+    "web/panel-model.js::classifyDecisionEntry": {
+      "cc": 63,
+      "lines": 82
+    },
+    "lib/revisions.js::grantScopeProof": {
+      "cc": 62,
+      "lines": 122
+    },
+    "lib/engine.js::addConstraints": {
+      "cc": 61,
+      "lines": 240
+    },
+    "lib/engine.js::answerQuestion": {
+      "cc": 61,
+      "lines": 198
+    },
+    "lib/temp-workspace-session.js::create": {
+      "cc": 60,
+      "lines": 246
+    },
+    "lib/runner.js::executeUnlocked": {
+      "cc": 60,
+      "lines": 218
+    },
+    "lib/engine.js::reconcile": {
+      "cc": 59,
+      "lines": 250
+    },
+    "web/panel.js::renderDetailHead": {
+      "cc": 59,
+      "lines": 125
+    },
+    "lib/peer-comm.js::resolveActiveLeads": {
+      "cc": 58,
+      "lines": 104
+    },
+    "lib/engine.js::envelopeGate": {
+      "cc": 58,
+      "lines": 81
+    },
+    "lib/engine.js::reverifyNode": {
+      "cc": 57,
+      "lines": 160
+    },
+    "lib/native-sessions.js::applyNativeSessionTitles": {
+      "cc": 57,
+      "lines": 157
+    },
+    "web/panel-model.js::deskLivePending": {
+      "cc": 57,
+      "lines": 96
+    },
+    "lib/work-projection.js::projectAssignmentCard": {
+      "cc": 57,
+      "lines": 84
+    },
+    "lib/work-queue.js::normalizeWorkPlan": {
+      "cc": 57,
+      "lines": 83
+    },
+    "lib/index.js::buildMapReduceProgressLines": {
+      "cc": 57,
+      "lines": 57
+    },
+    "lib/work-projection.js::campaignEvidence": {
+      "cc": 57,
+      "lines": 50
+    },
+    "lib/engine.js::deriveDuty": {
+      "cc": 56,
+      "lines": 95
+    },
+    "lib/engine.js::runSupervisorTick": {
+      "cc": 55,
+      "lines": 147
+    },
+    "lib/runner.js::runSessionNode": {
+      "cc": 54,
+      "lines": 172
+    },
+    "web/panel.js::orgRenderDetailTask": {
+      "cc": 54,
+      "lines": 88
+    },
+    "lib/task-entry.js::projectTaskCard": {
+      "cc": 54,
+      "lines": 77
+    },
+    "lib/engine.js::checkVerifyEvidenceProvenance": {
+      "cc": 54,
+      "lines": 74
+    },
+    "web/panel.js::fallbackNode": {
+      "cc": 54,
+      "lines": 70
+    },
+    "lib/project-owner-first-entry.js::findWorkerReferenceInCampaign": {
+      "cc": 54,
+      "lines": 65
+    },
+    "lib/engine.js::adjustBudget": {
+      "cc": 53,
+      "lines": 120
+    },
+    "lib/engine.js::observeSubagent": {
+      "cc": 53,
+      "lines": 110
+    },
+    "web/panel-model.js::chairmanDeskModel": {
+      "cc": 52,
+      "lines": 154
+    },
+    "lib/team.js::onHostEvent": {
+      "cc": 52,
+      "lines": 145
+    },
+    "lib/role-surface.js::isPreOwnerCandidate": {
+      "cc": 52,
+      "lines": 55
+    },
+    "web/panel.js::orgRenderGroupNode": {
+      "cc": 52,
+      "lines": 52
+    },
+    "lib/engine.js::applyVerification": {
+      "cc": 51,
+      "lines": 186
+    },
+    "lib/engine.js::resolveTeamHireWorkspace": {
+      "cc": 51,
+      "lines": 117
+    },
+    "lib/engine.js::startWorkPlan": {
+      "cc": 51,
+      "lines": 87
+    },
+    "lib/engine.js::reconcileCampaignDuty": {
+      "cc": 51,
+      "lines": 70
+    },
+    "lib/engine.js::wakeDuty": {
+      "cc": 50,
+      "lines": 141
+    },
+    "web/panel-model.js::projectOwnerOrgView": {
+      "cc": 50,
+      "lines": 139
+    },
+    "web/panel.js::<anonymous>#594": {
+      "cc": 50,
+      "lines": 91
+    },
+    "web/panel.js::applyOrgHash": {
+      "cc": 50,
+      "lines": 85
+    },
+    "lib/role-surface.js::ensureOwnerSubagentWorkspace": {
+      "cc": 50,
+      "lines": 70
+    },
+    "web/panel.js::mountDock": {
+      "cc": 50,
+      "lines": 68
+    },
+    "lib/attach.js::validateAttachRequest": {
+      "cc": 49,
+      "lines": 176
+    },
+    "lib/engine.js::retryNode": {
+      "cc": 49,
+      "lines": 142
+    },
+    "web/panel.js::renderChairmanDesk": {
+      "cc": 49,
+      "lines": 124
+    },
+    "lib/node-surface.js::narrowClusterTaskSchema": {
+      "cc": 49,
+      "lines": 121
+    },
+    "lib/engine.js::report": {
+      "cc": 49,
+      "lines": 103
+    },
+    "lib/engine.js::projectOwnersView": {
+      "cc": 49,
+      "lines": 100
+    },
+    "lib/runner.js::collectReceipt": {
+      "cc": 49,
+      "lines": 45
+    },
+    "web/panel-model.js::buildQuestionReply": {
+      "cc": 49,
+      "lines": 43
+    },
+    "lib/node-surface.js::applyNodeSurfaceSync": {
+      "cc": 48,
+      "lines": 137
+    },
+    "web/panel-model.js::groupAssuranceView": {
+      "cc": 48,
+      "lines": 122
+    },
+    "lib/engine.js::attachWatchSchedule": {
+      "cc": 48,
+      "lines": 105
+    },
+    "lib/engine.js::observeSubagents": {
+      "cc": 48,
+      "lines": 95
+    },
+    "lib/runner.js::maybeRepairEnvelope": {
+      "cc": 47,
+      "lines": 216
+    },
+    "lib/native-sessions.js::readNativeSessionFacts": {
+      "cc": 47,
+      "lines": 187
+    },
+    "lib/native-subagents.js::defaultManagedSessionIds": {
+      "cc": 47,
+      "lines": 71
+    },
+    "web/panel-model.js::deskFlatCampaign": {
+      "cc": 47,
+      "lines": 19
+    },
+    "lib/native-subagents.js::reconcileRoot": {
+      "cc": 46,
+      "lines": 132
+    },
+    "lib/engine.js::recordUsage": {
+      "cc": 46,
+      "lines": 88
+    },
+    "lib/work-projection.js::projectLegacyCard": {
+      "cc": 46,
+      "lines": 56
+    },
+    "lib/work-projection.js::ensureProject": {
+      "cc": 46,
+      "lines": 50
+    },
+    "lib/workspace-tools.js::execute#2": {
+      "cc": 45,
+      "lines": 99
+    },
+    "web/panel.js::campaignPlanRows": {
+      "cc": 45,
+      "lines": 27
+    },
+    "web/panel.js::renderInspector": {
+      "cc": 44,
+      "lines": 151
+    },
+    "lib/engine.js::approve": {
+      "cc": 44,
+      "lines": 141
+    },
+    "lib/engine.js::_scheduleQueueVerification": {
+      "cc": 44,
+      "lines": 106
+    },
+    "lib/server.js::nodeView": {
+      "cc": 44,
+      "lines": 85
+    },
+    "web/panel-model.js::projectOwnerDepartureView": {
+      "cc": 44,
+      "lines": 83
+    },
+    "lib/native-subagents.js::handleHostEvent": {
+      "cc": 44,
+      "lines": 75
+    },
+    "lib/server.js::workbenchView": {
+      "cc": 44,
+      "lines": 63
+    },
+    "lib/state-view.js::ensureSchemaV2": {
+      "cc": 44,
+      "lines": 57
+    },
+    "lib/team-ledger.js::renderTeamLedger": {
+      "cc": 44,
+      "lines": 52
+    },
+    "web/panel.js::renderRuntimeInfoPanel": {
+      "cc": 44,
+      "lines": 44
+    },
+    "lib/task-entry.js::gapsFor": {
+      "cc": 44,
+      "lines": 34
+    },
+    "lib/task-entry.js::normalizeTaskSchedule": {
+      "cc": 43,
+      "lines": 59
+    },
+    "lib/engine.js::constructor#2": {
+      "cc": 42,
+      "lines": 169
+    },
+    "web/panel.js::deskFilterFallbackAcks": {
+      "cc": 42,
+      "lines": 83
+    },
+    "lib/engine.js::queueStop": {
+      "cc": 42,
+      "lines": 72
+    },
+    "lib/duty.js::normalizeCurrentDutyItem": {
+      "cc": 42,
+      "lines": 71
+    },
+    "lib/engine.js::_refreshDecisionDesk": {
+      "cc": 41,
+      "lines": 104
+    },
+    "lib/role-surface.js::syncAgent": {
+      "cc": 41,
+      "lines": 101
+    },
+    "web/panel.js::campaignFromPayload": {
+      "cc": 41,
+      "lines": 41
+    },
+    "lib/task-entry.js::ownerFrom": {
+      "cc": 41,
+      "lines": 30
+    },
+    "lib/engine.js::init#2": {
+      "cc": 40,
+      "lines": 122
+    },
+    "lib/duty.js::enqueue": {
+      "cc": 40,
+      "lines": 93
+    },
+    "web/panel.js::doRender": {
+      "cc": 40,
+      "lines": 63
+    },
+    "lib/engine.js::notifyIdleUnfinishedOwners": {
+      "cc": 40,
+      "lines": 54
+    },
+    "lib/server.js::revisionsView": {
+      "cc": 40,
+      "lines": 50
+    },
+    "lib/engine.js::buildCancelImpact": {
+      "cc": 40,
+      "lines": 42
+    },
+    "lib/engine.js::isFrozenWriteAllowed": {
+      "cc": 40,
+      "lines": 42
+    },
+    "lib/work-projection.js::normalizeFunnel": {
+      "cc": 40,
+      "lines": 34
+    },
+    "lib/server.js::stateCore": {
+      "cc": 39,
+      "lines": 235
+    },
+    "web/panel.js::orgRenderProjectOwnerCard": {
+      "cc": 39,
+      "lines": 141
+    },
+    "lib/persistent-teams.js::normalizeTeamState": {
+      "cc": 39,
+      "lines": 114
+    },
+    "lib/migrations.js::readLegacyCampaigns": {
+      "cc": 39,
+      "lines": 110
+    },
+    "lib/engine.js::resumeBudgetBlocked": {
+      "cc": 39,
+      "lines": 87
+    },
+    "lib/engine.js::ackReport": {
+      "cc": 39,
+      "lines": 85
+    },
+    "web/panel-model.js::wbWorkCard": {
+      "cc": 39,
+      "lines": 78
+    },
+    "lib/budget.js::normalizeReceipt": {
+      "cc": 39,
+      "lines": 57
+    },
+    "web/panel.js::onRouteEnter": {
+      "cc": 39,
+      "lines": 56
+    },
+    "web/panel-model.js::buildPanelHash": {
+      "cc": 39,
+      "lines": 36
+    },
+    "lib/runner.js::handleHostSubagentEvent": {
+      "cc": 38,
+      "lines": 137
+    },
+    "web/panel.js::renderWorkbench": {
+      "cc": 38,
+      "lines": 121
+    },
+    "lib/commit-writer.js::verifyLedgerObjects": {
+      "cc": 38,
+      "lines": 104
+    },
+    "lib/engine.js::maybeOpenFixRound": {
+      "cc": 38,
+      "lines": 103
+    },
+    "lib/project-owner-goal-surface.js::install": {
+      "cc": 38,
+      "lines": 100
+    },
+    "lib/work-queue.js::workQueueStop": {
+      "cc": 38,
+      "lines": 78
+    },
+    "lib/native-sessions.js::collectNativeTitleTargets": {
+      "cc": 38,
+      "lines": 74
+    },
+    "lib/peer-comm.js::createWorkspaceCanonicalizer": {
+      "cc": 38,
+      "lines": 67
+    },
+    "lib/task-entry.js::evidencePointers": {
+      "cc": 38,
+      "lines": 35
+    },
+    "lib/engine.js::step": {
+      "cc": 37,
+      "lines": 118
+    },
+    "lib/project-owner-first-entry.js::inspectEligibility": {
+      "cc": 37,
+      "lines": 88
+    },
+    "lib/catalog.js::profileModel": {
+      "cc": 37,
+      "lines": 84
+    },
+    "lib/engine.js::removeEndedProjectOwner": {
+      "cc": 37,
+      "lines": 80
+    },
+    "lib/runner.js::ensureNodeApprovalNever": {
+      "cc": 37,
+      "lines": 60
+    },
+    "lib/engine.js::recordBudgetReceipt": {
+      "cc": 37,
+      "lines": 57
+    },
+    "lib/project-owner-registry.js::remove": {
+      "cc": 37,
+      "lines": 44
+    },
+    "lib/project-owner-goal-surface.js::installProjectOwnerGoalSurface": {
+      "cc": 36,
+      "lines": 109
+    },
+    "lib/engine.js::projectOwnerList": {
+      "cc": 36,
+      "lines": 73
+    },
+    "lib/runner.js::observeTeamToolCall": {
+      "cc": 36,
+      "lines": 57
+    },
+    "web/panel.js::acceptanceBadgeFor": {
+      "cc": 36,
+      "lines": 52
+    },
+    "lib/engine.js::humanInterventions": {
+      "cc": 36,
+      "lines": 42
+    },
+    "lib/team-ledger.js::addMember": {
+      "cc": 36,
+      "lines": 41
+    },
+    "lib/commit-writer.js::prepareCommit": {
+      "cc": 35,
+      "lines": 186
+    },
+    "lib/node-surface.js::applyNodeSurface": {
+      "cc": 35,
+      "lines": 117
+    },
+    "lib/constraints.js::normalizeConstraint": {
+      "cc": 35,
+      "lines": 98
+    },
+    "lib/engine.js::refreshNodeModels": {
+      "cc": 35,
+      "lines": 88
+    },
+    "lib/state-view.js::deriveAcceptance": {
+      "cc": 35,
+      "lines": 76
+    },
+    "web/panel.js::<anonymous>#141": {
+      "cc": 34,
+      "lines": 116
+    },
+    "lib/persistent-teams.js::normalizeAssignmentState": {
+      "cc": 34,
+      "lines": 78
+    },
+    "web/panel.js::renderConstraintCard": {
+      "cc": 34,
+      "lines": 56
+    },
+    "lib/temp-workspace-session.js::maybeComplete": {
+      "cc": 34,
+      "lines": 51
+    },
+    "lib/contracts.js::validateProfile": {
+      "cc": 34,
+      "lines": 45
+    },
+    "lib/engine.js::isLeaderTeamMemberTarget": {
+      "cc": 34,
+      "lines": 38
+    },
+    "web/panel-model.js::groupLayersView": {
+      "cc": 33,
+      "lines": 117
+    },
+    "web/panel.js::<anonymous>#100": {
+      "cc": 33,
+      "lines": 96
+    },
+    "lib/temp-workspace-session.js::validateTempSessionRequest": {
+      "cc": 33,
+      "lines": 79
+    },
+    "web/panel.js::wbCloseoutDom": {
+      "cc": 33,
+      "lines": 60
+    },
+    "lib/engine.js::stopTeamAssignment": {
+      "cc": 33,
+      "lines": 57
+    },
+    "lib/cluster-topology.js::rollupView": {
+      "cc": 33,
+      "lines": 48
+    },
+    "lib/engine.js::resolveQuestionEffect": {
+      "cc": 33,
+      "lines": 34
+    },
+    "lib/artifacts.js::checkArtifactPath": {
+      "cc": 32,
+      "lines": 116
+    },
+    "lib/index.js::installSkill": {
+      "cc": 32,
+      "lines": 93
+    },
+    "web/panel.js::submitConstraintForm": {
+      "cc": 32,
+      "lines": 91
+    },
+    "lib/constraints.js::publicConstraint": {
+      "cc": 32,
+      "lines": 85
+    },
+    "web/panel-model.js::w64BaseView": {
+      "cc": 32,
+      "lines": 78
+    },
+    "lib/budget.js::planBudgetAdjustment": {
+      "cc": 32,
+      "lines": 77
+    },
+    "lib/cluster-topology.js::readCampaign": {
+      "cc": 32,
+      "lines": 69
+    },
+    "web/panel-model.js::normalizeNode": {
+      "cc": 32,
+      "lines": 67
+    },
+    "lib/project-owner-first-entry.js::collectWorkspaceAliases": {
+      "cc": 32,
+      "lines": 41
+    },
+    "lib/messages.js::validateEnvelope": {
+      "cc": 31,
+      "lines": 92
+    },
+    "lib/engine.js::observeProjectOwnerOccupancy": {
+      "cc": 31,
+      "lines": 69
+    },
+    "lib/server.js::<anonymous>#56": {
+      "cc": 31,
+      "lines": 59
+    },
+    "lib/work-queue.js::normalizeWorkBoundary": {
+      "cc": 31,
+      "lines": 54
+    },
+    "lib/work-queue.js::applyWorkPlan": {
+      "cc": 31,
+      "lines": 53
+    },
+    "lib/engine.js::recordOwnerToolCallBehavior": {
+      "cc": 31,
+      "lines": 52
+    },
+    "lib/engine.js::applyTaskEntryIntent": {
+      "cc": 31,
+      "lines": 49
+    },
+    "lib/work-queue.js::workQueueVerify": {
+      "cc": 31,
+      "lines": 48
+    },
+    "lib/engine.js::queueList": {
+      "cc": 31,
+      "lines": 43
+    },
+    "web/panel.js::fallbackApproval": {
+      "cc": 31,
+      "lines": 34
+    },
+    "lib/manuals.js::save": {
+      "cc": 30,
+      "lines": 105
+    },
+    "lib/engine.js::checkProjectOwnerThrash": {
+      "cc": 30,
+      "lines": 97
+    },
+    "lib/engine.js::dispose": {
+      "cc": 30,
+      "lines": 83
+    },
+    "lib/engine.js::_handleEnvelopeInvalidAutoRetry": {
+      "cc": 30,
+      "lines": 77
+    },
+    "lib/engine.js::ackChallenge": {
+      "cc": 30,
+      "lines": 68
+    },
+    "web/panel.js::applyRoute": {
+      "cc": 30,
+      "lines": 65
+    },
+    "lib/engine.js::persist": {
+      "cc": 30,
+      "lines": 63
+    },
+    "lib/engine.js::recordReportSoftAck": {
+      "cc": 30,
+      "lines": 58
+    },
+    "lib/runner.js::reconcileTeamRoster": {
+      "cc": 30,
+      "lines": 57
+    },
+    "web/panel.js::syncMirrorFromRoute": {
+      "cc": 30,
+      "lines": 38
+    },
+    "lib/work-projection.js::normalizeFinalResult": {
+      "cc": 30,
+      "lines": 29
+    },
+    "lib/engine.js::retireCampaignResources": {
+      "cc": 29,
+      "lines": 150
+    },
+    "lib/constraints.js::materializeConstraints": {
+      "cc": 29,
+      "lines": 143
+    },
+    "lib/cluster-topology.js::validateHierarchy": {
+      "cc": 29,
+      "lines": 81
+    },
+    "web/panel.js::renderProjectOwnerCard": {
+      "cc": 29,
+      "lines": 78
+    },
+    "lib/engine.js::reopenVerificationForConstraint": {
+      "cc": 29,
+      "lines": 75
+    },
+    "lib/engine.js::blockCampaign": {
+      "cc": 29,
+      "lines": 64
+    },
+    "lib/engine.js::finalize": {
+      "cc": 29,
+      "lines": 61
+    },
+    "lib/engine.js::detachWatchSchedule": {
+      "cc": 29,
+      "lines": 58
+    },
+    "lib/engine.js::recordDiscardedOutcome": {
+      "cc": 29,
+      "lines": 48
+    },
+    "lib/server.js::revokeProjectOwner": {
+      "cc": 29,
+      "lines": 47
+    },
+    "lib/engine.js::drive": {
+      "cc": 29,
+      "lines": 44
+    },
+    "lib/native-sessions.js::enrich": {
+      "cc": 29,
+      "lines": 41
+    },
+    "lib/server.js::constraintResponse": {
+      "cc": 29,
+      "lines": 30
+    },
+    "lib/task-entry.js::humanDecisions": {
+      "cc": 29,
+      "lines": 27
+    },
+    "web/panel-model.js::teamView": {
+      "cc": 28,
+      "lines": 166
+    },
+    "web/panel.js::orgRenderGroupLayerS4": {
+      "cc": 28,
+      "lines": 94
+    },
+    "web/panel-model.js::wbProject": {
+      "cc": 28,
+      "lines": 87
+    },
+    "lib/engine.js::cancel": {
+      "cc": 28,
+      "lines": 78
+    },
+    "web/panel.js::renderBreadcrumb": {
+      "cc": 28,
+      "lines": 60
+    },
+    "lib/project-owner-registry.js::recordStanddownEffects": {
+      "cc": 28,
+      "lines": 44
+    },
+    "lib/engine.js::driveGate": {
+      "cc": 28,
+      "lines": 42
+    },
+    "web/panel-model.js::panelRouteNext": {
+      "cc": 28,
+      "lines": 38
+    },
+    "lib/engine.js::projectOwnerWorkspacePaths": {
+      "cc": 28,
+      "lines": 34
+    },
+    "lib/index.js::pullSessionEventsForOwnerReminders": {
+      "cc": 28,
+      "lines": 32
+    },
+    "lib/contracts.js::modelEligible": {
+      "cc": 28,
+      "lines": 27
+    },
+    "web/panel.js::campaignDelivery": {
+      "cc": 28,
+      "lines": 17
+    },
+    "lib/engine.js::isSafeFrozenMetadataWrite": {
+      "cc": 28,
+      "lines": 14
+    },
+    "lib/work-projection.js::<anonymous>#41": {
+      "cc": 28,
+      "lines": 11
+    },
+    "lib/runner.js::runSubagentNode": {
+      "cc": 27,
+      "lines": 165
+    },
+    "web/panel.js::renderProjectParallelism": {
+      "cc": 27,
+      "lines": 128
+    },
+    "lib/server.js::campaignPayload": {
+      "cc": 27,
+      "lines": 124
+    },
+    "web/panel.js::renderCampaignCard": {
+      "cc": 27,
+      "lines": 99
+    },
+    "lib/catalog.js::loadCatalog": {
+      "cc": 27,
+      "lines": 93
+    },
+    "lib/server.js::campaignSummaryView": {
+      "cc": 27,
+      "lines": 77
+    },
+    "web/panel.js::renderBlockedBanner": {
+      "cc": 27,
+      "lines": 76
+    },
+    "lib/server.js::applyConstraints": {
+      "cc": 27,
+      "lines": 75
+    },
+    "lib/engine.js::_resumeOneSuspendedTeamWatch": {
+      "cc": 27,
+      "lines": 68
+    },
+    "lib/contracts.js::normalizePolicy": {
+      "cc": 27,
+      "lines": 62
+    },
+    "lib/peer-comm.js::execute#3": {
+      "cc": 27,
+      "lines": 62
+    },
+    "lib/engine.js::saveProjectSeed": {
+      "cc": 27,
+      "lines": 57
+    },
+    "lib/server.js::hideProjectCard": {
+      "cc": 27,
+      "lines": 54
+    },
+    "web/panel-model.js::resolveRouteByKey": {
+      "cc": 27,
+      "lines": 48
+    },
+    "lib/contracts.js::normalizeTaskSpec": {
+      "cc": 27,
+      "lines": 47
+    },
+    "lib/runner.js::nativeSessionTitleOutcome": {
+      "cc": 27,
+      "lines": 46
+    },
+    "web/panel-model.js::parsePanelHash": {
+      "cc": 27,
+      "lines": 46
+    },
+    "lib/engine.js::dutyLineOf": {
+      "cc": 27,
+      "lines": 42
+    },
+    "web/panel-model.js::<anonymous>#31": {
+      "cc": 27,
+      "lines": 42
+    },
+    "web/panel.js::campaignProjectOwnerOf": {
+      "cc": 27,
+      "lines": 28
+    },
+    "web/panel-model.js::deskOutcomeSorted": {
+      "cc": 27,
+      "lines": 23
+    },
+    "lib/public-tool-keepalive.js::attachPublicToolKeepalive": {
+      "cc": 26,
+      "lines": 111
+    },
+    "web/panel.js::renderSupervisorCard": {
+      "cc": 26,
+      "lines": 101
+    },
+    "lib/engine.js::markLifecycleBlocked": {
+      "cc": 26,
+      "lines": 100
+    },
+    "lib/engine.js::rebindSupervisor": {
+      "cc": 26,
+      "lines": 99
+    },
+    "lib/charter.js::detectDeviation": {
+      "cc": 26,
+      "lines": 76
+    },
+    "web/panel-model.js::groupCommsView": {
+      "cc": 26,
+      "lines": 76
+    },
+    "lib/engine.js::verifyWorkspaceProvenance": {
+      "cc": 26,
+      "lines": 69
+    },
+    "web/panel.js::renderModelRow": {
+      "cc": 26,
+      "lines": 69
+    },
+    "web/panel.js::<anonymous>#111": {
+      "cc": 26,
+      "lines": 67
+    },
+    "web/panel-model.js::leafWorkItems": {
+      "cc": 26,
+      "lines": 56
+    },
+    "web/panel-model.js::nativeSubagentsView": {
+      "cc": 26,
+      "lines": 52
+    },
+    "lib/engine.js::queueVerify": {
+      "cc": 26,
+      "lines": 46
+    },
+    "lib/constraints.js::createParentLookup": {
+      "cc": 26,
+      "lines": 41
+    },
+    "lib/role-surface.js::collectOwnerLiveDescendantIds": {
+      "cc": 26,
+      "lines": 34
+    },
+    "lib/server.js::nodeVerdictOf": {
+      "cc": 26,
+      "lines": 34
+    },
+    "web/panel.js::runnerLabel": {
+      "cc": 26,
+      "lines": 34
+    },
+    "lib/team-assignment-receipts.js::qualifyTeamAssignmentFinalReport": {
+      "cc": 26,
+      "lines": 27
+    },
+    "lib/engine.js::normalizeRedlines": {
+      "cc": 26,
+      "lines": 21
+    },
+    "lib/engine.js::defaultCampaignNodeSessionMode": {
+      "cc": 26,
+      "lines": 20
+    },
+    "web/panel.js::renderConstraintForm": {
+      "cc": 25,
+      "lines": 167
+    },
+    "lib/index.js::createRuntime": {
+      "cc": 25,
+      "lines": 148
+    },
+    "web/panel.js::orgRenderGroupLayerS3": {
+      "cc": 25,
+      "lines": 134
+    },
+    "web/panel.js::renderValuesPage": {
+      "cc": 17,
+      "lines": 228
+    },
+    "web/panel.js::orgRenderNativeSubagents": {
+      "cc": 10,
+      "lines": 157
+    },
+    "web/panel.js::loadState": {
+      "cc": 6,
+      "lines": 133
+    },
+    "web/panel.js::loadWorkbench": {
+      "cc": 6,
+      "lines": 127
+    },
+    "web/panel.js::<anonymous>": {
+      "cc": 5,
+      "lines": 16879
+    },
+    "lib/native-subagents.js::createNativeSubagentManager": {
+      "cc": 5,
+      "lines": 610
+    },
+    "lib/artifacts.js::collectEnvelope": {
+      "cc": 5,
+      "lines": 154
+    },
+    "web/panel.js::projectOwnerStylesOnce": {
+      "cc": 4,
+      "lines": 163
+    },
+    "lib/occupancy.js::createOccupancyTracker": {
+      "cc": 2,
+      "lines": 234
+    },
+    "lib/role-surface.js::createRoleSurfaceCoordinator": {
+      "cc": 1,
+      "lines": 477
+    },
+    "lib/peer-comm.js::createPeerTools": {
+      "cc": 1,
+      "lines": 458
+    },
+    "lib/workspace-tools.js::createWorkspaceToolDefinitions": {
+      "cc": 1,
+      "lines": 335
+    },
+    "lib/project-owner-goal-surface.js::createProjectOwnerGoalPolicy": {
+      "cc": 1,
+      "lines": 297
+    },
+    "web/panel.js::orgW63Css": {
+      "cc": 1,
+      "lines": 259
+    },
+    "lib/index.js::apply": {
+      "cc": 1,
+      "lines": 232
+    },
+    "lib/team-report.js::createTeamReportTools": {
+      "cc": 1,
+      "lines": 219
+    },
+    "web/panel.js::freshDockState": {
+      "cc": 1,
+      "lines": 212
+    },
+    "web/panel.js::workbenchCss": {
+      "cc": 1,
+      "lines": 130
+    }
+  }
+}

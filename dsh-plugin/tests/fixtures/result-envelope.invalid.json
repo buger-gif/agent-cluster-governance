@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 2,
+  "campaignId": "",
+  "status": "bogus",
+  "summary": 42,
+  "textBlob": { "hash": "too-short", "bytes": -1 },
+  "artifacts": [
+    {
+      "artifactId": "",
+      "workspaceId": "",
+      "path": "../escape.md",
+      "hash": "not-a-sha256",
+      "bytes": -5
+    }
+  ],
+  "constraintChecks": [{ "constraintId": "ct_x", "ok": "yes", "evidenceIds": "nope" }],
+  "addenda": [{ "constraintRevision": "", "operationIds": [], "acknowledged": "no" }]
+}

@@ -1,0 +1,17 @@
+.DS_Store
+node_modules/
+package-lock.json
+*.log
+.dsh-profile/
+.tmpdbg/
+dsh-plugin/.tmpdbg/
+dsh-plugin/screenshots/
+*.tgz
+dist/
+.env
+.env.*
+.workbuddy/
+.zcode/
+.dsh/
+dsh-plugin/**/*.db
+dsh-plugin/**/*.db-journal

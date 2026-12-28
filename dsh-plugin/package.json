@@ -1,0 +1,61 @@
+{
+  "name": "dsh-agent-cluster",
+  "version": "0.2.0",
+  "description": "集群治理（Agent Cluster）：人类单点接口、按任务选型模型、按依赖建子代理/独立会话、独立验收与账本审计的 DSH 插件。",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "lib",
+    "web",
+    "scripts",
+    "skill",
+    "locale",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22.5",
+    "dsh": "^0.4.0-rc.1"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build": "node scripts/build_client.js",
+    "gate": "bash scripts/gate.sh --quick"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "agent",
+    "cluster",
+    "governance",
+    "multi-agent"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "acorn": "^8.19.2"
+  }
+}

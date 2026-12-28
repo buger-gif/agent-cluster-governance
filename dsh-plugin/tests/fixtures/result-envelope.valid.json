@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "campaignId": "c_fixture0001",
+  "nodeId": "u1",
+  "attemptId": "a0001",
+  "executionRevision": "er_0123456789abcdef",
+  "constraintRevision": "cr_0123456789abcdef",
+  "addenda": [
+    {
+      "constraintRevision": "cr_fedcba9876543210",
+      "operationIds": ["co_0123456789ab"],
+      "deliveryId": "dl_0123456789ab",
+      "acknowledged": true
+    }
+  ],
+  "actualModel": {
+    "provider": "moonshot",
+    "model": "kimi-k3",
+    "family": "kimi"
+  },
+  "sessionId": "sess-fixture-u1",
+  "status": "completed",
+  "summary": "夹具：单元完成",
+  "textBlob": {
+    "hash": "b3bc09a9871629d9a4de9ef216c900976b27a907b2ebc885ef8304bbeb81696c",
+    "bytes": 22
+  },
+  "artifacts": [
+    {
+      "artifactId": "af_0123456789ab",
+      "workspaceId": "ws-main",
+      "path": "docs/result.md",
+      "hash": "dd1d4299ac6bf0673b940bdfd9b438658561e03fa82fa87a237b39a843a163b0",
+      "bytes": 22
+    }
+  ],
+  "constraintChecks": [
+    {
+      "constraintId": "ct_0123456789ab",
+      "ok": true,
+      "evidenceIds": ["af_0123456789ab"]
+    }
+  ],
+  "startedAt": "2026-12-14T00:00:00.000Z",
+  "endedAt": "2026-12-14T00:00:01.000Z"
+}
