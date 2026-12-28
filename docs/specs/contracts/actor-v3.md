@@ -22,7 +22,7 @@
 
 - `body.by`、`body.approver`、`body.source` 默认可写 `"human"`；
 - `/cluster approve` 用 `agent?.name || "human"` 当签发者；
-- `cluster_approve` 接受 `args.approver`；
+- 旧审批入口（已退出公开面）接受 `args.approver`；
 - 提示词里写"我是人类"就被当成人类。
 
 这些都属于 fail-open。v3 只承认可复验的**入口事实**，并且把结论收敛到一个纯函数模块，避免 server / tools / command 各自解释。

@@ -4,7 +4,7 @@
 
 来源：`dsh-plugin/lib/engine.js`（实现）、`dsh-plugin/tests/engine-finalize.test.js`（30 例）。
 依据：spec 0003 §7 P0-4（可移植归档）、P0-5（usage 未知≠0）、P1-1（重试/重新验收新 attempt）、P1-10（dispose 幂等）、P1-12（完成态不可逆）。
-状态：v3 engine 单元 B8 冻结（2026-12-14）。本文件描述 engine 层已实现行为；工具层 `cluster_export/cluster_retry/cluster_reverify` 只按方法存在性分派，方法存在即走真实分支，不在本文件范围。
+状态：v3 engine 单元 B8 冻结（2026-12-14）。本文件描述 engine 层已实现行为；上层入口（历史工具名已退出公开面）只按方法存在性分派，方法存在即走真实分支，不在本文件范围。
 测试基线：`cd dsh-plugin && node --test tests/engine-finalize.test.js` = 30/30；全量 627/627。
 
 ## 0. 设计不变量
@@ -96,7 +96,7 @@ const result = engine.finalize(campaign);
 
 ## 3. `exportCampaign(campaignId, { targetDir, includeContent, actor })`
 
-工具层 `cluster_export`、路由 `POST /api/export` 都调用本方法；两者已负责“目录在工作区内”等前置校验，engine 再做自己的 fail-closed 校验。
+上层导出入口（历史工具名 `cluster_export` 已退出公开面；当前由面板/路由 `POST /api/export` 调用）已负责“目录在工作区内”等前置校验，engine 再做自己的 fail-closed 校验。
 
 ### 3.1 前置校验（顺序即错误优先级）
 
@@ -304,4 +304,4 @@ const result = engine.finalize(campaign);
 - `scorecard.tokens` 字段保持不变（旧工具/面板读 `.tokens.input/.output`）；新字段是增量。
 - `exportCampaign` 不做“目录自动创建后回滚”：目录非空/写入失败直接报错，已写入文件不回滚（manifest 最后写，半份目录无 manifest 即不可信）。
 - `retryNode`/`reverifyNode` 的 actor 只是审计记录，不是凭据；人类身份仍由 S4 路由的三层鉴权决定。
-- 工具层 `cluster_export` 要求 `dir` 绝对且位于 workspace 内；engine 只校验绝对路径与空目录，工作区边界由工具/路由负责。
+- 上层导出入口要求 `dir` 绝对且位于 workspace 内；engine 只校验绝对路径与空目录，工作区边界由调用层/路由负责。

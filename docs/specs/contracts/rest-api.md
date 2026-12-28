@@ -62,7 +62,7 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 
 ## 3. 端点总表
 
-27 个 method+path 组合（含 `/api/attach`、`GET /api/projectOwners`、`POST /api/reports/ack`、`POST /api/workspaces/hide`、`POST /api/project-owners/remove`、`POST /api/project-owners/revoke`；2026-12-21 新增 `POST /api/values`、`POST /api/standing-rules`； 的 `POST /api/capacity` 尚未补入本表；2026-12-22 新增 `POST /api/projects/parallelism`）：
+端点总表（基础通道；新增只读与人类写路由见 §7 与正文，不在此表逐一计数）：
 
 | # | 方法 | 路径（相对前缀） | 权限 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -88,15 +88,17 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 | 20 | GET | `/api/projectOwners` | 已鉴权 | 项目负责人名册只读投影（`{ok, version, epoch, seq, counters, workspaces[]}`） |
 | 21 | POST | `/api/reports/ack` | **human** | 确认 P0 汇报已读（`campaignId|id` + `reportId`，422 `report_ack_requires_human`/`invalid_request`） |
 | 22 | POST | `/api/workspaces/hide` | **human** | 面板软隐藏/恢复事业群（只写 `ui-hidden.json` + 账本，不碰 DSH 工作区/campaign） |
-| 23 | POST | `/api/project-owners/remove` | **human** | 从 `project-owners.json` 名册永久移除一个**已结束**的项目负责人（活体 409 `projectOwner_live`），落账本 `project_owner.removed` |
-| 24 | POST | `/api/project-owners/revoke` | **human** | 人类二次确认撤销一个**在岗** primary/temp 名册身份（释放槽位，不删会话/任务/工作区），落账本 `project_owner.revoked` |
+| 23 | POST | `/api/projectOwners/remove` | **human** | 从 `project-owners.json` 名册永久移除一个**已结束**的项目负责人（活体 409 `projectOwner_live`），落账本 `project_owner.removed` |
+| 24 | POST | `/api/projectOwners/revoke` | **human** | 人类二次确认撤销一个**在岗** primary/temp 名册身份（释放槽位，不删会话/任务/工作区），落账本 `project_owner.revoked` |
 | 25 | POST | `/api/values` | **human** | 人类面板保存/恢复六条价值观覆盖层（2026-12-21；见 §5.15） |
 | 26 | POST | `/api/standing-rules` | **human** | 人类面板保存/恢复常驻红线标题与原文覆盖层（2026-12-21；见 §5.16） |
 | 27 | POST | `/api/projects/parallelism` | **human** | 按项目配置默认并行度限额（默认 5，落到 `project-parallelism.json`，只影响之后新增常驻团队；见 §5.17） |
 
+本表未逐行列出的新增端点（如 `/api/workbench`、`/api/workbench/project`、`/api/workbench/seat`、`/api/campaign/archive|unarchive|abandon`、`/api/campaign/budget/adjust`、`/api/projects/hide`、`/api/native-subagent/message|interrupt`、`/api/projects/parallelism` 等）见 §7 与正文；路由名以当前 `lib/server.js` 为准。
+
 **没有** `GET /api/approvals`：审批不存在独立集合端点，读路径是 `GET /api/campaign` 的 `detail.approvals / approvalRequests / grants` 与 `GET /api/state` 的 `attention/queue/seat`。
 
-**没有** `POST /api/projectOwners`：项目负责人认领/路由/签字回执/交付裁决只有工具通道（`cluster_projectOwner_ensure` / `cluster_projectOwner_route` / `cluster_ack` / `cluster_deliver` / `cluster_accept|reject`）。唯一的例外是 P0 汇报已读确认 `POST /api/reports/ack`（面板按钮，走三层鉴权的人类身份）。面板不代签（0013 §7：只认 `message.source.kind==="user"` 的原生消息）。
+**没有** `POST /api/projectOwners`：项目负责人名册的写入口是面板人类路由 `POST /api/projectOwners/revoke`（撤销在岗身份）与 `POST /api/projectOwners/remove`（删除已结束条目）；认领/接管不由 REST 写端点完成，而由新负责人在目标工作区新会话发起合法 `cluster_task action=plan/start`（该工作区无 active primary 时自动认领 primary）。已有未终态任务的 `campaign.supervisor` 绑定不会自动转移，换绑走现行交接/人类流程（`/api/control` 的 `reassign` 是内部/人类服务能力，不是 Agent 公开工具指令，见 §5.14）。当前公开工具面没有 accept/reject/ack 等独立工具；P0 汇报已读确认有 `POST /api/reports/ack`（面板按钮，走三层鉴权的人类身份）；交付验收/签字按现行面板或人类流程处理，面板/agent 不代签。
 
 ## 4. 读端点
 
@@ -236,12 +238,12 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 
 - 只允许 verified human：403 `answer_requires_human`。
 - 入参：`{id, questionId?, answer?, choice?}`；缺 `questionId` 取最近一个 `state==="open"` 的问题；没有 open → 422 `no_open_question`；campaign 不存在 → 404 `campaign_not_found`。
-- 自由文本 `answer` 只按 revise 处理；不可逆要显式 `choice:{effect:"approve"}`（工具语义同源，见 `tool-schemas.md` §4.8）。
+- 自由文本 `answer` 只按 revise 处理；不可逆要显式 `choice:{effect:"approve"}`（与当前 `/api/answer` 语义同源；旧 `tool-schemas.md` 仅为历史占位，不再作为依据）。
 
 ### 5.9 `POST /api/attach`
 
 - 已鉴权（token + Origin）；actor 由 `requestActor` 从 body 取，缺身份 → 401 `missing_agent_identity`（与 `/api/control` 同源）。
-- 入参与工具 `cluster_attach` 完全一致（`tool-schemas.md` §1.1）：`sessionId`、`objective`、`risk`、`writeMode`、`stage` 必填；`acceptance`、`mode`、`labels` 可选。
+- 入参按当前 `engine.attachSession` 校验：`sessionId`、`objective`、`risk`、`writeMode`、`stage` 必填；`acceptance`、`mode`、`labels` 可选（历史 `cluster_attach` 工具已退出公开面，不再作为当前工具指令）。
 - 成功 200：`{ok:true, campaignId, nodeId, mode, governedFrom, warnings[], campaign}`（`campaign` 为 campaignSummary 投影）。
 - 失败按 engine `status` 返回 `{ok:false, code, status, error, reason, fixHints[]}`；幂等命中返回 `ok:true` + `warnings:["already_attached"]`，不重复建 campaign/记账。
 - 稳定失败码：`invalid_session_id`(400)、`invalid_objective`(400)、`invalid_risk`(400)、`invalid_write_mode`(400)、`invalid_stage`(400)、`invalid_acceptance`(400)、`invalid_mode`(400，mode 非法或 evidence 用于运行中会话)、`invalid_labels`(400)、`session_not_found`(404)、`not_owner`(403)、`session_ended`(409)、`already_attached`(409，仅 body 语义)、`attach_unsupported_mode`(422)、`attach_write_failed`(500)。不返回 token/凭据。
@@ -270,7 +272,7 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 - 账本 append 失败不回滚隐藏状态：`ok:true` 且 `ledgerRecorded:false`、`ledgerError`（与既有 best-effort 事件同语义）；只读/隔离/已释放实例 → 503 `state_read_only`；写盘失败 → 500 `ui_hidden_write_failed`。
 - 成功响应后服务端重读隐藏表；后续 `GET /api/state` 的 `hiddenWorkspaces` 立即反映变更。
 
-### 5.13 `POST /api/project-owners/remove`
+### 5.13 `POST /api/projectOwners/remove`
 
 `{workspaceId, role?: "primary"|"temp" /* 默认 primary */, projectOwnerId?: string, sessionId?: string, reason?: string}` → `{ok:true, workspaceId, removed:{role,projectOwnerId,sessionId,name,state}, workspaceRemoved, projectOwners:<最新 /api/projectOwners 投影>, at, ledgerRecorded?, ledgerError?}`。
 
@@ -280,16 +282,16 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 - 多实例：删除前比对磁盘 `project-owners.json` 的 `seq/epoch` 与该实例内存名册；磁盘领先（另一个实例已写入）→ 409 `projectOwner_state_stale`，不覆盖他人写入；需刷新/重启对齐后再删。落盘失败 → 回滚内存名册并 503 `state_write_failed`。
 - 成功后账本追加 `project_owner.removed`（`campaignId:null`，payload 含 `workspaceId/role/projectOwnerId/sessionId/name/state/by/reason/at`）；账本 append 失败不回滚名册删除（`ledgerRecorded:false` 标明）。删除是该区最后一个项目负责人记录后，`projectOwnersView().workspaces` 不再包含该工作区；面板若该区也无任何非终态 campaign，会按默认显示规则自动进入「已归档/隐藏」折叠区。
 
-### 5.14 `POST /api/project-owners/revoke`
+### 5.14 `POST /api/projectOwners/revoke`
 
 `{workspaceId, sessionId?, projectOwnerId?, role?: "primary"|"temp", reason, confirm: true, expectedGeneration?: integer}` → `{ok:true, workspaceId, role, revoked:{projectOwnerId,sessionId,role,state:"revoked"}, generation, epoch, seq, projectOwners:<最新 /api/projectOwners 投影>, at, ledgerRecorded?, ledgerError?}`。
 
-- **只撤销在岗名册身份**：primary 命中时清空 `workspaces[wsId].primary`、`generation+1`（释放同区唯一槽位）；temp 命中时从 `temps` 移除该 active 条目、不推进 generation。两种撤销都推进工作区 `epoch` 与名册 `seq`，并把被撤销 session 写入 `ws.revokedSessions` 持久墓碑（见 `state-files.md` §4.4）。**不删除/停用 DSH 会话、campaign、工作区或账本历史，也不改已有 campaign.supervisor 绑定**（需要转移旧任务时逐单调用既有 `cluster_control action=reassign`）。被撤销 session 在该工作区再 ensure primary/temp 永久 403 `projectOwner_session_revoked`（包括重载后、槽位为空时）；其他未撤销 session 可正常 ensure primary，temp 到期/晋升规则不变。
+- **只撤销在岗名册身份**：primary 命中时清空 `workspaces[wsId].primary`、`generation+1`（释放同区唯一槽位）；temp 命中时从 `temps` 移除该 active 条目、不推进 generation。两种撤销都推进工作区 `epoch` 与名册 `seq`，并把被撤销 session 写入 `ws.revokedSessions` 持久墓碑（见 `state-files.md` §4.4）。**不删除/停用 DSH 会话、campaign、工作区或账本历史，也不改已有 campaign.supervisor 绑定**。已有未终态任务的 supervisor 绑定不会自动转移；如需继续/换绑，走当前交接流程或由人类按现行流程处理。撤销后新负责人需在目标工作区的新会话发起合法 `cluster_task action=plan/start`（该工作区无 active primary 时自动认领 primary）。被撤销 session 在该工作区再 ensure primary/temp 永久 403 `projectOwner_session_revoked`（包括重载后、槽位为空时）；其他未撤销 session 可正常 ensure primary，temp 到期/晋升规则不变。
 - 鉴权：同源 + token + `requireVerifiedHuman(actor, "projectOwner_revoke_requires_human")`（未过连接/回环鉴权 403 `forbidden`；无人类身份或 body 自证 agent/owner → 403 `projectOwner_revoke_requires_human`）。engine 未提供 `revokeProjectOwner` → 503 `projectOwner_revoke_unavailable`。
 - 输入：`workspaceId` 必填，`sessionId`/`projectOwnerId` 至少一个（都给时须命中同一条目，可选 `role` 消歧；在岗 primary 优先）；`reason` 去空白后须非空、≤300 字、无控制字符；`confirm` 必须严格为 `true`（否则 422 `projectOwner_revoke_not_confirmed`）；坏参数 422 `projectOwner_invalid`。`expectedGeneration` 给定时 CAS；磁盘 `project-owners.json` 的 `seq/epoch` 领先内存 → 409 `projectOwner_state_stale`；generation 不符 → 409 `projectOwner_fenced`；未知工作区/无匹配在岗条目 → 404 `projectOwner_not_found`。
 - 落盘/原子性：成功后写 `project-owners.json` 再追加账本 `project_owner.revoked`（`campaignId:null`；payload 含 `workspaceId/role/projectOwnerId/sessionId/name/state/by/reason/generation/epoch/seq/at`）。落盘失败回滚内存名册并 503 `state_write_failed`，不落账；账本 append 失败不回滚名册撤销（`ledgerRecorded:false`）。只读/quarantined/disposed → 503 `state_read_only`。
-- 面板：普通项目负责人详情页（及旧名册卡）的在岗管理块提供「撤销 / 更任旧项目负责人」或「撤销临时项目负责人」；点击仅进入确认态，须填写原因并点击「确认撤销名册身份」才 POST（带 `confirm:true`、`expectedGeneration`）；确认文案明确提示先交清 HANDOVER、只释放名册身份不删会话/任务、新项目负责人需在接管会话执行 `cluster_projectOwner_ensure primary`。
-- **旧 session 工具边界 / reassign**：撤销后旧 session 不再是 primary，也不能再在本工作区 ensure primary/temp（403 `projectOwner_session_revoked`）；其既有通用 `cluster_*` 工具不因曾在任而拥有特殊权限。`cluster_control action=reassign` 仅允许已验证人类、该 campaign 所在工作区的**当前在任 primary**，或换绑前的 owner/supervisor 调用；被撤销的旧 supervisor 不再凭旧身份获准换绑（403 `rebind_not_allowed`），新 primary 与已验证人类可逐单转移，已有绑定不会静默删除/取消。
+- 面板：普通项目负责人详情页（及旧名册卡）的在岗管理块提供「撤销 / 更任旧项目负责人」或「撤销临时项目负责人」；点击仅进入确认态，须填写原因并点击「确认撤销名册身份」才 POST（带 `confirm:true`、`expectedGeneration`）；确认文案明确提示先交清 HANDOVER、只释放名册身份不删会话/任务、新项目负责人需在目标工作区新会话发起合法 `cluster_task action=plan/start`（该工作区无 active primary 时自动认领 primary）；已有未终态任务的 supervisor 绑定不会自动转移，逐单换绑不由公开工具提供。
+- **旧 session 边界 / 换绑（内部能力）**：撤销后旧 session 不再是 primary，也不能再在本工作区 ensure primary/temp（403 `projectOwner_session_revoked`）；其既有通用 `cluster_*` 工具不因曾在任而拥有特殊权限。服务端 `/api/control` 的 `reassign` 路由仍可调用内部 `engine.rebindSupervisor`，只允许已验证人类、该 campaign 所在工作区的**当前在任 primary**，或换绑前的 owner/supervisor 调用；被撤销的旧 supervisor 不再凭旧身份获准换绑（403 `rebind_not_allowed`），已有绑定不会静默删除/取消。该能力属于内部/人类服务通道，**不是当前 Agent 公开工具指令**（公开工具面只有四个工具，不提供逐单换绑动作）。
 
 ### 5.15 `POST /api/values`（2026-12-21，人类面板专用）
 
@@ -305,7 +307,7 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 - **请求**：`{action:"save",items:[{title,text}]}`（可省略唯一规则 id）或 `{action:"reset"}`；缺省 action 按 `save` 处理，其它 action → 400 `standing_rules_action_invalid`。只允许一条常驻规则，固定 id `feishu-human-outreach-consent`；标题 ≤80、原文 ≤2000，空白合并为单行去首尾，拒绝空值与控制字符。只改标题/原文，最高优先级效力说明与“不是技术拦截”的定位固定，不开放修改。校验见 `state-files.md` §6.4。
 - **成功**：200 `{ok:true,standingRules:{source:"builtin"|"custom",items:[{id,title,text}],corrupt:false}}`。`save` 返回 `custom`；内容恰等于内置默认时按恢复默认处理并返回 `builtin`；`reset` 删除覆盖文件并返回内置默认（文件缺失也成功）。
 - **失败**：非法/不完整输入 → 422 `{ok:false,code:"invalid_standing_rules",error,errors[]}`（至多 24 条人可读错误，不回传路径）；未知 action → 400 `standing_rules_action_invalid`；只读或隔离实例 → 503 `state_read_only`；engine 未提供 `saveStandingRules`/`resetStandingRules` → 503 `standing_rules_unavailable`；没有运行期目录 → 503 `standing_rules_dir_unavailable`；保存/恢复落盘失败 → 503 `standing_rules_write_failed`（保留旧覆盖值）。错误体不含路径或堆栈。
-- **边界**：保存/恢复只写或删除运行期 `standing-rules.json`，不写 `state.json`、campaign、证据；目前未新增账本事件。仅在之后新组装的节点/规划提示词与 `cluster_observe` / `cluster_status` 输出生效，不追改历史。顶部常驻横幅已从所有页面移除，编辑入口在 `#/values`。
+- **边界**：保存/恢复只写或删除运行期 `standing-rules.json`，不写 `state.json`、campaign、证据；目前未新增账本事件。仅影响之后的提示词/角色上下文与当前状态读取面（面板、`GET /api/state`、`GET /api/workbench` 等；任务/团队查询用 `cluster_task action=list/view`、`cluster_team list`，字段以当前实现为准），不追改历史证据/账本。顶部常驻横幅已从所有页面移除，编辑入口在 `#/values`。
 
 ### 5.17 `POST /api/projects/parallelism`（2026-12-22，人类面板专用）
 
@@ -326,7 +328,7 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 | 413 | `body_too_large` | >512 KiB |
 | 422 | `invalid_operation` / `base_revision_required` / `write_mode_required` / `invalid_target_dir` / `target_dir_must_be_absolute` / `export_not_confirmed` / `target_outside_workspace` / `no_open_question` / `invalid_action` / `invalid_request` / `attach_unsupported_mode` / `workspace_key_invalid`() / `projectOwner_invalid`(/) / `projectOwner_revoke_not_confirmed`() | 语义校验失败； 隐藏键或项目负责人删除参数非法； 撤销参数非法/未显式确认 |
 | 500 | `internal_error` / `export_failed` / `attach_write_failed` / `ui_hidden_write_failed`() / `projectOwner_remove_failed`() / `projectOwner_revoke_failed`() | 未捕获/导出/纳管落盘失败； 隐藏表写失败或名册删除未预期异常； 撤销未预期异常 |
-| 501 | `export_unimplemented` / `constraints_unimplemented` / `not_implemented`(工具侧，方法缺失兜底) | engine 未提供能力（诚实失败；0013 的 7 个工具方法已实现，见 `tool-schemas.md` §19.1） |
+| 501 | `export_unimplemented` / `constraints_unimplemented` / `not_implemented`(工具侧，方法缺失兜底) | engine 未提供能力（诚实失败；旧工具方法不属当前公开面，现行工具契约为 `tool-schemas-v4.md`） |
 | 502 | `engine_invalid_response` | engine 返回非对象 |
 | 503 | `manuals_unavailable` / `state_read_only`(/) / `state_dir_unavailable`() / `state_write_failed`(/) / `projectOwner_remove_unavailable`() / `projectOwner_revoke_unavailable`() | 手册仓库不可用；名册操作实例只读/无状态目录/落盘失败（已回滚）/引擎未提供删除或撤销能力 |
 
@@ -349,7 +351,7 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 5. `revisions.history` 依赖的 `revision`/`constraint.*` 事件 kind 未实现，故通常只有 `campaign.constraint` 一条链（§9）。
 6. 缺 `GET /api/approvals`、`GET /api/metrics`、`GET /api/health`（0003 提案里有，未实现）。
 7. `duty.items[].dueAt` 恒为 `null`：源条目只有 `nextWakeAt`/`ackDeadline` 两个时间字段，视图层取的是不存在的 `dueAt`（面板当前不依赖它；修不修由后续版本定，改成 `nextWakeAt` 前别当契约）。
-8. 交付裁决（accept/reject）与签字回执（cluster_ack）**没有 REST 写端点**，只有工具通道；面板「待验收/待签字」卡是只读展示 + 引导到会话回执。**例外**：P0 汇报的「已读确认」有 `POST /api/reports/ack`（只解决停批，不等于批准动作）。
+8. 交付裁决（accept/reject）与签字回执**没有 REST 写端点**，当前公开工具面也没有 accept/reject/ack 独立工具；面板「待验收/待签字」卡展示证据并引导回会话/现行流程，不提供自动验收或代签按钮。P0 汇报的「已读确认」有 `POST /api/reports/ack`（只解决停批，不等于批准动作）；审批/回答问题走 `/api/approve`、`/api/answer`。
 9. `campaign.status="delivered"` 不在 `RECENT_ALWAYS_STATUSES`（`running/listening/awaiting-human/planned/planning`）里：交付后 24h 内靠 `updatedAt` 落在 `recent`，超过 24h 会掉进 `history`，而它并不是终态。等裁决的任务因此可能从「近期」消失（面板待验收视图仍能从全量拿到）；修法是把 `delivered` 加进白名单（属 server.js，不在本文档单元）。
 
 ## 9. 与 0003 提案的差异（按实现记录）
@@ -373,7 +375,7 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 - 形状（version 1）：`{version:1,ready,generatedAt,scope,pending:{sign,ack,decide,accept},counts:{sign,ack,decide,accept,actionable},recentDecisions,recentLimit:30,recentHasMore,scannedSeq,totalScanned}`。`pending` 条目为白名单重建：审批（`kind:"approval"`，`whyCode` 为 `irreversible-sign|approval-pending`）、问题（`kind:"question"`，`reversible` 严格布尔）、P0 回执（`kind:"ack"`，`ackState` 仅 `unacked|gate-blocked|null`，过期不隐藏确认模板、`ackUnblocks` 仅对应 gate-blocked 报告为真）、待验收（`kind:"accept"`）。已过期、已答/已关闭、旧 acked duty 与技术 duty 不进 `pending`；不把缺失数据写成「没有待办」。
 - 标题/选项标签经 `safeShortTitle`/`safeDecisionLabel`/`deskSafeTitle` 净化（NFKC、去控制/零宽/方向符、剥 URL/长路径/campaignId/会话 ID/密钥），不含正文、路径、原始 ID、hash、principalId；`key` 为 opaque hash（DOM 不放原始 ID）。
 - `recentDecisions` 只含 `isHumanDecision===true` 的人类既有事件（白名单 kind：`approval.granted`、`question.answered`、`campaign.report.acked`、`campaign.accepted`、`campaign.rejected`）；`approval.self-decided` 仅纯分类器可识别为非人类，不进入 recent。首次读取触发内存后台增量扫描（`ready:false` 时 `pending/counts` 仍同步实时给出，`recentDecisions:[]`）；不阻塞 HTTP 其余字段/tick，不落盘。旧引擎/测试桩无 `getDecisionDesk` 或异常时 `decisionDesk:null`。
-- 面板只读消费：`version===1 && ready===true` 且结构完整才整体消费 live，否则 fallback；复制模板只用于 report/ack 确认回复，不自动 ack、不发 `/api/control`。
+- 面板只读消费：`version===1 && ready===true` 且结构完整才整体消费 live，否则 fallback；报告/问题确认走直接面板按钮（面板确认已读/去面板回答/去面板签字），不生成复制回复模板，不自动 ack、不发 `/api/control`。
 
 ### 7.2 归档、预算与人类专用写路由
 
@@ -381,7 +383,7 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 - **`POST /api/campaign/budget/adjust`**：仅同源已验证人类（`actor.kind==="human"`）；body `{id|campaignId,maxTotalTokens?,maxWallMs?,reason(必填≤500),confirmLower?}`；提交绝对新上限；token 为软治理（可设/升高/调低/`null` 取消），`maxWallMs` 仍硬（降低到≤已耗需 `confirmLower`，提高仍≤已耗 409 `budget_still_exceeded`）；成功返回 `{ok:true,code:"budget_extended"|"budget_lowered"|"budget_cleared",campaignId,budget,kind,revision,actorKind,principalId,before,after,reason,unblocked,reblocked,unblockedFrom,observation,report}`；错误 404/409/422/503 按当前实现。只清预算硬上限/复位变动维 warning，不清 pause/其他 block/P0、不重试 failed、不重启 attempt、不清计数。`/api/control` 对预算动作返回 403 `budget_adjust_requires_human`。
 - **`POST /api/reports/ack`**：已验证人类同源入口；`unacked|gate-blocked|旧 null` 可补确认（含已过期），`acked` 幂等已确认，`superseded` 409 `report_not_ackable`；确认只写 `campaign.report.acked` 与 ack 字段，不自动 resume/finalize。
 - **`POST /api/projects/parallelism`**：仅同源已验证人类；body 只接受 `{workspaceId,limit≥1 安全整数}`；同值幂等不写盘不记账；实际变更先原子写 0600 的 `project-parallelism.json` 再追加 `project.parallelism.updated`（append 失败不回滚已写配置，返回 `ledgerRecorded:false`）；配置损坏 409 fail-closed；只影响之后新增常驻团队准入，调低不杀既有团队/在飞。锁只覆盖 `teamHire`/`setProjectParallelism`，进程内锁不跨进程/多实例（残留风险）。
-- **`POST /api/project-owners/revoke`（confirm:true、非空 reason、可选 expectedGeneration）与 `POST /api/project-owners/remove`**：仅同源已验证人类；撤销释放名册身份、不删会话/campaign/工作区（primary 撤销推进 generation，旧 session 记入 `revokedSessions` 墓碑）；删除只删已结束条目（活体 409 `projectOwner_live`）；落盘失败回滚内存名册，append 失败不回滚（`ledgerRecorded:false`）。
+- **`POST /api/projectOwners/revoke`（confirm:true、非空 reason、可选 expectedGeneration）与 `POST /api/projectOwners/remove`**：仅同源已验证人类；撤销释放名册身份、不删会话/campaign/工作区（primary 撤销推进 generation，旧 session 记入 `revokedSessions` 墓碑）；删除只删已结束条目（活体 409 `projectOwner_live`）；落盘失败回滚内存名册，append 失败不回滚（`ledgerRecorded:false`）。
 - **`POST /api/standing-rules` / `POST /api/values`**：仅同源已验证人类；见 `state-files.md` §6.4 的形状、校验与错误码；保存/恢复只写或删除运行期覆盖层，不写 `state.json`/campaign/证据，不新增账本事件。
 - **原生子代理管理 `POST /api/native-subagent/message`、`/api/native-subagent/interrupt`**：同源 + 面板鉴权 + `requireVerifiedHuman`；重新校验 owner 为 active primary、target 在当前 owner 树内且 live、message 非空≤4000 字（去控制符）；只发停止请求时不保证立即停止、不级联子代理、不返回 stopped 语义。缓存仅进程内存，重启由 `listDescendants` 补齐。
 

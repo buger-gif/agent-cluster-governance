@@ -272,7 +272,7 @@
 }
 ```
 
-- `campaign.adoption` 同时出现在 `GET /api/state`、`GET /api/campaign`、`cluster_status` / `cluster_observe` 的摘要与详情；`evidenceGrade ∈ governed|attached|evidence-only`。
+- `campaign.adoption` 同时出现在 `GET /api/state`、`GET /api/campaign`（以及当前任务查询面）的摘要与详情；`evidenceGrade ∈ governed|attached|evidence-only`。
 - `attachVerification.verified=false` 时 `reason` 为 `host_session_service_unavailable`，并给 `warnings:["attached_unverified"]`；宿主可访问但查无会话才是 `session_not_found`。
 - 纳管节点：`node.sessionId`、`node.sessionMode:"native"`、`node.producerSession`、`node.acceptance:"none"`、`node.adoption:{mode,governedFrom,evidenceGrade}`；命中影子升级时 `node.adoptedFromShadow=true`。
 - `observedSubagents[]` 最多 50 条，只记元数据（不写 prompt/正文），不占容量、不验收；影子升级后原记录 `governance:"governed"` 并挂 `nodeId/campaignId/adoptedAt/adoptedBy`。`governance` 只有 `unmanaged|governed` 两态。
@@ -297,7 +297,7 @@ campaign 快照新增（`state.json` 摘要与 `/api/state` 的 `campaigns[]` �
 | `lastEventAt` | string\|null | 最近一条账本事件时间（**不是**进度心跳） |
 | `openDuties` | number | 该 campaign 未结 duty 条数（`/api/state` 与 `/api/projectOwners` 的 `campaigns[].openDuties` 同源） |
 
-- `delivered` **不是**终态，但**是 `status` 的一个取值**：`cluster_deliver` 会把 `campaign.status` 置为 `"delivered"`（`TERMINAL` 只有 `completed|cancelled`），同时在 `delivery` 里记 `{state:"delivered", evidenceHash, deliveredAt, acceptanceOwner, deliveredBy, note, pendingItems}`；`pendingItems` 与 `acceptedQuoteHash`/`rejectedQuoteHash` 持久在快照里并出现在 `deliveryOf()` 投影。正常自动收口（`finalized.status==="completed"` 且尚未验收）的 `completed` 可补 `deliver` 回到 `delivered`，其余终态仍拒绝交付。只有 `accept` 才把本条 campaign 置为 `completed`；`reject` 回到 `planned` 并 `plan.revision+1`（不会自动重建 accepted 单元）。goal 级双条件不成立时单独记 `goal.premature_complete` 并重开目标。
+- `delivered` **不是**终态，但**是 `status` 的一个取值**：既有交付路径（`engine.deliver`；当前公开工具面不暴露独立交付工具）会把 `campaign.status` 置为 `"delivered"`（`TERMINAL` 只有 `completed|cancelled`），同时在 `delivery` 里记 `{state:"delivered", evidenceHash, deliveredAt, acceptanceOwner, deliveredBy, note, pendingItems}`；`pendingItems` 与 `acceptedQuoteHash`/`rejectedQuoteHash` 持久在快照里并出现在 `deliveryOf()` 投影。正常自动收口（`finalized.status==="completed"` 且尚未验收）的 `completed` 可补 `deliver` 回到 `delivered`，其余终态仍拒绝交付。只有 `accept` 才把本条 campaign 置为 `completed`；`reject` 回到 `planned` 并 `plan.revision+1`（不会自动重建 accepted 单元）。goal 级双条件不成立时单独记 `goal.premature_complete` 并重开目标。
 - 旧读端只认 `deliveryState`、新读端认 `delivery.state`：两条路径都必须给出（双认）。
 
 ## 6. 写入互斥 `writer.lock`

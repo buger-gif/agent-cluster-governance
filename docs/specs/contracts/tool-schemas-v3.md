@@ -2,11 +2,9 @@
 
 > 历史工具名说明：本契约中的 `cluster_*` 旧工具名（除公开四工具 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send` 外）属历史内部工具，不再可调用；现行公开契约见 [tool-schemas-v4.md](tool-schemas-v4.md) 与 [0045](../active/0045-native-project-workbench.md)。
 
-> **已退出公开面（0044 §2.3，2026-12-22；待实现验证）**：人类委托人已授权破坏性收敛。Agent 的 `cluster_*` 公开工具面只剩 `cluster_task`、`cluster_team`、`cluster_peers`、`cluster_peer_send`；唯一契约是 [tool-schemas-v4.md](tool-schemas-v4.md)。**本文的旧 `cluster_*` 工具、`cluster_task` 的 `team_*` 旧动作和 `/cluster` 命令均已被取代**，只在删除前作为实现记录/迁移对照保留，不得再被 SKILL、提示词、回执或验收引用。当前代码尚未完成删除，本注记不代表已上线。
+> **历史文档说明**：本文件记录早期 `cluster_*` 工具契约（v3），已退出公开面，仅作设计追溯。当前公开工具面只有 `cluster_task`、`cluster_team`、`cluster_peers`、`cluster_peer_send`，现行契约见 [tool-schemas-v4.md](tool-schemas-v4.md) 与 [0045](../active/0045-native-project-workbench.md)；`tool-schemas.md` 也是更早历史占位文档，不是当前基线，也不与本文构成现行契约。
 
-来源：`dsh-plugin/lib/tools.js`（`createClusterTools`）与旧命令模块（已退出公开面），
-2026-12-14 由 task-23实现；现行 `tool-schemas.md` 是 v1 基线，本文件记录 v3 增量，
-不替换旧文件的通识说明。
+来源：`dsh-plugin/lib/tools.js`（`createClusterTools`）与旧命令模块（均已退出公开面）；本文件只保留历史记录，不代表当前注册工具或交付能力。
 
 task-30在同一份文件上收紧两处能力边界（不改 HTTP/REST 路径、不改旧错误码语义）：
 `cluster_export` 只给 verified human（agent/匿名 403 `human_grant_required`）；
@@ -376,14 +374,12 @@ agent 身份回答需要人类签名的决定时，engine 返回 403 `human_gran
 未知/未列错误按 `error` 文本透出；工具不把未知错误猜成成功。
 
 
-## 10. 收口补充
+## 10. 案头/确认入口（历史口径说明）
 
-- **未新增或改动其他工具 schema**：`cluster_report_ack`、`cluster_approve`、`cluster_answer`、`cluster_accept`、`cluster_reject` 的参数、校验与错误码保持原契约； 只做只读 `state.decisionDesk` 与前端案头/复制模板。**复制模板只用于 report/ack 的确认回复（给项目负责人 agent 的指令文本），不自动 ack、不发 `/api/control`、不代签。**
-- `cluster_report_ack` 会话内复制模板逐字（`web/panel-model.js` `buildReportAckReply` L520）：`请调用 cluster_report_ack 确认汇报：campaignId=<id>，reportId=<rep-…>。这是我本人的确认。` ——它是给原生会话里的 **项目负责人 agent** 的指令：由项目负责人调工具；引擎 `ackReportByHumanMessage → findHumanConfirmation(reportId, report.at)` 在宿主注入的最近 500 条 inbox 消息中找 `source.kind` 为 user/human/user-message 且 `text.includes(reportId)` 的最新一条。前端模板白名单：仅 `ackState ∈ undefined|null|"unacked"|"gate-blocked"` 且 `actionable!==false && acked!==true && superseded!==true`（kind 属 report/ack/p0/p0-ack/p0.unacked、合法 campaignId/reportId）才生成；`weird/0/""/acked/superseded/finalized/expired` 一律 null。**`ackDeadline<=now` 只是催办/停批计时，不禁止补确认、也不隐藏模板/复制回复/面板确认按钮**（仅卡面标已过期）；过期 gate-blocked 与过期 unacked r385 形状仍有模板；`unacked/gate-blocked/缺省旧 null` 可确认，`acked` 幂等，`superseded` 永不确认。`ackUnblocks` 仅 `gate-blocked && blocked.code==="REPORT_GATE"`；r385 `finalize_blocked` 确认只消回执/duty，不自动续跑。
-- `cluster_ack` 需要 `ch_<16hex>` challenge；当前无生产签发接线（`project-owners.json` 无 challenge），面板审批走同源 verified-human `/api/approve`，案头绝不为审批/R3 生成 `批准 ch_…` 模板。审批/R3 问题只给面板入口。
-- `cluster_answer` 普通非签字问题可复制草稿（`buildQuestionReply` L537）：`请调用 cluster_answer 回答 <campaignId> 的问题 <questionId>：选择选项「<label>」（option id=<value>）。` 仍需项目负责人读回复后调用；自由文本仅 revise。白名单（终版）：仅 question、`actionable!==false`、`whyCode!=="irreversible-sign"`、`signing` 只缺省/null/false、`reversible===true` 严格布尔、`deferral` 只缺省/null/false、`canConversationDraft!==false`、未过期、选项属真实 options 且 value 合法；`reversible` 缺失/`"true"`/false、`canConversationDraft===false`、签字/R3、过期、非 question 一律 null；无 `canConversationDraft` 的旧普通可逆问题仍可出草稿。签字/R3/不可逆问题 agent 调必 403，只面板。
-- 验收草稿（`buildDeliveryDraft` L582）：`验收通过 <campaignId>。` / `拒收 <campaignId>。原因：<…>` 只是文本草稿，须该任务项目负责人将本人消息 `messageId` 传给 `cluster_accept/cluster_reject`；agent 不能代签，面板无自动验收按钮；拒收原因清理控制/零宽/方向符并限 80 字符，空用 `（请补充）`。泛化口述放行仍不入账。
-- **验证边界**：以上为历史案头/模板口径；现行行为以当前测试与 `panel-v3.md` 为准。不自动 ack、不发 `/api/control`、不代签。
+- 历史：旧版曾为报告/问题/验收卡提供“复制回复”模板，引导项目负责人调用旧工具（如 `cluster_report_ack`/`cluster_answer`/`cluster_ack`/`cluster_accept`/`cluster_reject`）。这些旧工具均已退出公开面，不再是可调用入口。
+- 当前：报告确认卡直接提供「面板确认已读」（`POST /api/reports/ack`），问题卡提供「去面板回答」，审批卡提供「去面板签字」；不再生成复制回复模板。交付验收卡如仍显示人类自然语言草稿，仅为展示文本，不自动提交、不调用工具、不代签；当前公开工具面没有 accept/reject 工具。
+- 旧 `cluster_ack` 的 challenge 未接入生产；面板审批走同源 verified-human `/api/approve`，审批/R3 问题只给面板入口。
+- 验证边界：以上为历史文档口径；现行行为以当前测试、`panel-v3.md` 与 `rest-api.md` 为准。
 
 ## 11.  收口补充（2026-12-17，派工真值纠偏；未提交）
 
@@ -436,13 +432,13 @@ agent 身份回答需要人类签名的决定时，engine 返回 403 `human_gran
 - ** 新工具 `cluster_report_soft_ack`**（项目负责人口语软回执留痕，不是强回执）：参数 `{campaignId: string 必填, reportId?: string（省略自动定位该 campaign 最新一条 `ackState:"unacked"` 的 P0 汇报）, quoteSummary: string 必填≤300}`；仅本 campaign 登记的项目负责人会话（`exec.agent` 会话等于 `campaign.supervisor.sessionId`）可调用，否则 403 `projectOwner_only`；无未签 P0 → 409 `no_unacked_p0_report`；campaign 不存在 404 `campaign_not_found`。返回 `{ok:true,text,campaignId,reportId,verifiedHumanAck:false,ackVia:"chairman_chat",reportedByAgentId,recordedAt,quoteSummary,dutySoftAcked,ackState:"unacked"}`；只写 `report.softAck`/`softAckAt` 与 duty `softAck*`、账本 `campaign.report.chairman_chat`，**不改 `ackState`/不写 acked/closed/不降 `p0.unacked` 未签指标与筛选/不授权审批验收续额/不伪造 messageId**。强回执工具 `cluster_report_ack` 不变（只认真实 user 消息含 reportId）；面板 `POST /api/reports/ack` 为已验证人类强回执入口。
 - ** 只读建议**：`cluster_list`、`cluster_status`、`cluster_observe` 输出追加 `archiveSuggestions[]`（`engine.archiveSuggestions()`：未归档、无 blocker、最后活动距今 ≥24h 的 blocked/paused/终态，最多 8 条，项 `{campaignId,title,status,lastActivityAt,reason}`）并附文本建议；**不新增任何归档/放弃/解档写工具**，`cluster_control` 参数/枚举不变（对归档 campaign 的 pause/resume 等由引擎拒绝 409 `campaign_archived`；`cluster_status` 对归档 campaign 返回失败 `campaign_archived`，映射 HTTP 410）。
 - ** 只读预算展示**：`cluster_status` 文本追加 `预算：status · tokens spent/limit（unknown N 笔 · 收据覆盖 status） · active Xs/Ys · 来源 source · 触发 dims@time`（旧快照 `预算：未启用（旧快照不追溯；budget_not_enabled）`）；`cluster_list` 行带预算标记；`cluster_observe`/工具回执用 `budgetSummary` 字段。** 当时无预算调整工具**； 起新增本项目负责人专用 `cluster_budget`（见文末  补充），`/api/campaign/budget/adjust` 仍仅人类 REST（调墙钟/复核）。
-- **（已合 main：核心 `c1232f7`、收尾 `7908b8a`；最终 `62eb2cb`）**：`cluster_run` 顶层新增可选 `preset`（`batch|dag|serial|continuous`，预设目录 v1）与 `budget`（最终语义：`freezeBudget` 严格校验并冻结到 `campaign.budget`；`plan.budget` 仅为冻结后的独立审计快照写入 plan revision，运行期 `frozenAt` 不污染；预算分档/收据/latch 以  为准）；`defaultsVersion` 不在工具 schema 入参中，由 `execute` 给每个新计划内部盖 `plan.defaultsVersion="2026-12-18.1"`；`CLUSTER_RUN_FIELDS`（runtime-info 单源）含 `preset`、`budget`；`POLICY_FIELDS` 不变，`concurrency` 保留接受但 deprecated no-op。新计划缺省 `capacity` 4/4/4/4、`maxParallel` 4、`canary` true（旧请求 legacy 4/2/2/4、2）。`cluster_run` 回执追加 `preset`、`defaultsVersion`、`canary`、`maxFixRounds`（整数否则 0）、`maxFixRoundsSource`；`renderCampaign`/`cluster_status` 追加 `预设：id@vN · 应用：…`、`默认值：defaultsVersion …（新默认：capacity 4/4/4/4 · maxParallel 4 · canary true）`、`首单元探针：启用/不适用（requested=… · effective=false · reason=single_unit|disabled_by_policy）/旧快照语义`、`独立验收 + maxFixRounds 来源：…`（`max=0` 也显示，`verify:false`/无独立验收醒目标注「未独立验收 / 不自动修复」）；`cluster_capacity` `get` 输出追加 `runtime:{version,defaultsVersion,skillVersion,capabilities{topologies,presets,clusterRunFields,policyFields,deprecatedPolicyFields,planSchemaVersion,skillVersion},skill:{status,installedVersion}}` 且文本追加 `运行时：v… · defaultsVersion … · skill v…（status） · 预设 v1`（`set` 不变）。`cluster_run` 描述改为先预设后 topology、新默认 effectiveK=4、四预设语义与 `preset_conflict`/`preset_invalid` fail-closed；面板对预设/canary/maxFixRoundsSource 的显示依赖投影带对应 plan 字段，缺字段整行省略（渐进隐藏）；本机安装 SKILL 仍 v9，`cluster_capacity get.runtime.skill.status` 预期 `stale`，重装后 `current`。
+- **（历史实现记录）**：`cluster_run` 顶层新增可选 `preset`（`batch|dag|serial|continuous`，预设目录 v1）与 `budget`（最终语义：`freezeBudget` 严格校验并冻结到 `campaign.budget`；`plan.budget` 仅为冻结后的独立审计快照写入 plan revision，运行期 `frozenAt` 不污染；预算分档/收据/latch 以  为准）；`defaultsVersion` 不在工具 schema 入参中，由 `execute` 给每个新计划内部盖 `plan.defaultsVersion="2026-12-18.1"`；`CLUSTER_RUN_FIELDS`（runtime-info 单源）含 `preset`、`budget`；`POLICY_FIELDS` 不变，`concurrency` 保留接受但 deprecated no-op。新计划缺省 `capacity` 4/4/4/4、`maxParallel` 4、`canary` true（旧请求 legacy 4/2/2/4、2）。`cluster_run` 回执追加 `preset`、`defaultsVersion`、`canary`、`maxFixRounds`（整数否则 0）、`maxFixRoundsSource`；`renderCampaign`/`cluster_status` 追加 `预设：id@vN · 应用：…`、`默认值：defaultsVersion …（新默认：capacity 4/4/4/4 · maxParallel 4 · canary true）`、`首单元探针：启用/不适用（requested=… · effective=false · reason=single_unit|disabled_by_policy）/旧快照语义`、`独立验收 + maxFixRounds 来源：…`（`max=0` 也显示，`verify:false`/无独立验收醒目标注「未独立验收 / 不自动修复」）；`cluster_capacity` `get` 输出追加 `runtime:{version,defaultsVersion,skillVersion,capabilities{topologies,presets,clusterRunFields,policyFields,deprecatedPolicyFields,planSchemaVersion,skillVersion},skill:{status,installedVersion}}` 且文本追加 `运行时：v… · defaultsVersion … · skill v…（status） · 预设 v1`（`set` 不变）。`cluster_run` 描述改为先预设后 topology、新默认 effectiveK=4、四预设语义与 `preset_conflict`/`preset_invalid` fail-closed；面板对预设/canary/maxFixRoundsSource 的显示依赖投影带对应 plan 字段，缺字段整行省略（渐进隐藏）；本机安装 SKILL 仍 v9，`cluster_capacity get.runtime.skill.status` 预期 `stale`，重装后 `current`。
 
 ## 第三轮补充：验收/完成状态投影与工具展示
 
-- **验收/完成状态只读投影**（`c69f1b6`/`6370bfc`）：`acceptance` 追加 `verificationMode/independent/verifyPending/verifyPendingIds`；`cluster_status`/`cluster_observe` 等状态渲染显示 `deliveryGate` 摘要并追加验收行 `独立验收：已通过` / `独立验收：否（lead 显式 verify:false，监工自行验收）` / `独立验收：未声明（待验收）` / `不可交付（code）`。`lead-self` 永不呈现为独立通过。
+- **验收/完成状态只读投影**（历史实现记录）：`acceptance` 追加 `verificationMode/independent/verifyPending/verifyPendingIds`；`cluster_status`/`cluster_observe` 等状态渲染显示 `deliveryGate` 摘要并追加验收行 `独立验收：已通过` / `独立验收：否（lead 显式 verify:false，监工自行验收）` / `独立验收：未声明（待验收）` / `不可交付（code）`。`lead-self` 永不呈现为独立通过。
 - **工具入口边界**：无新增工具、无交付/验收写参数；`cluster_control` 无 archive/abandon/unarchive 或 budget adjust 动作；`cluster_report_soft_ack` 仍只记软态（`verifiedHumanAck:false`），不改变 P0 ackState、不授权验收/续额。
-- ** 投影补齐**（`9ddddee`）：`/api/campaign` 详情、节点 `nodeView`、`/api/state.duty` 的派生/闭环字段仅供展示与诊断；`plan.preset/canary/maxFixRoundsSource` 在工具/面板的显示仍取决于投影是否携带 `plan` 字段（渐进隐藏）。
+- ** 投影补齐**（历史实现记录）：`/api/campaign` 详情、节点 `nodeView`、`/api/state.duty` 的派生/闭环字段仅供展示与诊断；`plan.preset/canary/maxFixRoundsSource` 在工具/面板的显示仍取决于投影是否携带 `plan` 字段（渐进隐藏）。
 
 ##  补充（2026-12-19）：停机项目负责人工具门
 

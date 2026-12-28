@@ -159,7 +159,7 @@ preflightRequest(request, options = {}) -> { ok, errors: string[], notes: string
   - 不传/`null` → 不建；`mode="unspecified"`，收口 `blockedReason` 写「待验收：…」，不静默替 lead 决定。
 - `audit` 节点依赖 `verify`：只在 `verify` 存在且 `attention=decision` 或风险 r2/r3 时生成。
 - `missionComplete`：`mode="lead-self"` 的单元满足上述简化条件即计入；`mode="independent"` 仍要求独立 verifier 的 accepted/verified/validated。
-- 工具入口：`cluster_run` 新增 `verify` / `topology` / `model` 参数并透传到 `plan`；`plan.verify` 只认布尔值。
+- 旧工具入口（历史；`cluster_run` 已退出公开面）曾新增 `verify` / `topology` / `model` 参数并透传到 `plan`；`plan.verify` 只认布尔值。
 - 测试：`tests/planner.test.js` 新增 5 条（默认不建节点、integrate 显式、verify=false、非布尔 fail-closed、missionComplete lead-self）；engine 套件既有用例显式 `plan.verify=true`/`integrate` 以保留原断言强度。
 
 ## 15. 修复轮、受管 lead 编制与 v4 审计字段

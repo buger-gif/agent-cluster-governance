@@ -16,7 +16,7 @@
 - 不修改入参：返回新对象/新数组，未知字段原样透传；
 - 所有函数对 `null` / 非对象输入返回 `null` 或安全默认（空列表、0）。
 
-`web/panel.js` 不在本单元改动；`scripts/build_client.js` 仍只内联 `web/panel.js`，因此本模块暂不进入 `lib/client.js` 构建产物，接线由后续单元完成。
+`web/panel.js` 与 `web/panel-model.js` 均由 `scripts/build_client.js` 打包进 `lib/client.js`（panel-model 作为 IIFE 命名空间内联，见构建脚本）；改任一源码都必须重建 `lib/client.js` 并通过 `--check`。
 
 ## 2. 导出签名
 
@@ -204,7 +204,7 @@ export function filterNodes(nodes, filter): { nodes, filtered, total, matched, f
 
 ## 10. 测试覆盖
 
-`dsh-plugin/tests/panel-model.test.js`（39 个用例）覆盖：终态只读与历史项降级、最小载荷默认值、计数/分母兜底、注意力原因、动作矩阵（含未知状态与需确认动作）、审批明细重算与 `selfDecided`、问题过期、`attentionCount` 口径、列表筛选/排序/不变性、`formatModel` 的 `[object Object]` 回归、`formatTokens`、节点 artifact 归一与验收文案、拓扑轮转与 hidden、筛选器 `filtered` 语义、源码纯模块边界（零 import、零浏览器全局）。运行：
+`dsh-plugin/tests/panel-model.test.js`（用例数以当前 `node --test tests/panel-model.test.js` 输出为准）覆盖：终态只读与历史项降级、最小载荷默认值、计数/分母兜底、注意力原因、动作矩阵（含未知状态与需确认动作）、审批明细重算与 `selfDecided`、问题过期、`attentionCount` 口径、列表筛选/排序/不变性、`formatModel` 的 `[object Object]` 回归、`formatTokens`、节点 artifact 归一与验收文案、拓扑轮转与 hidden、筛选器 `filtered` 语义、源码纯模块边界（零 import、零浏览器全局）。运行：
 
 ```bash
 cd dsh-plugin && node --test tests/panel-model.test.js
@@ -212,7 +212,7 @@ cd dsh-plugin && node --test tests/panel-model.test.js
 
 ## 10. 现行补充投影
 
-- **案头（`state.decisionDesk`）**：`chairmanDeskModel({state,attention,now,loading})` 返回 `{source:"live"|"fallback",pending:{sign,ack,decide,accept},counts:{sign,ack,decide,accept,actionable},recent:{items,total,window,hasMore,available},notices:{...},degradedReason,warming,loading}`。live 仅在 `state.decisionDesk.version===1 && ready===true` 且结构完整时整体消费，不与 fallback 合并；fallback 从 attention、未确认 P0 报告与 duty 升级态派生，`ledgerProjected===false` 时 `recent.total=null` 不伪造 0。`buildReportAckReply`、`buildQuestionReply`、`buildDeliveryDraft` 为白名单构造器；`buildQuestionReply` 对 `reversible===true` 等布尔严格校验、fail-closed 不出草稿。`deskSafeTitle` 做 NFKC/控制符/方向符/路径/密钥/campaignId/会话 ID 等净化。前台净化为展示层二次防护，后端另有安全净化。
+- **案头（`state.decisionDesk`）**：`chairmanDeskModel({state,attention,now,loading})` 返回 `{source:"live"|"fallback",pending:{sign,ack,decide,accept},counts:{sign,ack,decide,accept,actionable},recent:{items,total,window,hasMore,available},notices:{...},degradedReason,warming,loading}`。live 仅在 `state.decisionDesk.version===1 && ready===true` 且结构完整时整体消费，不与 fallback 合并；fallback 从 attention、未确认 P0 报告与 duty 升级态派生，`ledgerProjected===false` 时 `recent.total=null` 不伪造 0。报告确认卡与问题卡不生成复制回复模板，只保留「面板确认已读」（`POST /api/reports/ack`）、「去面板回答」「去面板签字」等直接面板入口；若仍保留交付验收的人类自然语言草稿（如 `buildDeliveryDraft`），它只是只读展示文本，不自动提交、不调用工具、不代签。`deskSafeTitle` 做 NFKC/控制符/方向符/路径/密钥/campaignId/会话 ID 等净化。前台净化为展示层二次防护，后端另有安全净化。
 - **团队/原生子代理视图**：`teamView(team,node)` 对受管团队做归一/截断并抹除完整会话 ID；仅 `surface.ok===true/false/缺失` 映射为 `ok/failed/missing` 三态，`failed` 才显示脱敏错误。`nativeSubagentsView` 白名单归一数值（可为 null，不伪造 0）、去控制符/绝对路径，仅元数据；存活驻留与正在执行口径不混。
 - **项目总览/工作台**：`/api/state` 与 `/api/workbench` 提供 `workbench/workCards/tasks/projects`（只读派生；失败时 `workbench:null`、数组为空，不拖垮整页）；`/api/workbench` 首屏只返回项目级摘要与所需注意力项，不构建完整 `workCards`；项目详情由 `/api/workbench/project` 懒加载。项目卡摘要/完整卡同源字段，摘要不渲染工作/团队/人工计数。
 - **关闭收口投影**：工作卡 `closeout` 来自 `teams.json`/`assignment.closeout` 的白名单投影（字段见 `state-files.md`）；`phase/reason/rounds/maxRounds/waitDeadlineAt/reportId/reportEvidenceCount/followUpSkippedReason/settledAt/receipt{deliveryState,attempts,error}` 只读展示，不产生动作入口。

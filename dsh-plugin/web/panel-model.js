@@ -513,69 +513,23 @@ export function recentDecisionsFromLedger(ledger, campaigns, opts = {}) {
 }
 
 /**
- * P0 汇报确认回复（仅人类本人确认；失效/已确认/superseded 返回 null）。
+ * P0 汇报是否可由人类在案头面板直接确认（失效/已确认/superseded 返回 false）。
  * 注：ackDeadline 过期只是催办/停批计时，`ackReport()` 对 unacked / gate-blocked / 旧 null
- * 始终允许补确认；到期不能作为隐藏模板/确认按钮的理由（W65 隔离真机回归）。
+ * 始终允许补确认；到期不能作为隐藏确认按钮的理由（W65 隔离真机回归）。
  */
-export function buildReportAckReply(item) {
-  if (!isPlainObject(item)) return null;
-  if (item.kind !== undefined && item.kind !== null && ["report", "ack", "p0", "p0-ack", "p0.unacked"].indexOf(String(item.kind)) < 0) return null;
-  if (item.actionable === false || item.acked === true) return null;
-  if (item.superseded === true) return null;
-  // 白名单：仅未知（旧 null/缺失）或确实尚可确认的 unacked / gate-blocked 才生成模板；
+export function canAckReport(item) {
+  if (!isPlainObject(item)) return false;
+  if (item.kind !== undefined && item.kind !== null && ["report", "ack", "p0", "p0-ack", "p0.unacked"].indexOf(String(item.kind)) < 0) return false;
+  if (item.actionable === false || item.acked === true) return false;
+  if (item.superseded === true) return false;
+  // 白名单：仅未知（旧 null/缺失）或确实尚可确认的 unacked / gate-blocked 才允许面板确认；
   // 其余任何状态（acked/superseded/finalized/expired/weird/数字…）一律 fail-closed。
   if (item.ackState !== undefined && item.ackState !== null
-    && item.ackState !== "unacked" && item.ackState !== "gate-blocked") return null;
+    && item.ackState !== "unacked" && item.ackState !== "gate-blocked") return false;
   const campaignId = deskToken(item.campaignId);
-  if (!campaignId) return null;
+  if (!campaignId) return false;
   const reportId = deskReportId(item.reportId || (String(item.itemId || "").startsWith("rep-") ? item.itemId : ""));
-  if (!reportId) return null;
-  return `请调用 cluster_report_ack 确认汇报：campaignId=${campaignId}，reportId=${reportId}。这是我本人的确认。`;
-}
-
-/** 普通问题选项草稿（仅非签字且可代调、选项合法时返回；审批/签字问题/过期返回 null）。 */
-export function buildQuestionReply(item, option) {
-  if (!isPlainObject(item)) return null;
-  if (item.kind !== undefined && item.kind !== null && String(item.kind) !== "question") return null;
-  if (item.actionable === false) return null;
-  if (item.whyCode === "irreversible-sign") return null;
-  if (item.signing !== undefined && item.signing !== null && item.signing !== false) return null;
-  // 严格白名单：只有明确可逆（布尔 true）才可起草；缺失/null/"false"/false 全部 fail-closed。
-  if (item.reversible !== true) return null;
-  // 非 deferral：缺省/null/false 允许；true 或任何怪异非布尔值拒绝。
-  if (item.deferral !== undefined && item.deferral !== null && item.deferral !== false) return null;
-  if (item.canConversationDraft === false) return null;
-  const deadline = deskMs(item.deadline);
-  if (deadline !== null && deadline <= Date.now()) return null;
-  const campaignId = deskToken(item.campaignId);
-  const questionId = deskToken(item.itemId || item.questionId || item.id, 80);
-  if (!campaignId || !questionId) return null;
-  // 只认 item.options 里真实列出的选项（下标/值/标签/对象都归一到列表项），不信任调用方自带 label。
-  const allowed = [];
-  if (Array.isArray(item.options)) {
-    for (const rawOpt of item.options) {
-      const opt = isPlainObject(rawOpt) ? rawOpt : { value: rawOpt, label: String(rawOpt) };
-      const val = deskQuestionValue(opt.value !== undefined ? opt.value : (opt.id !== undefined ? opt.id : opt.effect));
-      if (!val) continue;
-      const lab = deskLabel(String(opt.label ?? opt.text ?? opt.id ?? val)) || val;
-      allowed.push({ label: lab, value: val });
-    }
-  }
-  let chosen = null;
-  if (typeof option === "number" && Number.isInteger(option) && option >= 0 && option < allowed.length) {
-    chosen = allowed[option];
-  } else if (isPlainObject(option)) {
-    const ov = deskQuestionValue(option.value !== undefined ? option.value : (option.id !== undefined ? option.id : option.effect));
-    chosen = allowed.find((o) => o.value === ov) || null;
-  } else if (typeof option === "string") {
-    chosen = allowed.find((o) => o.value === option || o.label === option) || null;
-  }
-  if (!chosen) return null;
-  const rawValue = chosen.value !== undefined ? chosen.value : (chosen.id !== undefined ? chosen.id : chosen.effect);
-  const value = deskQuestionValue(rawValue);
-  if (!value) return null;
-  const label = deskLabel(String(chosen.label ?? chosen.text ?? chosen.id ?? value)) || value;
-  return `请调用 cluster_answer 回答 ${campaignId} 的问题 ${questionId}：选择选项「${label}」（option id=${value}）。`;
+  return Boolean(reportId);
 }
 
 /** 验收带前提草稿（面板不提供自动验收按钮；仅文本草稿）。 */
@@ -1998,6 +1952,33 @@ function teamResultLabel(value) {
   return raw;
 }
 
+// W67 对齐：只有明确回执 ok===false 才算裁剪失败；缺省/null 回执是「无回执」（中性，不猜失败）。
+function teamMemberSurface(rawSurface, secrets) {
+  const surface = isPlainObject(rawSurface) ? rawSurface : null;
+  const state = surface
+    ? (surface.ok === true ? "ok" : (surface.ok === false ? "failed" : "missing"))
+    : "missing";
+  let errorRaw = "";
+  if (surface && state === "failed") {
+    if (typeof surface.error === "string") errorRaw = surface.error;
+    else if (isPlainObject(surface.error)) errorRaw = surface.error.message || surface.error.code || "";
+    else errorRaw = asSafeText(surface.error);
+  }
+  return {
+    ok: state === "ok",
+    failed: state === "failed",
+    state,
+    label: state === "ok" ? "工具面已裁剪" : (state === "failed" ? "裁剪失败" : "无回执"),
+    error: teamClip(teamRedact(errorRaw, secrets), TEAM_ERROR_LIMIT) || null,
+  };
+}
+
+function teamMemberActualModel(rawModel, secrets) {
+  if (rawModel === undefined || rawModel === null || rawModel === "") return null;
+  const formatted = teamClip(teamRedact(formatModel(rawModel), secrets), TEAM_MODEL_LIMIT);
+  return formatted && formatted !== "模型未定" ? formatted : null;
+}
+
 /**
  * 把 `/api/campaign` 节点上的只读团队字段归一成可直接渲染的纯数据。
  * - 普通节点（teamRole!=="lead" 且无 team 对象）→ null（完全不渲染）。
@@ -2065,43 +2046,21 @@ export function teamView(team, node = {}) {
   rawMembers.forEach((raw, index) => {
     if (!isPlainObject(raw)) return;
     const order = Number.isInteger(raw.order) && raw.order >= 0 ? raw.order : null;
-    const fallbackNo = order !== null ? order : index + 1;
     const rawLabel = teamClip(teamRedact(asSafeText(raw.label), secrets), TEAM_LABEL_LIMIT);
-    const label = rawLabel || `成员 #${fallbackNo}`;
-    const activity = raw.activity === "running" ? "running" : "inactive";
-    const activityLabel = activity === "running" ? "运行中" : "已结束";
-    const rawSurface = isPlainObject(raw.surface) ? raw.surface : null;
-    // W67 对齐：只有明确回执 ok===false 才算裁剪失败；缺省/null 回执是「无回执」（中性，不猜失败）。
-    const surfaceState = rawSurface
-      ? (rawSurface.ok === true ? "ok" : (rawSurface.ok === false ? "failed" : "missing"))
-      : "missing";
-    const surfaceOk = surfaceState === "ok";
-    const surfaceFailed = surfaceState === "failed";
-    let errorRaw = "";
-    if (rawSurface && surfaceFailed) {
-      if (typeof rawSurface.error === "string") errorRaw = rawSurface.error;
-      else if (isPlainObject(rawSurface.error)) errorRaw = rawSurface.error.message || rawSurface.error.code || "";
-      else errorRaw = asSafeText(rawSurface.error);
-    }
-    const surfaceError = teamClip(teamRedact(errorRaw, secrets), TEAM_ERROR_LIMIT);
-    let actualModel = null;
-    if (raw.actualModel !== undefined && raw.actualModel !== null && raw.actualModel !== "") {
-      const formatted = teamClip(teamRedact(formatModel(raw.actualModel), secrets), TEAM_MODEL_LIMIT);
-      if (formatted && formatted !== "模型未定") actualModel = formatted;
-    }
+    const surface = teamMemberSurface(raw.surface, secrets);
     members.push({
       order,
-      label,
-      activity,
-      activityLabel,
+      label: rawLabel || `成员 #${order !== null ? order : index + 1}`,
+      activity: raw.activity === "running" ? "running" : "inactive",
+      activityLabel: raw.activity === "running" ? "运行中" : "已结束",
       governance: teamClip(raw.governance, 32) || null,
-      surfaceOk,
-      surfaceFailed,
-      surfaceState,
-      surfaceLabel: surfaceOk ? "工具面已裁剪" : (surfaceFailed ? "裁剪失败" : "无回执"),
-      surfaceError: surfaceError || null,
+      surfaceOk: surface.ok,
+      surfaceFailed: surface.failed,
+      surfaceState: surface.state,
+      surfaceLabel: surface.label,
+      surfaceError: surface.error,
       tokens: teamTokenView(raw.tokens),
-      actualModel,
+      actualModel: teamMemberActualModel(raw.actualModel, secrets),
     });
   });
 

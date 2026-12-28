@@ -132,8 +132,7 @@ attempt 失败（达到上限）   → failed（终止）
   或 `{delivered:false, skipped:"no_supervisor", reason:"no_supervisor"}`。`skipped` 只存在于本次
   回执，不写进 `campaign.reports`；落库仍是 `deliveryState=retrying|failed` + `deliveryError=no_supervisor`，
   因此面板用 `deliveryState/deliveryError` 就能区分「没监工」与「会话异常」。
-- `cluster_control` 的 steer 失败会带 `deliveryFailed/delivery/nodeId/reason`；`cluster_run` 在调用方
-  解析不出会话 id 时返回 `supervisorNotice:"no_supervisor"`，提示汇报/待决策无人接收。
+- 旧控制/启动入口（已退出公开面）在 steer 失败时会带 `deliveryFailed/delivery/nodeId/reason`；解析不出会话 id 时返回 `supervisorNotice:"no_supervisor"`，提示汇报/待决策无人接收。当前公开面通过对应 engine 行为与 `cluster_task` 回执体现。
 - 账本 `campaign.report.delivery` 的 payload 只有 `{reportId, deliveryState}`（`delivered|retrying|failed`），
   不含正文、token 或错误全文；`ok/channel` 这类旧描述已删除。
 

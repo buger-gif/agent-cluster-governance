@@ -79,7 +79,7 @@ const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
 const files = (data[0]?.files ?? []).map((f) => f.path).sort();
 console.log(files.join("\n"));
 if (files.length === 0) { console.error("FAIL: 空包"); process.exit(1); }
-for (const need of ["README.md", "package.json", "cordis.patch.yml", "icon.svg", "lib/index.js", "lib/client.js", "web/panel.js"]) {
+for (const need of ["README.md", "LICENSE", "NOTICE", "package.json", "cordis.patch.yml", "icon.svg", "lib/index.js", "lib/client.js", "web/panel.js"]) {
   if (!files.includes(need)) { console.error("FAIL: 缺少 " + need); process.exit(1); }
 }
 const banned = files.filter((f) => /^(tests|docs|node_modules)\//.test(f) || /(^|\/)\.env$|id_rsa|token/i.test(f));
@@ -93,7 +93,7 @@ tar -tzf "$TARBALL" | grep -x 'package/icon.svg'
 
 - 新增/删除模块时无需在本文手工维护清单，以上命令直接给出当次权威清单；若缺少 `files` 白名单内应有的文件，说明打包范围变了，先修 `package.json`。
 - `lib/client.js` 必须在包内且与 `web/` 源一致；只在仓库有、包里没有，安装后面板会空白。
-- `icon.svg` 必须在包内且 `exports["./icon"]` 可解析；缺失时 `package.json` 的 `files` 应包含 `"icon.svg"`。
+- `LICENSE`、`NOTICE` 必须在包内（`package.json` 的 `files` 已声明）；`icon.svg` 必须在包内且 `exports["./icon"]` 可解析；缺失时先修 `package.json` 的 `files`。
 - 若包内出现 `tests/`、`docs/`、`node_modules/`、凭据或运行期状态：**STOP**，不发布。
 
 ## 5. 包内 manifest 与入口核验
@@ -245,7 +245,7 @@ node -e 'const p=require(process.env.HOME+"/.dsh/profiles/<profile>/package.json
 - [ ] 工作树干净，记录候选 commit；`npm install && npm test && bash scripts/gate.sh --quick` 全绿
 - [ ] `build_client.js --check` 一致；`lib/client.js` 已重建且未被手改
 - [ ] tarball 无 `tests/`、`docs/`、`node_modules/`、凭据/运行状态；清单由当次命令生成并核对
-- [ ] 包内含 `icon.svg`，且 `exports["./icon"]` 可解析
+- [ ] 包内含 `LICENSE`、`NOTICE`、`icon.svg`，且 `exports["./icon"]` 可解析
 - [ ] 包内 `package.json` 的 `dsh.manifestVersion=1`、`main`、`exports`、`dsh.client` 通过脚本校验
 - [ ] `plugin_manager` 返回 `ok:true`，`application` 已处理（applied 或按 nextStep 重启）
 - [ ] 刷新后入口出现；一次只读冒烟通过，账本新增

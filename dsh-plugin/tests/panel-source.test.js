@@ -34,10 +34,13 @@ describe("构建契约：panel-model 投影层挂载与防御", () => {
   });
 
   test("旧工具/命令文案清零：面板不再指向已退出公开面的工具或 /cluster 命令", () => {
-    for (const retired of ["cluster_projectOwner_ensure", "cluster_control", "cluster_budget", "cluster_accept", "cluster_reject"]) {
+    for (const retired of ["cluster_projectOwner_ensure", "cluster_control", "cluster_budget", "cluster_accept", "cluster_reject", "cluster_report_ack", "cluster_answer"]) {
       assert.equal(source.includes(retired), false, "panel.js 不得再出现旧工具名：" + retired);
     }
     assert.equal(/\/cluster\b/.test(source), false, "panel.js 不得再出现 /cluster 命令");
+    assert.equal(source.includes("buildReportAckReply"), false, "案头汇报确认不再依赖复制模板");
+    assert.equal(source.includes("buildQuestionReply"), false, "案头问题卡不再生成复制模板");
+    assert.equal(source.includes("deskQuestionOptionBlock"), false, "问题选项复制草稿块已移除");
     assert.match(source, /data-field", "workbench-resources-link"/);
     assert.match(source, /title", "模型强度、角色手册、并行度、实例信息与诊断"/);
   });
@@ -3949,7 +3952,7 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
   }
 
 
-  test("live 首屏四桶：直接展开卡片、无嵌套折叠；模板仅在 pre；不把原始 campaignId 放进可见标题或 data-*/title/aria-label", async () => {
+  test("live 首屏四桶：直接展开卡片、无嵌套折叠；汇报/问题卡只走面板动作；不把原始 campaignId 放进可见标题或 data-*/title/aria-label", async () => {
     const state = w65LiveState(w65LiveDesk());
     const h = await w65Mount({ state });
     const root = h.root;
@@ -3973,18 +3976,16 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
     const signBtn = sign.querySelector('[data-action="open-approval"]');
     assert.equal(signBtn.textContent, "去面板签字");
     assert.ok(sign.textContent.includes("期限"));
-    // P0 ack：提示在 pre 之前；模板逐字；两个按钮 + 看任务；已升级/已停批标签
+    // P0 ack：只保留面板确认已读 + 看任务；无复制回复/pre/发到会话提示；已升级/已停批标签
     const ack = w65Card(root, "dk-live-ack");
     assert.ok(ack.textContent.includes("已升级"));
     assert.ok(ack.textContent.includes("已停批"));
     assert.ok(ack.textContent.includes("确认后引擎将清除该汇报闸门并续跑"));
-    const hint = ack.querySelector(".ac-desk-hint").textContent;
-    assert.equal(hint, "发到负责该任务的项目负责人原生会话；或点「面板确认已读」");
-    const ackPre = ack.querySelector("pre.ac-desk-reply");
-    assert.equal(ackPre.textContent, "请调用 cluster_report_ack 确认汇报：campaignId=c-385，reportId=rep-385。这是我本人的确认。");
-    assert.equal(ackPre.querySelectorAll('[data-action]').length, 0);
-    assert.ok(ack.childNodes.indexOf(ackPre) > ack.childNodes.indexOf(ack.querySelector(".ac-desk-hint")));
-    assert.deepEqual(ack.querySelector(".ac-desk-actions").querySelectorAll("button").map((b) => b.textContent), ["复制回复", "面板确认已读", "看任务"]);
+    assert.equal(ack.querySelector(".ac-desk-hint"), null, "不再显示发到会话提示");
+    assert.equal(ack.querySelector("pre"), null, "不再渲染复制模板");
+    assert.equal(ack.querySelectorAll('[data-action="copy-reply"]').length, 0);
+    assert.deepEqual(ack.querySelector(".ac-desk-actions").querySelectorAll("button").map((b) => b.textContent), ["面板确认已读", "看任务"]);
+    assert.equal(ack.textContent.includes("cluster_report_ack"), false);
     for (const b of ack.querySelectorAll("button")) {
       assert.equal(b.getAttribute("type"), "button");
       assert.equal(/c-385/.test(b.getAttribute("aria-label") || ""), false);
@@ -3995,19 +3996,16 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
     assert.equal(app.querySelectorAll("pre").length, 0);
     assert.deepEqual(app.querySelectorAll("button").map((b) => b.textContent), ["去批准"]);
     assert.equal(app.textContent.includes("cluster_answer"), false);
-    // 普通问题：每个合法选项一个模板 + 一个复制按钮；无自由文本输入；注明草稿需项目负责人代调
+    // 普通问题：只保留「去面板回答」；无选项复制草稿/复制按钮/自由文本输入
     const q = w65Card(root, "dk-live-q");
-    assert.ok(q.textContent.includes("草稿·需项目负责人代调；也可面板直接回答"));
-    const qPres = q.querySelectorAll("pre.ac-desk-reply");
-    assert.deepEqual(qPres.map((p) => p.textContent), [
-      "请调用 cluster_answer 回答 c-q 的问题 q-1：选择选项「通过方案」（option id=approve）。",
-      "请调用 cluster_answer 回答 c-q 的问题 q-1：选择选项「撤回方案」（option id=abandon）。",
-    ]);
-    const qButtons = q.querySelectorAll('[data-action="copy-reply"]');
-    assert.equal(qButtons.length, 2);
-    assert.deepEqual(qButtons.map((b) => b.textContent), ["复制回复 · 需项目负责人代调", "复制回复 · 需项目负责人代调"]);
+    assert.equal(q.querySelector("pre"), null);
+    assert.equal(q.querySelector(".ac-desk-hint"), null);
+    assert.equal(q.querySelectorAll('[data-action="copy-reply"]').length, 0);
+    assert.deepEqual(q.querySelectorAll("button").map((b) => b.textContent), ["去面板回答"]);
     assert.equal(q.querySelectorAll('[data-action="open-question"]').length, 1);
     assert.equal(q.querySelectorAll("textarea, input").length, 0);
+    assert.equal(q.textContent.includes("通过方案") || q.textContent.includes("撤回方案"), false, "选项草稿不再上屏");
+    assert.equal(q.textContent.includes("cluster_answer"), false);
     // accept：看证据/回项目负责人会话、通过拒绝草稿、原因输入；无自动验收按钮
     const acc = w65Card(root, "dk-live-acc");
     assert.ok(acc.textContent.includes("带前提草稿 · 面板暂无验收按钮；草稿不会自动提交，请按当前公开流程处理。"));
@@ -4062,7 +4060,7 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
     h.dispose();
   });
 
-  test("已过期仍未确认的 P0（unacked / 旧格式）仍显示复制回复与面板确认按钮，只把期限标为已过期", async () => {
+  test("已过期仍未确认的 P0（unacked / 旧格式）仍显示面板确认按钮，只把期限标为已过期", async () => {
     const expiredDesk = w65LiveDesk({
       pending: {
         sign: [], decide: [], accept: [],
@@ -4079,10 +4077,13 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
     const first = w65Card(root, "dk-expired-1");
     const second = w65Card(root, "dk-expired-2");
     assert.ok(first && second, "过期 P0 卡不得被模型过滤掉");
-    assert.equal(first.querySelector("pre.ac-desk-reply").textContent, "请调用 cluster_report_ack 确认汇报：campaignId=c-385，reportId=rep-1797510984377。这是我本人的确认。");
-    assert.deepEqual(first.querySelector(".ac-desk-actions").querySelectorAll("button").map((b) => b.textContent), ["复制回复", "面板确认已读", "看任务"]);
-    assert.equal(second.querySelector("pre.ac-desk-reply").textContent, "请调用 cluster_report_ack 确认汇报：campaignId=c-386，reportId=rep-old。这是我本人的确认。");
-    assert.ok(second.querySelector('[data-action="copy-reply"]') && second.querySelector('[data-action="ack-report"]'));
+    assert.equal(first.querySelector("pre"), null, "不再渲染复制模板");
+    assert.equal(first.querySelectorAll('[data-action="copy-reply"]').length, 0);
+    assert.deepEqual(first.querySelector(".ac-desk-actions").querySelectorAll("button").map((b) => b.textContent), ["面板确认已读", "看任务"]);
+    assert.equal(second.querySelector("pre"), null);
+    assert.ok(second.querySelector('[data-action="ack-report"]'));
+    assert.equal(second.querySelector('[data-action="copy-reply"]'), null);
+    assert.equal(first.textContent.includes("cluster_report_ack") || second.textContent.includes("cluster_report_ack"), false);
     // 卡片上照样标出已过期（只是不隐藏补确认入口）
     const allText = first.textContent + " " + second.textContent;
     assert.ok(allText.includes("已过期"), "过期状态仍需在卡面提示");
@@ -4135,20 +4136,23 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
     const ack = root.querySelector('.ac-desk-card[data-desk-bucket="ack"]');
     assert.ok(ack.textContent.includes("已升级"));
     assert.ok(ack.textContent.includes("已停批"));
-    const pres = root.querySelectorAll("pre.ac-desk-reply").map((p) => p.textContent);
-    assert.equal(pres.filter((t) => t.includes("cluster_report_ack")).length, 1, "只有当前可确认的一份模板");
-    assert.ok(pres.some((t) => t === "请调用 cluster_report_ack 确认汇报：campaignId=c-385，reportId=rep-385。这是我本人的确认。"));
-    assert.equal(pres.some((t) => /rep-old-acked|superseded/.test(t)), false);
-    // 回退的普通问题选项：promote options to label/value；R3 签字问题无模板
+    assert.equal(ack.querySelector("pre"), null, "汇报确认不再渲染复制模板");
+    assert.equal(ack.querySelectorAll('[data-action="copy-reply"]').length, 0);
+    assert.deepEqual(ack.querySelector(".ac-desk-actions").querySelectorAll("button").map((b) => b.textContent), ["面板确认已读", "看任务"]);
+    assert.equal(ack.textContent.includes("cluster_report_ack"), false);
+    // 回退的普通问题：只保留去面板回答；R3 签字问题同样无模板
     const qCard = root.querySelectorAll('.ac-desk-card[data-desk-bucket="decide"]').find((c) => c.getAttribute("data-desk-kind") === "question");
     assert.ok(qCard);
-    assert.deepEqual(qCard.querySelectorAll("pre.ac-desk-reply").map((p) => p.textContent), [
-      "请调用 cluster_answer 回答 c-one 的问题 q-1：选择选项「通过方案」（option id=approve）。",
-      "请调用 cluster_answer 回答 c-one 的问题 q-1：选择选项「修订」（option id=revise）。",
-    ]);
+    assert.equal(qCard.querySelector("pre"), null);
+    assert.equal(qCard.querySelectorAll('[data-action="copy-reply"]').length, 0);
+    assert.deepEqual(qCard.querySelectorAll("button").map((b) => b.textContent), ["去面板回答"]);
+    assert.equal(qCard.textContent.includes("cluster_answer"), false);
     const signQs = root.querySelectorAll('.ac-desk-card[data-desk-bucket="sign"][data-desk-kind="question"]');
     assert.ok(signQs.length >= 1);
-    for (const sq of signQs) assert.equal(sq.querySelectorAll("pre").length, 0);
+    for (const sq of signQs) {
+      assert.equal(sq.querySelectorAll("pre").length, 0);
+      assert.deepEqual(sq.querySelectorAll("button").map((b) => b.textContent), ["去面板签字"]);
+    }
     // 回退时间线：只显示人类拍板，带窗口限定；来自 ledger 旧路径 via=panel
     const recent = root.querySelector(".ac-desk-recent");
     assert.ok(recent.textContent.includes("当前仅统计最近 100 条账本事件"));
@@ -4196,24 +4200,27 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
   }
 
   test("复制三路径：clipboard 成功；拒绝/缺失回退 execCommand；两者失败选中 pre 并如实提示手动复制", async () => {
+    // 0. 汇报确认/问题卡已无复制入口；仅验收带前提人类自然语言草稿保留复制
+    {
+      const h = await w65Mount({ state: w65LiveState(w65LiveDesk()) });
+      assert.equal(w65Card(h.root, "dk-live-ack").querySelector('[data-action="copy-reply"]'), null);
+      assert.equal(w65Card(h.root, "dk-live-q").querySelector('[data-action="copy-reply"]'), null);
+      h.dispose();
+    }
     // A. navigator.clipboard.writeText resolve
     {
       const h = await w65Mount({ state: w65LiveState(w65LiveDesk()) });
       const copied = [];
       h.win.navigator.clipboard = { writeText(text) { copied.push(text); return Promise.resolve(); } };
-      const q = w65Card(h.root, "dk-live-q");
-      const btns = q.querySelectorAll('[data-action="copy-reply"]');
+      const acc = w65Card(h.root, "dk-live-acc");
+      const btns = acc.querySelectorAll('[data-action="copy-reply"]');
       assert.equal(btns.length, 2);
       w65Click(btns[0]);
       await w65Settle();
-      assert.deepEqual(copied, ["请调用 cluster_answer 回答 c-q 的问题 q-1：选择选项「通过方案」（option id=approve）。"]);
-      assert.equal(w65Card(h.root, "dk-live-q").querySelectorAll('[data-action="copy-reply"]')[0].textContent, "已复制");
+      assert.deepEqual(copied, ["验收通过 c-del。"]);
+      assert.equal(w65Card(h.root, "dk-live-acc").querySelectorAll('[data-action="copy-reply"]')[0].textContent, "已复制");
       assert.equal(w65Notice(h.root), "已复制，请粘贴回项目负责人会话");
       assert.match(h.root.querySelector(".ac-notice").className, /ac-notice-ok/);
-      // 复制第二个选项（证明按钮与各自模板绑定）
-      w65Click(w65Card(h.root, "dk-live-q").querySelectorAll('[data-action="copy-reply"]')[1]);
-      await w65Settle();
-      assert.deepEqual(copied[1], "请调用 cluster_answer 回答 c-q 的问题 q-1：选择选项「撤回方案」（option id=abandon）。");
       h.dispose();
     }
     // B. clipboard 拒绝 → execCommand fallback 成功（不留下临时 textarea）
@@ -4228,15 +4235,15 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
         execTexts.push(area ? area.value : null);
         return true;
       };
-      const ack = w65Card(h.root, "dk-live-ack");
-      w65Click(ack.querySelector('[data-action="copy-reply"]'));
+      const acc = w65Card(h.root, "dk-live-acc");
+      w65Click(acc.querySelector('[data-action="copy-reply"]'));
       await w65Settle();
       assert.equal(attempts, 1);
-      assert.deepEqual(execTexts, ["请调用 cluster_report_ack 确认汇报：campaignId=c-385，reportId=rep-385。这是我本人的确认。"]);
+      assert.deepEqual(execTexts, ["验收通过 c-del。"]);
       assert.equal(h.doc.body.querySelector("textarea"), null, "fallback 成功后清掉临时 textarea");
       assert.equal(w65Notice(h.root), "已复制，请粘贴回项目负责人会话");
       assert.match(h.root.querySelector(".ac-notice").className, /ac-notice-ok/);
-      assert.equal(w65Card(h.root, "dk-live-ack").querySelector('[data-action="copy-reply"]').textContent, "已复制");
+      assert.equal(w65Card(h.root, "dk-live-acc").querySelector('[data-action="copy-reply"]').textContent, "已复制");
       h.dispose();
     }
     // C. 无 clipboard（或拒绝）+ execCommand false → 选中 pre；aria-live 与 notice 提示手动复制，不谎称已复制
@@ -4258,16 +4265,16 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
       h.doc.querySelector = function (sel) { return h.doc.documentElement.querySelector(sel); };
       h.win.navigator.clipboard = { writeText() { return Promise.reject(new Error("denied")); } };
       h.doc.execCommand = function () { return false; };
-      const ack = w65Card(h.root, "dk-live-ack");
-      const ackTemplate = "请调用 cluster_report_ack 确认汇报：campaignId=c-385，reportId=rep-385。这是我本人的确认。";
-      w65Click(ack.querySelector('[data-action="copy-reply"]'));
+      const acc = w65Card(h.root, "dk-live-acc");
+      const acceptTemplate = "验收通过 c-del。";
+      w65Click(acc.querySelector('[data-action="copy-reply"]'));
       await w65Settle();
       assert.equal(ranges.length >= 1, true, "应调用 selectNodeContents(pre)");
       const selectedTexts = ranges.map((r) => (r.node ? r.node.textContent : ""));
-      assert.equal(selectedTexts.includes(ackTemplate), true, "被选中的必须是模板 pre 的真实内容");
+      assert.equal(selectedTexts.includes(acceptTemplate), true, "被选中的必须是模板 pre 的真实内容");
       assert.ok(selectionRemoved >= 1 && selectionAdded >= 1);
-      const again = w65Card(h.root, "dk-live-ack");
-      assert.equal(again.querySelector("pre.ac-desk-reply").textContent, ackTemplate, "失败后模板仍可见可手动复制");
+      const again = w65Card(h.root, "dk-live-acc");
+      assert.equal(again.querySelector("pre.ac-desk-reply").textContent, acceptTemplate, "失败后模板仍可见可手动复制");
       assert.ok(w65VisibleText(again).includes("请手动复制（已选中，Ctrl/⌘+C）"), "内联 aria-live 状态应提示手动复制");
       const live = again.querySelector(".ac-desk-copy-status");
       assert.equal(live.getAttribute("aria-live"), "polite");
@@ -4488,8 +4495,15 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
     assert.equal(Number(h.hook.dock.deskLastModel.counts.actionable), 2);
     const ackCards = root.querySelectorAll('.ac-desk-card[data-desk-bucket="ack"]');
     assert.equal(ackCards.length, 2, "duty 只返回当前未确认的 P0");
-    const gateCard = ackCards.find((c) => c.querySelector("pre.ac-desk-reply").textContent.includes("campaignId=c-385"));
-    const finalCard = ackCards.find((c) => c.querySelector("pre.ac-desk-reply").textContent.includes("campaignId=c-final"));
+    const gateCard = ackCards.find((c) => c.textContent.includes("交付验收演示"));
+    const finalCard = ackCards.find((c) => c.textContent.includes("收口仍待续跑"));
+    assert.ok(gateCard && finalCard, "两张汇报确认卡都应可定位");
+    for (const c of ackCards) {
+      assert.equal(c.querySelector("pre"), null, "汇报确认卡不再渲染复制模板");
+      assert.equal(c.querySelectorAll('[data-action="copy-reply"]').length, 0);
+      assert.deepEqual(c.querySelector(".ac-desk-actions").querySelectorAll("button").map((b) => b.textContent), ["面板确认已读", "看任务"]);
+      assert.equal(c.textContent.includes("cluster_report_ack"), false);
+    }
     assert.ok(gateCard.textContent.includes("确认后引擎将清除该汇报闸门并续跑"));
     assert.ok(gateCard.textContent.includes("已停批"));
     assert.ok(finalCard.textContent.includes("确认只记回执，不会自动解封任务"));
@@ -4508,7 +4522,9 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
     assert.equal(/确认后引擎将清除该汇报闸门并续跑/.test(w65Notice(root)), false);
     // 闸门那份仍在，仍显示 ackUnblocks 的真实提示
     const left = root.querySelector('.ac-desk-card[data-desk-bucket="ack"]');
-    assert.ok(left.querySelector("pre.ac-desk-reply").textContent.includes("campaignId=c-385"));
+    assert.ok(left.textContent.includes("交付验收演示"));
+    assert.ok(left.textContent.includes("确认后引擎将清除该汇报闸门并续跑"));
+    assert.equal(left.querySelector("pre"), null);
     h.dispose();
   });
 
@@ -4548,15 +4564,27 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
     const desk = w65Desk(root);
     let ackCards = root.querySelectorAll('.ac-desk-card[data-desk-bucket="ack"]');
     assert.equal(ackCards.length, 3, "rep-A、rep-B、rep-D1；acked/superseded 不入卡");
-    const ackPres = root.querySelectorAll("pre.ac-desk-reply").map((p) => p.textContent);
-    assert.equal(ackPres.filter((t) => t.includes("cluster_report_ack")).length, 3);
-    assert.ok(ackPres.some((t) => t === "请调用 cluster_report_ack 确认汇报：campaignId=c-multi，reportId=rep-A。这是我本人的确认。"));
-    assert.ok(ackPres.some((t) => t === "请调用 cluster_report_ack 确认汇报：campaignId=c-multi，reportId=rep-B。这是我本人的确认。"));
-    assert.ok(ackPres.some((t) => t === "请调用 cluster_report_ack 确认汇报：campaignId=c-duty，reportId=rep-D1。这是我本人的确认。"));
-    assert.equal(ackPres.some((t) => t.includes("reportId=rep-C。") || t.includes("reportId=rep-D。") || t.includes("rep-E-acked")), false);
-    const cardA = ackCards.find((c) => c.querySelector("pre.ac-desk-reply").textContent.includes("reportId=rep-A"));
-    const cardB = ackCards.find((c) => c.querySelector("pre.ac-desk-reply").textContent.includes("reportId=rep-B"));
-    const cardD = ackCards.find((c) => c.querySelector("pre.ac-desk-reply").textContent.includes("reportId=rep-D1"));
+    const ackModel = h.hook.dock.deskLastModel.pending.ack;
+    const keyForReport = (rid) => {
+      const item = ackModel.find((x) => x.reportId === rid);
+      assert.ok(item, "待确认模型应含 " + rid);
+      return item.key;
+    };
+    const keyA = keyForReport("rep-A");
+    const keyB = keyForReport("rep-B");
+    const keyD = keyForReport("rep-D1");
+    const cardByKey = (k) => root.querySelector('.ac-desk-card[data-desk-key="' + k + '"]');
+    const cardA = cardByKey(keyA);
+    const cardB = cardByKey(keyB);
+    const cardD = cardByKey(keyD);
+    assert.ok(cardA && cardB && cardD, "三张汇报确认卡均可按模型 key 定位");
+    for (const c of ackCards) {
+      assert.equal(c.querySelector("pre"), null, "汇报确认卡不再渲染复制模板");
+      assert.equal(c.querySelector(".ac-desk-hint"), null);
+      assert.equal(c.querySelectorAll('[data-action="copy-reply"]').length, 0);
+      assert.deepEqual(c.querySelector(".ac-desk-actions").querySelectorAll("button").map((b) => b.textContent), ["面板确认已读", "看任务"]);
+      assert.equal(c.textContent.includes("cluster_report_ack"), false);
+    }
     assert.equal(cardA.getAttribute("data-desk-key").includes("c-multi"), false, "data 属性只放不透明 key");
     assert.ok(cardA.textContent.includes("确认后引擎将清除该汇报闸门并续跑"));
     assert.equal(cardB.textContent.includes("确认后引擎将清除该汇报闸门并续跑"), false, "同单非闸门报告不得承诺解封");
@@ -4567,14 +4595,16 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
       assert.equal(c.querySelector(".ac-desk-card-title").textContent, "后汇报", "fallback 标题经 deskSafeTitle 净化");
     }
     assert.equal(cardD.querySelector(".ac-desk-card-title").textContent, "仅 duty 的汇报");
-    // 问题卡：选项标签同样净化；正文/标签/路径不进可见文本或模板
+    // 问题卡：只走面板回答；无复制草稿/模板
     const qCard = root.querySelector('.ac-desk-card[data-desk-bucket="decide"][data-desk-kind="question"]');
     assert.ok(qCard);
     assert.equal(qCard.querySelector(".ac-desk-card-title").textContent, "未命名任务");
-    assert.deepEqual(qCard.querySelectorAll("pre.ac-desk-reply").map((p) => p.textContent), [
-      "请调用 cluster_answer 回答 c-q 的问题 q-san：选择选项「后同意」（option id=approve）。",
-      "请调用 cluster_answer 回答 c-q 的问题 q-san：选择选项「修改」（option id=revise）。",
-    ]);
+    assert.equal(qCard.querySelector("pre"), null);
+    assert.equal(qCard.querySelector(".ac-desk-hint"), null);
+    assert.equal(qCard.querySelectorAll('[data-action="copy-reply"]').length, 0);
+    assert.deepEqual(qCard.querySelectorAll("button").map((b) => b.textContent), ["去面板回答"]);
+    assert.equal(qCard.textContent.includes("后同意") || qCard.textContent.includes("修改"), false, "选项草稿不再上屏");
+    assert.equal(qCard.textContent.includes("cluster_answer"), false);
     assert.equal(Number(h.hook.dock.deskLastModel.counts.actionable), 4);
     // 时间线标题净化、无正文；整张案头（含 pre）不出现敏感路径/会话内容，data-*/aria/title 不出现原始 campaignId
     const recentTitles = root.querySelector(".ac-desk-recent").querySelectorAll(".ac-desk-recent-title").map((el) => el.textContent);
@@ -4610,20 +4640,19 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
     assert.equal(w65PostPaths(h.calls, /\/api\/control/).length, 0, "确认后不自动 retry/解封");
     ackCards = root.querySelectorAll('.ac-desk-card[data-desk-bucket="ack"]');
     assert.equal(ackCards.length, 2, "只移除 rep-A，不得误删同单 rep-B 或 duty-only rep-D1");
-    const remainingPres = root.querySelectorAll("pre.ac-desk-reply").map((p) => p.textContent);
-    assert.equal(remainingPres.some((t) => t.includes("reportId=rep-A")), false);
-    assert.ok(remainingPres.some((t) => t.includes("reportId=rep-B")));
-    assert.ok(remainingPres.some((t) => t.includes("reportId=rep-D1")));
+    assert.equal(cardByKey(keyA), null, "rep-A 卡已移除");
+    assert.ok(cardByKey(keyB), "同单 rep-B 仍在");
+    assert.ok(cardByKey(keyD), "duty-only rep-D1 仍在");
     assert.equal(Number(h.hook.dock.deskLastModel.counts.actionable), 3);
     // 再确认 duty-only rep-D1：同样移除，duty 的本地 ack 生效且不重试整单；剩 rep-B
-    const cardD2 = root.querySelectorAll('.ac-desk-card[data-desk-bucket="ack"]').find((c) => c.querySelector("pre.ac-desk-reply").textContent.includes("reportId=rep-D1"));
+    const cardD2 = cardByKey(keyD);
     w65Click(cardD2.querySelector('[data-action="ack-report"]'));
     await w65Settle();
     assert.equal(w65PostPaths(h.calls, /\/api\/reports\/ack$/).length, 2);
     assert.equal(w65PostPaths(h.calls, /\/api\/control/).length, 0);
     ackCards = root.querySelectorAll('.ac-desk-card[data-desk-bucket="ack"]');
     assert.equal(ackCards.length, 1);
-    assert.ok(ackCards[0].querySelector("pre.ac-desk-reply").textContent.includes("reportId=rep-B"));
+    assert.equal(cardByKey(keyB), ackCards[0], "剩余的是 rep-B 卡");
     assert.equal(w65Notice(root).includes("已复制"), false);
     h.dispose();
   });

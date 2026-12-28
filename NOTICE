@@ -6,8 +6,8 @@ The project's own license is the MIT License; see LICENSE.
 This project contains code adapted from cyber-im-avatar
 (https://github.com/buger-gif/cyber-im-avatar), in particular:
 
-  - dsh-plugin/lib/workspace-tools.js
-  - dsh-plugin/lib/client.template.js
+  - dsh-plugin/lib/workspace-tools.js（npm 包内路径：lib/workspace-tools.js）
+  - dsh-plugin/lib/client.template.js（npm 包内路径：lib/client.template.js）
 
 The cyber-im-avatar code is used under the MIT License, reproduced in full below.
 

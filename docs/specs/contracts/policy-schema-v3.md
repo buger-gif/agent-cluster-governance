@@ -58,7 +58,7 @@
 - **容量两个口径不要混**：
   - **计划级 `capacity`**：legacy 缺省 `{execute:4, integrate:2, verify:2, tool:4}` → 计划 `profile.effectiveK = min(四项) = 2`；带 `plan.defaultsVersion` 的新计划缺省 `{4,4,4,4}` → 4（见 §8）。要 N 路并发须四项都 ≥ N，且同时受就绪 DAG 宽度与 `policy.maxParallel` 钳制。`policy.maxParallel` 只钳本 campaign。
   - **全局调度 `capacity.effectiveK`**：插件配置缺省 **10**（`DEFAULT_CONFIG.capacity.effectiveK=10`），引擎无配置时回落 **4**；面板「资源 → 并行度」、`cluster_capacity` 与 `POST /api/capacity {effectiveK}` 改的是这同一个**全局**值，只影响之后的新派发，不回溯旧 campaign，也不改写本单计划 `profile.effectiveK`。回执容量行 `capacityLine` 在全局值 ≠ 计划值时额外标注 `全局调度 effectiveK g`。
-- 容量回执与派工提示（`capacityLine` / `advisories`：`verify_unspecified`、`parallel_clamped`）是 `cluster_run` 的瞬态返回，不写入 `policy`、不写账本；规则文案见 `tool-schemas-v3.md` §1。
+- 容量回执与派工提示（`capacityLine` / `advisories`：`verify_unspecified`、`parallel_clamped`）是 `cluster_run` 的瞬态返回，不写入 `policy`、不写账本；规则文案属于历史内部入口记录，见历史文档 `tool-schemas-v3.md` §1（仅作归档，不代表当前公开工具面）。
 
 ### 2.3 计划期构型/耦合与 canary 校验
 

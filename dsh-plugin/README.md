@@ -52,7 +52,7 @@ cd agent-cluster-governance
 
 不要使用 `dsh plugin --profile <name>` 的 `install` 子命令：DSH 会把 `install` 透传给 pnpm install，不会把插件加入 profile 依赖。
 
-安装后 Web GUI 出现「集群治理」入口（当前布局：左侧「全局面板」→「集群治理」；具体以当前客户端为准）。安装/升级/回滚只走上述官方安装通道，不手改 profile 或产物。首次使用需由人类在面板「资源 → 模型强度」手动标记至少一个可用模型的强度；未标记模型不参与自动选型。其余常规使用无需额外配置；可选配置键以 `dsh-plugin/lib/index.js` 的 `RUNTIME_CONFIG_KEYS` 为准，`stateDir` 默认 `<DSH_HOME>/storages/agent-cluster`。
+安装后 Web GUI 出现「集群治理」入口（当前布局：左侧「全局面板」→「集群治理」；具体以当前客户端为准）。安装/升级/回滚只走上述官方安装通道，不手改 profile 或产物。首次使用需由人类在面板「资源 → 模型强度」手动标记至少一个可用模型的强度；未标记模型不参与自动选型。若任务或宿主会话已显式指定模型（且该模型在目录中可用、角色允许），则不走自动选型，也不要求人工 tier 标注；只有需要插件自动选型的节点依赖人工标记的 tier。其余常规使用无需额外配置；可选配置键以 `dsh-plugin/lib/index.js` 的 `RUNTIME_CONFIG_KEYS` 为准，`stateDir` 默认 `<DSH_HOME>/storages/agent-cluster`。
 
 ## 面板与状态
 

@@ -2891,18 +2891,20 @@ describe("W65A 用户案头模型（chairmanDeskModel）", () => {
     assert.equal(signApproval.kind, "approval");
     assert.equal(signApproval.whyCode, "irreversible-sign");
     assert.equal(signApproval.risk, "r3");
-    assert.equal(w65Model.buildQuestionReply(signApproval, "approve"), null, "签字卡无代调模板");
+    assert.equal(w65Model.buildQuestionReply, undefined, "问题卡不再生成复制模板");
+    assert.equal(w65Model.buildReportAckReply, undefined, "汇报确认不再生成复制模板");
+    assert.equal(w65Model.canAckReport(signApproval), false, "审批卡不得走汇报确认");
     for (const qid of ["q-irrev", "q-defer"]) {
       const it = model.pending.sign.find((x) => x.itemId === qid);
       assert.ok(it, qid + " 入 sign");
       assert.equal(it.kind, "question");
       assert.equal(it.canConversationDraft, false);
-      assert.equal(w65Model.buildQuestionReply(it, "approve"), null, "R3/延后问题绝不生成放行模板");
+      assert.equal(w65Model.canAckReport(it), false, "R3/延后问题不得借道汇报确认");
     }
     const decideApproval = model.pending.decide.find((x) => x.itemId === "req-r2");
     assert.equal(decideApproval.kind, "approval");
     assert.equal(decideApproval.whyCode, "approval-pending");
-    assert.equal(w65Model.buildQuestionReply(decideApproval, "approve"), null, "审批不走问题模板");
+    assert.equal(w65Model.canAckReport(decideApproval), false, "普通审批不得走汇报确认");
     const q = model.pending.decide.find((x) => x.itemId === "q-normal");
     assert.deepEqual(q.options, [{ label: "通过方案", value: "approve" }, { label: "修订", value: "revise" }]);
     assert.equal(q.canConversationDraft, true);
@@ -2960,7 +2962,7 @@ describe("W65A 用户案头模型（chairmanDeskModel）", () => {
     assert.equal(final.requiresAck, false);
     assert.equal(final.escalated, false);
     assert.deepEqual(model.pending.ack.map((x) => x.campaignId), ["c-385", "c-final"], "可解封/升级的 P0 优先");
-    assert.equal(w65Model.buildReportAckReply(gate), "请调用 cluster_report_ack 确认汇报：campaignId=c-385，reportId=rep-385。这是我本人的确认。");
+    assert.equal(w65Model.canAckReport(gate), true, "gate-blocked 汇报可由面板直接确认");
     const counts = model.counts;
     assert.equal(counts.ack, 2);
     assert.equal(counts.actionable, counts.sign + counts.ack + counts.decide + counts.accept);
@@ -3017,11 +3019,13 @@ describe("W65A 用户案头模型（chairmanDeskModel）", () => {
 });
 
 describe("W65A 案头模板与文本净化", () => {
-  test("buildReportAckReply 逐字模板；仅可确认的汇报项", () => {
+  test("canAckReport 仅放行可确认的汇报项；不再生成复制模板", () => {
     const ack = { campaignId: "c-385", reportId: "rep-1797", itemId: "rep-1797", kind: "ack", ackState: "gate-blocked", title: "交付验收" };
-    assert.equal(w65Model.buildReportAckReply(ack), "请调用 cluster_report_ack 确认汇报：campaignId=c-385，reportId=rep-1797。这是我本人的确认。");
-    assert.equal(w65Model.buildReportAckReply(Object.assign({}, ack, { kind: "report" })), "请调用 cluster_report_ack 确认汇报：campaignId=c-385，reportId=rep-1797。这是我本人的确认。");
-    assert.equal(w65Model.buildReportAckReply(Object.assign({}, ack, { reportId: undefined })), "请调用 cluster_report_ack 确认汇报：campaignId=c-385，reportId=rep-1797。这是我本人的确认。");
+    assert.equal(w65Model.canAckReport(ack), true);
+    assert.equal(w65Model.canAckReport(Object.assign({}, ack, { kind: "report" })), true);
+    assert.equal(w65Model.canAckReport(Object.assign({}, ack, { reportId: undefined })), true);
+    assert.equal(w65Model.buildReportAckReply, undefined, "旧汇报复制模板已移除");
+    assert.equal(w65Model.buildQuestionReply, undefined, "旧问题复制模板已移除");
     for (const bad of [
       null,
       Object.assign({}, ack, { kind: "approval" }),
@@ -3034,35 +3038,18 @@ describe("W65A 案头模板与文本净化", () => {
       Object.assign({}, ack, { campaignId: "c 1" }),
       Object.assign({}, ack, { campaignId: "" }),
     ]) {
-      assert.equal(w65Model.buildReportAckReply(bad), null);
+      assert.equal(w65Model.canAckReport(bad), false);
     }
   });
 
-  test("buildQuestionReply 逐字模板；R3/不可逆/延后/审批/非法选项一律 null", () => {
-    const q = {
-      campaignId: "c-q", questionId: "q-1", itemId: "q-1", kind: "question", reversible: true,
-      canConversationDraft: true, whyCode: "question-open",
-      options: [{ label: "通过方案", value: "approve" }, { label: "撤回方案", value: "abandon" }],
-    };
-    assert.equal(w65Model.buildQuestionReply(q, q.options[0]), "请调用 cluster_answer 回答 c-q 的问题 q-1：选择选项「通过方案」（option id=approve）。");
-    assert.equal(w65Model.buildQuestionReply(q, "abandon"), "请调用 cluster_answer 回答 c-q 的问题 q-1：选择选项「撤回方案」（option id=abandon）。");
-    assert.equal(w65Model.buildQuestionReply(q, 0), "请调用 cluster_answer 回答 c-q 的问题 q-1：选择选项「通过方案」（option id=approve）。");
-    for (const bad of [
-      null,
-      Object.assign({}, q, { kind: "approval", risk: "r3" }),
-      Object.assign({}, q, { kind: "approval", risk: "r2" }),
-      Object.assign({}, q, { reversible: false }),
-      Object.assign({}, q, { deferral: true }),
-      Object.assign({}, q, { whyCode: "irreversible-sign" }),
-      Object.assign({}, q, { canConversationDraft: false }),
-      Object.assign({}, q, { questionId: "q 1", itemId: "q 1" }),
-    ]) {
-      assert.equal(w65Model.buildQuestionReply(bad, q.options[0]), null);
-    }
-    assert.equal(w65Model.buildQuestionReply(q, { label: "注入", value: "approve\n乱写" }), null);
-    assert.equal(w65Model.buildQuestionReply(q, { label: "未列出", value: "other" }), null);
-    assert.equal(w65Model.buildQuestionReply(q, null), null);
-    assert.equal(w65Model.buildQuestionReply(Object.assign({}, q, { options: [] }), "approve"), null);
+  test("案头模型不再保留旧工具指令模板", () => {
+    const modelSource = readFileSync(new URL("../web/panel-model.js", import.meta.url), "utf8");
+    assert.equal(modelSource.includes("cluster_report_ack"), false);
+    assert.equal(modelSource.includes("cluster_answer"), false);
+    assert.equal(modelSource.includes("请调用"), false);
+    assert.equal(w65Model.buildReportAckReply, undefined);
+    assert.equal(w65Model.buildQuestionReply, undefined);
+    assert.equal(typeof w65Model.canAckReport, "function");
   });
 
   test("buildDeliveryDraft 验收/拒收模板，拒收原因净化换行并限长，空原因用占位", () => {
@@ -3199,7 +3186,7 @@ describe("W65A 时间线回退分类（recentDecisionsFromLedger）", () => {
   test("构建器对跨桶 kind、已确认标记与 actionable=false 不放行；P0 已过期仍可补确认（仅展示到期）", () => {
     const NOW2 = Date.parse("2026-12-17T12:00:00.000Z");
     const base = { campaignId: "c-b", itemId: "rep-b", reportId: "rep-b", kind: "ack", ackState: "gate-blocked", title: "交付验收" };
-    assert.equal(w65Model.buildReportAckReply(base), "请调用 cluster_report_ack 确认汇报：campaignId=c-b，reportId=rep-b。这是我本人的确认。");
+    assert.equal(w65Model.canAckReport(base), true);
     for (const bad of [
       Object.assign({}, base, { kind: "delivery" }),
       Object.assign({}, base, { kind: "question", questionId: "q-1" }),
@@ -3207,34 +3194,18 @@ describe("W65A 时间线回退分类（recentDecisionsFromLedger）", () => {
       Object.assign({}, base, { actionable: false }),
       Object.assign({}, base, { acked: true }),
     ]) {
-      assert.equal(w65Model.buildReportAckReply(bad, { now: NOW2 }), null);
+      assert.equal(w65Model.canAckReport(bad), false);
     }
     // ackDeadline 过期只是催办/停批计时；引擎 ackReport 对 unacked/gate-blocked/旧 null 始终允许补确认。
-    const expectedB = "请调用 cluster_report_ack 确认汇报：campaignId=c-b，reportId=rep-b。这是我本人的确认。";
-    assert.equal(w65Model.buildReportAckReply(Object.assign({}, base, { deadline: "2026-12-17T11:59:00.000Z" }), { now: NOW2 }), expectedB);
+    assert.equal(w65Model.canAckReport(Object.assign({}, base, { deadline: "2026-12-17T11:59:00.000Z" })), true);
     const expiredR385 = {
       campaignId: "c-385", itemId: "rep-1797510984377", reportId: "rep-1797510984377", kind: "ack",
       ackState: "unacked", requiresAck: false, escaped: false, ackUnblocks: false,
       deadline: "2026-12-17T13:06:24.377Z", actionable: true, title: "任务收口",
     };
-    assert.equal(w65Model.buildReportAckReply(expiredR385, { now: Date.parse("2026-12-17T13:38:00.000Z") }),
-      "请调用 cluster_report_ack 确认汇报：campaignId=c-385，reportId=rep-1797510984377。这是我本人的确认。");
-    assert.ok(w65Model.buildReportAckReply(Object.assign({}, base, { deadline: new Date(Date.now() + 3600000).toISOString() }), { now: NOW2 }));
-    const q = {
-      campaignId: "c-b", questionId: "q-1", itemId: "q-1", kind: "question", reversible: true,
-      canConversationDraft: true, whyCode: "question-open",
-      options: [{ label: "通过方案", value: "approve" }, { label: "撤回方案", value: "abandon" }],
-    };
-    assert.ok(w65Model.buildQuestionReply(q, q.options[0]));
-    for (const bad of [
-      Object.assign({}, q, { kind: "report" }),
-      Object.assign({}, q, { kind: "delivery" }),
-      Object.assign({}, q, { kind: "ack" }),
-      Object.assign({}, q, { actionable: false }),
-      Object.assign({}, q, { deadline: "2026-12-17T11:00:00.000Z" }),
-    ]) {
-      assert.equal(w65Model.buildQuestionReply(bad, q.options[0], { now: NOW2 }), null);
-    }
+    assert.equal(w65Model.canAckReport(expiredR385), true, "过期仍可确认");
+    assert.equal(w65Model.canAckReport(Object.assign({}, base, { deadline: new Date(Date.now() + 3600000).toISOString() })), true);
+    assert.equal(w65Model.buildQuestionReply, undefined, "问题卡不再生成复制模板");
     const d = { campaignId: "c-b", kind: "accept", itemId: "delivery", title: "交付" };
     assert.equal(w65Model.buildDeliveryDraft(d, { verdict: "accept" }), "验收通过 c-b。");
     assert.equal(w65Model.buildDeliveryDraft(Object.assign({}, d, { kind: "delivery" }), { verdict: "reject", reason: "补证据" }), "拒收 c-b。原因：补证据");
@@ -3283,9 +3254,11 @@ describe("W65A 时间线回退分类（recentDecisionsFromLedger）", () => {
     assert.equal(model.pending.ack.length, 1);
     const q = model.pending.decide[0];
     assert.equal(q.canConversationDraft, true);
-    assert.equal(w65Model.buildQuestionReply(q, q.options[0]), "请调用 cluster_answer 回答 c-w 的问题 q-wrap：选择选项「通过」（option id=approve）。");
+    assert.equal(w65Model.buildQuestionReply, undefined, "问题卡只走面板回答，不再生成复制模板");
+    assert.equal(q.options[0].value, "approve");
+    assert.equal(q.options[0].label, "通过");
     assert.equal(model.pending.sign.some((x) => x.kind === "question" && x.canConversationDraft === true), false, "R3/不可逆问题只留面板按钮");
-    assert.equal(w65Model.buildQuestionReply(model.pending.sign.find((x) => x.kind === "question"), { value: "go" }), null);
+    assert.equal(w65Model.canAckReport(model.pending.sign.find((x) => x.kind === "question")), false, "签字问题不得走汇报确认");
     assert.equal(model.pending.ack[0].ackUnblocks, false);
     assert.equal(model.pending.ack[0].deadline, null);
     assert.equal(model.recent.items.length, 1);
@@ -3428,7 +3401,7 @@ describe("W65A 红队回归：净化器、fallback P0 多报告与白名单", ()
     assert.equal(byId["rep-H"].ackState, null, "旧缺失 ackState 归一为 null 且仍允许确认");
     assert.equal(byId["rep-H"].ackUnblocks, false);
     assert.equal(byId["rep-H"].requiresAck, false);
-    assert.equal(w65Model.buildReportAckReply(byId["rep-H"]) !== null, true);
+    assert.equal(w65Model.canAckReport(byId["rep-H"]), true);
     assert.equal(byId["rep-old"].ackState, "gate-blocked");
     assert.equal(byId["rep-old"].ackUnblocks, true);
     assert.equal(byId["rep-old"].requiresAck, true);
@@ -3451,55 +3424,34 @@ describe("W65A 红队回归：净化器、fallback P0 多报告与白名单", ()
     assert.equal(order.indexOf("rep-A") < order.indexOf("rep-B"), true);
   });
 
-  test("P1/P2 buildReportAckReply：ackState 白名单（仅 unacked/gate-blocked/旧 null/缺失），坏状态与失效标志一律 null，到期不隐藏", () => {
+  test("P1/P2 canAckReport：ackState 白名单（仅 unacked/gate-blocked/旧 null/缺失），坏状态与失效标志一律 false，到期不隐藏", () => {
     const base = { kind: "ack", campaignId: "c-whitelist", reportId: "rep-1", actionable: true };
     for (const okState of ["unacked", "gate-blocked", null, undefined]) {
       const item = Object.assign({}, base, okState === undefined ? {} : { ackState: okState });
-      const out = w65Model.buildReportAckReply(item);
-      assert.equal(typeof out, "string", "允许状态 " + String(okState));
-      assert.equal(out, "请调用 cluster_report_ack 确认汇报：campaignId=c-whitelist，reportId=rep-1。这是我本人的确认。");
+      const out = w65Model.canAckReport(item);
+      assert.equal(out, true, "允许状态 " + String(okState));
     }
     for (const badState of ["weird", 0, 1, false, true, "", " ", "ack", "ACKED", "superseded", "finalized", "expired", "pending", "closed", "null", {}, []]) {
-      assert.equal(w65Model.buildReportAckReply(Object.assign({}, base, { ackState: badState })), null, "非法 ackState " + JSON.stringify(badState) + " 必须 fail-closed");
+      assert.equal(w65Model.canAckReport(Object.assign({}, base, { ackState: badState })), false, "非法 ackState " + JSON.stringify(badState) + " 必须 fail-closed");
     }
     // 即便 ackState 仍在白名单，失效/已确认标志或不可操作都要拒绝
     for (const override of [{ actionable: false }, { acked: true }, { superseded: true }]) {
-      assert.equal(w65Model.buildReportAckReply(Object.assign({}, base, { ackState: "unacked" }, override)), null, JSON.stringify(override));
-      assert.equal(w65Model.buildReportAckReply(Object.assign({}, base, { ackState: "gate-blocked" }, override)), null, JSON.stringify(override));
+      assert.equal(w65Model.canAckReport(Object.assign({}, base, { ackState: "unacked" }, override)), false, JSON.stringify(override));
+      assert.equal(w65Model.canAckReport(Object.assign({}, base, { ackState: "gate-blocked" }, override)), false, JSON.stringify(override));
     }
-    // ackDeadline 过期只是催办/停批计时，不是隐藏确认模板的理由
+    // ackDeadline 过期只是催办/停批计时，不是隐藏确认按钮的理由
     for (const state of ["unacked", "gate-blocked", null]) {
-      assert.notEqual(w65Model.buildReportAckReply(Object.assign({}, base, { ackState: state, deadline: PAST, ackDeadline: PAST })), null, "过期仍可确认 " + String(state));
+      assert.equal(w65Model.canAckReport(Object.assign({}, base, { ackState: state, deadline: PAST, ackDeadline: PAST })), true, "过期仍可确认 " + String(state));
     }
   });
 
-  test("P1 buildQuestionReply：reversible 严格布尔 true，deferral/signing 等怪异值 fail-closed；仅合法普通问题可代调", () => {
-    const q = {
-      campaignId: "c-q", questionId: "q-1", itemId: "q-1", kind: "question", reversible: true, canConversationDraft: true,
-      whyCode: "question-open", signing: false, deferral: false, deadline: "2099-01-01T00:00:00.000Z",
-      options: [{ label: "通过方案", value: "approve" }],
-    };
-    assert.equal(w65Model.buildQuestionReply(q, "approve"), "请调用 cluster_answer 回答 c-q 的问题 q-1：选择选项「通过方案」（option id=approve）。");
-    const withoutOptional = Object.assign({}, q);
-    delete withoutOptional.deferral; delete withoutOptional.signing; delete withoutOptional.canConversationDraft;
-    assert.notEqual(w65Model.buildQuestionReply(withoutOptional, "approve"), null, "未提供 canConversationDraft/deferral/signing 的普通可逆问题仍可出草稿");
-    for (const badReversible of [false, undefined, null, "true", "false", 1, 0, {}]) {
-      const item = Object.assign({}, q, { reversible: badReversible });
-      if (badReversible === undefined) delete item.reversible;
-      assert.equal(w65Model.buildQuestionReply(item, "approve"), null, "reversible=" + JSON.stringify(badReversible) + " 不得出模板");
-    }
-    for (const badDeferral of [true, "false", "true", 1, 0, {}]) {
-      assert.equal(w65Model.buildQuestionReply(Object.assign({}, q, { deferral: badDeferral }), "approve"), null, "deferral=" + JSON.stringify(badDeferral) + " 不得出模板");
-    }
-    for (const badSigning of [true, "false", "true", 1, 0, {}]) {
-      assert.equal(w65Model.buildQuestionReply(Object.assign({}, q, { signing: badSigning }), "approve"), null, "signing=" + JSON.stringify(badSigning) + " 不得出模板");
-    }
-    assert.equal(w65Model.buildQuestionReply(Object.assign({}, q, { canConversationDraft: false }), "approve"), null);
-    assert.equal(w65Model.buildQuestionReply(Object.assign({}, q, { whyCode: "irreversible-sign" }), "approve"), null);
-    assert.equal(w65Model.buildQuestionReply(Object.assign({}, q, { deadline: PAST }), "approve"), null);
-    assert.equal(w65Model.buildQuestionReply(Object.assign({}, q, { actionable: false }), "approve"), null);
-    assert.equal(w65Model.buildQuestionReply(Object.assign({}, q, { kind: "ack", reportId: "rep-1" }), "approve"), null, "汇报/审批回调不能借道问题模板");
-    assert.equal(w65Model.buildQuestionReply(Object.assign({}, q, { kind: "approval", risk: "r2" }), "approve"), null);
+  test("问题卡只走面板回答：不再导出旧复制模板，模型不产出旧工具指令", () => {
+    assert.equal(w65Model.buildQuestionReply, undefined);
+    assert.equal(w65Model.buildReportAckReply, undefined);
+    const source = readFileSync(new URL("../web/panel-model.js", import.meta.url), "utf8");
+    assert.equal(source.includes("cluster_answer"), false);
+    assert.equal(source.includes("cluster_report_ack"), false);
+    assert.equal(source.includes("请调用"), false);
   });
 });
 

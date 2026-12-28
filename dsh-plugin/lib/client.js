@@ -528,69 +528,23 @@ function recentDecisionsFromLedger(ledger, campaigns, opts = {}) {
 }
 
 /**
- * P0 汇报确认回复（仅人类本人确认；失效/已确认/superseded 返回 null）。
+ * P0 汇报是否可由人类在案头面板直接确认（失效/已确认/superseded 返回 false）。
  * 注：ackDeadline 过期只是催办/停批计时，`ackReport()` 对 unacked / gate-blocked / 旧 null
- * 始终允许补确认；到期不能作为隐藏模板/确认按钮的理由（W65 隔离真机回归）。
+ * 始终允许补确认；到期不能作为隐藏确认按钮的理由（W65 隔离真机回归）。
  */
-function buildReportAckReply(item) {
-  if (!isPlainObject(item)) return null;
-  if (item.kind !== undefined && item.kind !== null && ["report", "ack", "p0", "p0-ack", "p0.unacked"].indexOf(String(item.kind)) < 0) return null;
-  if (item.actionable === false || item.acked === true) return null;
-  if (item.superseded === true) return null;
-  // 白名单：仅未知（旧 null/缺失）或确实尚可确认的 unacked / gate-blocked 才生成模板；
+function canAckReport(item) {
+  if (!isPlainObject(item)) return false;
+  if (item.kind !== undefined && item.kind !== null && ["report", "ack", "p0", "p0-ack", "p0.unacked"].indexOf(String(item.kind)) < 0) return false;
+  if (item.actionable === false || item.acked === true) return false;
+  if (item.superseded === true) return false;
+  // 白名单：仅未知（旧 null/缺失）或确实尚可确认的 unacked / gate-blocked 才允许面板确认；
   // 其余任何状态（acked/superseded/finalized/expired/weird/数字…）一律 fail-closed。
   if (item.ackState !== undefined && item.ackState !== null
-    && item.ackState !== "unacked" && item.ackState !== "gate-blocked") return null;
+    && item.ackState !== "unacked" && item.ackState !== "gate-blocked") return false;
   const campaignId = deskToken(item.campaignId);
-  if (!campaignId) return null;
+  if (!campaignId) return false;
   const reportId = deskReportId(item.reportId || (String(item.itemId || "").startsWith("rep-") ? item.itemId : ""));
-  if (!reportId) return null;
-  return `请调用 cluster_report_ack 确认汇报：campaignId=${campaignId}，reportId=${reportId}。这是我本人的确认。`;
-}
-
-/** 普通问题选项草稿（仅非签字且可代调、选项合法时返回；审批/签字问题/过期返回 null）。 */
-function buildQuestionReply(item, option) {
-  if (!isPlainObject(item)) return null;
-  if (item.kind !== undefined && item.kind !== null && String(item.kind) !== "question") return null;
-  if (item.actionable === false) return null;
-  if (item.whyCode === "irreversible-sign") return null;
-  if (item.signing !== undefined && item.signing !== null && item.signing !== false) return null;
-  // 严格白名单：只有明确可逆（布尔 true）才可起草；缺失/null/"false"/false 全部 fail-closed。
-  if (item.reversible !== true) return null;
-  // 非 deferral：缺省/null/false 允许；true 或任何怪异非布尔值拒绝。
-  if (item.deferral !== undefined && item.deferral !== null && item.deferral !== false) return null;
-  if (item.canConversationDraft === false) return null;
-  const deadline = deskMs(item.deadline);
-  if (deadline !== null && deadline <= Date.now()) return null;
-  const campaignId = deskToken(item.campaignId);
-  const questionId = deskToken(item.itemId || item.questionId || item.id, 80);
-  if (!campaignId || !questionId) return null;
-  // 只认 item.options 里真实列出的选项（下标/值/标签/对象都归一到列表项），不信任调用方自带 label。
-  const allowed = [];
-  if (Array.isArray(item.options)) {
-    for (const rawOpt of item.options) {
-      const opt = isPlainObject(rawOpt) ? rawOpt : { value: rawOpt, label: String(rawOpt) };
-      const val = deskQuestionValue(opt.value !== undefined ? opt.value : (opt.id !== undefined ? opt.id : opt.effect));
-      if (!val) continue;
-      const lab = deskLabel(String(opt.label ?? opt.text ?? opt.id ?? val)) || val;
-      allowed.push({ label: lab, value: val });
-    }
-  }
-  let chosen = null;
-  if (typeof option === "number" && Number.isInteger(option) && option >= 0 && option < allowed.length) {
-    chosen = allowed[option];
-  } else if (isPlainObject(option)) {
-    const ov = deskQuestionValue(option.value !== undefined ? option.value : (option.id !== undefined ? option.id : option.effect));
-    chosen = allowed.find((o) => o.value === ov) || null;
-  } else if (typeof option === "string") {
-    chosen = allowed.find((o) => o.value === option || o.label === option) || null;
-  }
-  if (!chosen) return null;
-  const rawValue = chosen.value !== undefined ? chosen.value : (chosen.id !== undefined ? chosen.id : chosen.effect);
-  const value = deskQuestionValue(rawValue);
-  if (!value) return null;
-  const label = deskLabel(String(chosen.label ?? chosen.text ?? chosen.id ?? value)) || value;
-  return `请调用 cluster_answer 回答 ${campaignId} 的问题 ${questionId}：选择选项「${label}」（option id=${value}）。`;
+  return Boolean(reportId);
 }
 
 /** 验收带前提草稿（面板不提供自动验收按钮；仅文本草稿）。 */
@@ -2013,6 +1967,33 @@ function teamResultLabel(value) {
   return raw;
 }
 
+// W67 对齐：只有明确回执 ok===false 才算裁剪失败；缺省/null 回执是「无回执」（中性，不猜失败）。
+function teamMemberSurface(rawSurface, secrets) {
+  const surface = isPlainObject(rawSurface) ? rawSurface : null;
+  const state = surface
+    ? (surface.ok === true ? "ok" : (surface.ok === false ? "failed" : "missing"))
+    : "missing";
+  let errorRaw = "";
+  if (surface && state === "failed") {
+    if (typeof surface.error === "string") errorRaw = surface.error;
+    else if (isPlainObject(surface.error)) errorRaw = surface.error.message || surface.error.code || "";
+    else errorRaw = asSafeText(surface.error);
+  }
+  return {
+    ok: state === "ok",
+    failed: state === "failed",
+    state,
+    label: state === "ok" ? "工具面已裁剪" : (state === "failed" ? "裁剪失败" : "无回执"),
+    error: teamClip(teamRedact(errorRaw, secrets), TEAM_ERROR_LIMIT) || null,
+  };
+}
+
+function teamMemberActualModel(rawModel, secrets) {
+  if (rawModel === undefined || rawModel === null || rawModel === "") return null;
+  const formatted = teamClip(teamRedact(formatModel(rawModel), secrets), TEAM_MODEL_LIMIT);
+  return formatted && formatted !== "模型未定" ? formatted : null;
+}
+
 /**
  * 把 `/api/campaign` 节点上的只读团队字段归一成可直接渲染的纯数据。
  * - 普通节点（teamRole!=="lead" 且无 team 对象）→ null（完全不渲染）。
@@ -2080,43 +2061,21 @@ function teamView(team, node = {}) {
   rawMembers.forEach((raw, index) => {
     if (!isPlainObject(raw)) return;
     const order = Number.isInteger(raw.order) && raw.order >= 0 ? raw.order : null;
-    const fallbackNo = order !== null ? order : index + 1;
     const rawLabel = teamClip(teamRedact(asSafeText(raw.label), secrets), TEAM_LABEL_LIMIT);
-    const label = rawLabel || `成员 #${fallbackNo}`;
-    const activity = raw.activity === "running" ? "running" : "inactive";
-    const activityLabel = activity === "running" ? "运行中" : "已结束";
-    const rawSurface = isPlainObject(raw.surface) ? raw.surface : null;
-    // W67 对齐：只有明确回执 ok===false 才算裁剪失败；缺省/null 回执是「无回执」（中性，不猜失败）。
-    const surfaceState = rawSurface
-      ? (rawSurface.ok === true ? "ok" : (rawSurface.ok === false ? "failed" : "missing"))
-      : "missing";
-    const surfaceOk = surfaceState === "ok";
-    const surfaceFailed = surfaceState === "failed";
-    let errorRaw = "";
-    if (rawSurface && surfaceFailed) {
-      if (typeof rawSurface.error === "string") errorRaw = rawSurface.error;
-      else if (isPlainObject(rawSurface.error)) errorRaw = rawSurface.error.message || rawSurface.error.code || "";
-      else errorRaw = asSafeText(rawSurface.error);
-    }
-    const surfaceError = teamClip(teamRedact(errorRaw, secrets), TEAM_ERROR_LIMIT);
-    let actualModel = null;
-    if (raw.actualModel !== undefined && raw.actualModel !== null && raw.actualModel !== "") {
-      const formatted = teamClip(teamRedact(formatModel(raw.actualModel), secrets), TEAM_MODEL_LIMIT);
-      if (formatted && formatted !== "模型未定") actualModel = formatted;
-    }
+    const surface = teamMemberSurface(raw.surface, secrets);
     members.push({
       order,
-      label,
-      activity,
-      activityLabel,
+      label: rawLabel || `成员 #${order !== null ? order : index + 1}`,
+      activity: raw.activity === "running" ? "running" : "inactive",
+      activityLabel: raw.activity === "running" ? "运行中" : "已结束",
       governance: teamClip(raw.governance, 32) || null,
-      surfaceOk,
-      surfaceFailed,
-      surfaceState,
-      surfaceLabel: surfaceOk ? "工具面已裁剪" : (surfaceFailed ? "裁剪失败" : "无回执"),
-      surfaceError: surfaceError || null,
+      surfaceOk: surface.ok,
+      surfaceFailed: surface.failed,
+      surfaceState: surface.state,
+      surfaceLabel: surface.label,
+      surfaceError: surface.error,
       tokens: teamTokenView(raw.tokens),
-      actualModel,
+      actualModel: teamMemberActualModel(raw.actualModel, secrets),
     });
   });
 
@@ -4852,8 +4811,7 @@ return {
   deskKey,
   classifyDecisionEntry,
   recentDecisionsFromLedger,
-  buildReportAckReply,
-  buildQuestionReply,
+  canAckReport,
   buildDeliveryDraft,
   chairmanDeskModel,
   approvalView,
@@ -19449,7 +19407,6 @@ return {
 .ac-desk-btn.is-primary{border-color:#2563eb;color:#fff;background:#2563eb}
 .ac-desk-btn:disabled{opacity:.55;cursor:default}
 .ac-desk-btn:focus-visible{outline:2px solid #2563eb;outline-offset:1px}
-.ac-desk-hint{font-size:12px;color:#6e6e73;margin:6px 0 4px}
 .ac-desk-reply{margin:0 0 6px;padding:8px 10px;border:1px solid rgba(0,0,0,.08);border-radius:8px;background:#fff;color:#1d1d1f;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%;overflow:auto}
 .ac-desk-copy-status{font-size:12px;color:#8a5300}
 .ac-desk-copy-status:empty{display:none}
@@ -19457,8 +19414,6 @@ return {
 .ac-desk-note{font-size:12px;color:#86868b;margin:4px 0}
 .ac-desk-ack-note{font-size:12px;color:#6e6e73;margin:6px 0 0}
 .ac-desk-delivery-label{font-size:12px;color:#8a5300;margin:6px 0;line-height:1.55}
-.ac-desk-option{padding:6px 0 0;margin:6px 0 0;border-top:1px solid rgba(0,0,0,.08)}
-.ac-desk-option-title{font-size:12px;color:#1d1d1f;font-weight:600;margin:0 0 4px;overflow-wrap:anywhere}
 .ac-desk-draft{margin:6px 0 0}
 .ac-desk-draft-title{font-size:12px;color:#6e6e73;margin:0 0 3px;font-weight:600}
 .ac-desk-reject-input{width:100%;max-width:100%;font:inherit;font-size:12px;line-height:1.4;padding:6px 8px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:#fff;color:#1d1d1f;margin:4px 0 6px}
@@ -19991,7 +19946,7 @@ return {
     } else if (bucket === "ack") {
       card.appendChild(deskRenderAckCard(item, key));
     } else if (bucket === "decide") {
-      card.appendChild(deskRenderDecideCard(item, key));
+      card.appendChild(deskRenderDecideCard(item));
     } else if (bucket === "accept") {
       card.appendChild(deskRenderAcceptCard(item, key));
     }
@@ -20059,20 +20014,12 @@ return {
 
   function deskRenderAckCard(item, key) {
     var frag = doc.createDocumentFragment();
-    var template = null;
-    try { template = PM.buildReportAckReply(item); } catch (err) { template = null; }
-    var pre = template ? deskReplyPre(template, 0, key) : null;
-    var status = deskStatusSpan(key, 0);
+    var canAck = false;
+    try { canAck = typeof PM.canAckReport === "function" && PM.canAckReport(item) === true; } catch (err) { canAck = false; }
     var actions = h("div", "ac-desk-actions");
-    if (template && pre) {
-      var copyBtn = deskButton(deskCopyLabel("复制回复", key, 0), "ac-desk-btn is-primary", "copy-reply", function () {
-        copyReplyText(pre, "已复制，请粘贴回项目负责人会话", copyBtn, { key: key, slot: 0, statusEl: status });
-      });
-      copyBtn.setAttribute("aria-label", "复制回复给项目负责人");
-      actions.appendChild(copyBtn);
-      actions.appendChild(status);
+    if (canAck) {
       var busy = dock.deskAckBusyKey === key;
-      var ackBtn = deskButton(busy ? "确认中…" : "面板确认已读", "ac-desk-btn", "ack-report", function () {
+      var ackBtn = deskButton(busy ? "确认中…" : "面板确认已读", "ac-desk-btn is-primary", "ack-report", function () {
         ackDeskReport(item);
       });
       if (busy) ackBtn.disabled = true;
@@ -20082,9 +20029,7 @@ return {
       deskOpenTask(item);
     }));
     frag.appendChild(actions);
-    if (template && pre) {
-      frag.appendChild(h("div", "ac-desk-hint", "发到负责该任务的项目负责人原生会话；或点「面板确认已读」"));
-      frag.appendChild(pre);
+    if (canAck) {
       frag.appendChild(h("div", "ac-desk-ack-note", item.ackUnblocks === true
         ? "确认后引擎将清除该汇报闸门并续跑。"
         : "确认只记回执，不会自动解封任务；任务若仍停在收口，需让项目负责人续跑或重试整单。"));
@@ -20094,57 +20039,14 @@ return {
     return frag;
   }
 
-  function deskRenderDecideCard(item, key) {
+  function deskRenderDecideCard(item) {
     var frag = doc.createDocumentFragment();
-    var isQuestion = item.kind === "question";
     var actions = h("div", "ac-desk-actions");
-    if (!isQuestion) {
-      actions.appendChild(deskButton("去批准", "ac-desk-btn is-primary", "open-approval", function () {
-        deskOpenAttention(item);
-      }));
-      frag.appendChild(actions);
-      return frag;
-    }
-    actions.appendChild(deskButton("去面板回答", "ac-desk-btn is-primary", "open-question", function () {
+    actions.appendChild(deskButton(item.kind === "question" ? "去面板回答" : "去批准", "ac-desk-btn is-primary", item.kind === "question" ? "open-question" : "open-approval", function () {
       deskOpenAttention(item);
     }));
     frag.appendChild(actions);
-    var drafts = [];
-    if (item.canConversationDraft !== false && Array.isArray(item.options)) {
-      for (var i = 0; i < item.options.length; i += 1) {
-        var opt = item.options[i];
-        var tpl = null;
-        try { tpl = PM.buildQuestionReply(item, opt); } catch (err) { tpl = null; }
-        if (typeof tpl === "string" && tpl) drafts.push({ opt: opt, tpl: tpl, slot: i });
-      }
-    }
-    if (drafts.length) {
-      frag.appendChild(h("div", "ac-desk-hint", "草稿·需项目负责人代调；也可面板直接回答"));
-      for (var d = 0; d < drafts.length; d += 1) {
-        var block = deskQuestionOptionBlock(key, drafts[d].opt, drafts[d].tpl, drafts[d].slot);
-        if (block) frag.appendChild(block);
-      }
-    }
     return frag;
-  }
-
-  function deskQuestionOptionBlock(key, opt, tpl, slot) {
-    var block = h("div", "ac-desk-option");
-    var rawLabel = opt && typeof opt === "object" && opt.label !== undefined && opt.label !== null ? String(opt.label) : (opt !== undefined && opt !== null ? String(opt) : "");
-    var label = rawLabel.replace(/[\u0000-\u001f\u007f\u200b-\u200d\u2060\ufeff]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || ("选项 " + (slot + 1));
-    block.appendChild(h("div", "ac-desk-option-title", "选项：" + label));
-    var pre = deskReplyPre(tpl, slot, key);
-    var status = deskStatusSpan(key, slot);
-    var copyBtn = deskButton(deskCopyLabel("复制回复 · 需项目负责人代调", key, slot), "ac-desk-btn", "copy-reply", function () {
-      copyReplyText(pre, "已复制，请粘贴回项目负责人会话", copyBtn, { key: key, slot: slot, statusEl: status });
-    });
-    copyBtn.setAttribute("aria-label", "复制回复给项目负责人");
-    var row = h("div", "ac-desk-actions");
-    row.appendChild(copyBtn);
-    row.appendChild(status);
-    block.appendChild(pre);
-    block.appendChild(row);
-    return block;
   }
 
   function deskRenderAcceptCard(item, key) {
@@ -20358,7 +20260,7 @@ return {
     if (!key || !cid || !rid) return Promise.resolve(false);
     if (dock.deskAckBusyKey === key) return Promise.resolve(false);
     try {
-      if (typeof PM.buildReportAckReply !== "function" || PM.buildReportAckReply(item) === null) {
+      if (typeof PM.canAckReport !== "function" || PM.canAckReport(item) !== true) {
         notify("该汇报不可从案头确认，请刷新后重试。", "warn");
         return Promise.resolve(false);
       }

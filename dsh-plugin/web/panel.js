@@ -14539,7 +14539,6 @@
 .ac-desk-btn.is-primary{border-color:#2563eb;color:#fff;background:#2563eb}
 .ac-desk-btn:disabled{opacity:.55;cursor:default}
 .ac-desk-btn:focus-visible{outline:2px solid #2563eb;outline-offset:1px}
-.ac-desk-hint{font-size:12px;color:#6e6e73;margin:6px 0 4px}
 .ac-desk-reply{margin:0 0 6px;padding:8px 10px;border:1px solid rgba(0,0,0,.08);border-radius:8px;background:#fff;color:#1d1d1f;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%;overflow:auto}
 .ac-desk-copy-status{font-size:12px;color:#8a5300}
 .ac-desk-copy-status:empty{display:none}
@@ -14547,8 +14546,6 @@
 .ac-desk-note{font-size:12px;color:#86868b;margin:4px 0}
 .ac-desk-ack-note{font-size:12px;color:#6e6e73;margin:6px 0 0}
 .ac-desk-delivery-label{font-size:12px;color:#8a5300;margin:6px 0;line-height:1.55}
-.ac-desk-option{padding:6px 0 0;margin:6px 0 0;border-top:1px solid rgba(0,0,0,.08)}
-.ac-desk-option-title{font-size:12px;color:#1d1d1f;font-weight:600;margin:0 0 4px;overflow-wrap:anywhere}
 .ac-desk-draft{margin:6px 0 0}
 .ac-desk-draft-title{font-size:12px;color:#6e6e73;margin:0 0 3px;font-weight:600}
 .ac-desk-reject-input{width:100%;max-width:100%;font:inherit;font-size:12px;line-height:1.4;padding:6px 8px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:#fff;color:#1d1d1f;margin:4px 0 6px}
@@ -15081,7 +15078,7 @@
     } else if (bucket === "ack") {
       card.appendChild(deskRenderAckCard(item, key));
     } else if (bucket === "decide") {
-      card.appendChild(deskRenderDecideCard(item, key));
+      card.appendChild(deskRenderDecideCard(item));
     } else if (bucket === "accept") {
       card.appendChild(deskRenderAcceptCard(item, key));
     }
@@ -15149,20 +15146,12 @@
 
   function deskRenderAckCard(item, key) {
     var frag = doc.createDocumentFragment();
-    var template = null;
-    try { template = PM.buildReportAckReply(item); } catch (err) { template = null; }
-    var pre = template ? deskReplyPre(template, 0, key) : null;
-    var status = deskStatusSpan(key, 0);
+    var canAck = false;
+    try { canAck = typeof PM.canAckReport === "function" && PM.canAckReport(item) === true; } catch (err) { canAck = false; }
     var actions = h("div", "ac-desk-actions");
-    if (template && pre) {
-      var copyBtn = deskButton(deskCopyLabel("复制回复", key, 0), "ac-desk-btn is-primary", "copy-reply", function () {
-        copyReplyText(pre, "已复制，请粘贴回项目负责人会话", copyBtn, { key: key, slot: 0, statusEl: status });
-      });
-      copyBtn.setAttribute("aria-label", "复制回复给项目负责人");
-      actions.appendChild(copyBtn);
-      actions.appendChild(status);
+    if (canAck) {
       var busy = dock.deskAckBusyKey === key;
-      var ackBtn = deskButton(busy ? "确认中…" : "面板确认已读", "ac-desk-btn", "ack-report", function () {
+      var ackBtn = deskButton(busy ? "确认中…" : "面板确认已读", "ac-desk-btn is-primary", "ack-report", function () {
         ackDeskReport(item);
       });
       if (busy) ackBtn.disabled = true;
@@ -15172,9 +15161,7 @@
       deskOpenTask(item);
     }));
     frag.appendChild(actions);
-    if (template && pre) {
-      frag.appendChild(h("div", "ac-desk-hint", "发到负责该任务的项目负责人原生会话；或点「面板确认已读」"));
-      frag.appendChild(pre);
+    if (canAck) {
       frag.appendChild(h("div", "ac-desk-ack-note", item.ackUnblocks === true
         ? "确认后引擎将清除该汇报闸门并续跑。"
         : "确认只记回执，不会自动解封任务；任务若仍停在收口，需让项目负责人续跑或重试整单。"));
@@ -15184,57 +15171,14 @@
     return frag;
   }
 
-  function deskRenderDecideCard(item, key) {
+  function deskRenderDecideCard(item) {
     var frag = doc.createDocumentFragment();
-    var isQuestion = item.kind === "question";
     var actions = h("div", "ac-desk-actions");
-    if (!isQuestion) {
-      actions.appendChild(deskButton("去批准", "ac-desk-btn is-primary", "open-approval", function () {
-        deskOpenAttention(item);
-      }));
-      frag.appendChild(actions);
-      return frag;
-    }
-    actions.appendChild(deskButton("去面板回答", "ac-desk-btn is-primary", "open-question", function () {
+    actions.appendChild(deskButton(item.kind === "question" ? "去面板回答" : "去批准", "ac-desk-btn is-primary", item.kind === "question" ? "open-question" : "open-approval", function () {
       deskOpenAttention(item);
     }));
     frag.appendChild(actions);
-    var drafts = [];
-    if (item.canConversationDraft !== false && Array.isArray(item.options)) {
-      for (var i = 0; i < item.options.length; i += 1) {
-        var opt = item.options[i];
-        var tpl = null;
-        try { tpl = PM.buildQuestionReply(item, opt); } catch (err) { tpl = null; }
-        if (typeof tpl === "string" && tpl) drafts.push({ opt: opt, tpl: tpl, slot: i });
-      }
-    }
-    if (drafts.length) {
-      frag.appendChild(h("div", "ac-desk-hint", "草稿·需项目负责人代调；也可面板直接回答"));
-      for (var d = 0; d < drafts.length; d += 1) {
-        var block = deskQuestionOptionBlock(key, drafts[d].opt, drafts[d].tpl, drafts[d].slot);
-        if (block) frag.appendChild(block);
-      }
-    }
     return frag;
-  }
-
-  function deskQuestionOptionBlock(key, opt, tpl, slot) {
-    var block = h("div", "ac-desk-option");
-    var rawLabel = opt && typeof opt === "object" && opt.label !== undefined && opt.label !== null ? String(opt.label) : (opt !== undefined && opt !== null ? String(opt) : "");
-    var label = rawLabel.replace(/[\u0000-\u001f\u007f\u200b-\u200d\u2060\ufeff]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || ("选项 " + (slot + 1));
-    block.appendChild(h("div", "ac-desk-option-title", "选项：" + label));
-    var pre = deskReplyPre(tpl, slot, key);
-    var status = deskStatusSpan(key, slot);
-    var copyBtn = deskButton(deskCopyLabel("复制回复 · 需项目负责人代调", key, slot), "ac-desk-btn", "copy-reply", function () {
-      copyReplyText(pre, "已复制，请粘贴回项目负责人会话", copyBtn, { key: key, slot: slot, statusEl: status });
-    });
-    copyBtn.setAttribute("aria-label", "复制回复给项目负责人");
-    var row = h("div", "ac-desk-actions");
-    row.appendChild(copyBtn);
-    row.appendChild(status);
-    block.appendChild(pre);
-    block.appendChild(row);
-    return block;
   }
 
   function deskRenderAcceptCard(item, key) {
@@ -15448,7 +15392,7 @@
     if (!key || !cid || !rid) return Promise.resolve(false);
     if (dock.deskAckBusyKey === key) return Promise.resolve(false);
     try {
-      if (typeof PM.buildReportAckReply !== "function" || PM.buildReportAckReply(item) === null) {
+      if (typeof PM.canAckReport !== "function" || PM.canAckReport(item) !== true) {
         notify("该汇报不可从案头确认，请刷新后重试。", "warn");
         return Promise.resolve(false);
       }
