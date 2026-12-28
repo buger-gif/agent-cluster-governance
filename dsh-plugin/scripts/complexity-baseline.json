@@ -57,7 +57,7 @@
     "lib/result-prompt-contract.js": 58,
     "lib/revisions.js": 666,
     "lib/role-rules.js": 84,
-    "lib/role-surface.js": 1656,
+    "lib/role-surface.js": 1660,
     "lib/role-tool-descriptions.js": 109,
     "lib/role-tool-profile.js": 166,
     "lib/runner-subagent-activation.js": 56,
@@ -200,7 +200,7 @@
     },
     "lib/engine.js::_admitTeamHire": {
       "cc": 75,
-      "lines": 191
+      "lines": 192
     },
     "web/panel.js::renderBudgetSection": {
       "cc": 74,
@@ -576,7 +576,7 @@
     },
     "lib/engine.js::constructor#2": {
       "cc": 42,
-      "lines": 169
+      "lines": 171
     },
     "web/panel.js::deskFilterFallbackAcks": {
       "cc": 42,

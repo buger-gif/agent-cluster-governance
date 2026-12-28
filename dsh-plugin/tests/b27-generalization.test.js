@@ -67,8 +67,8 @@ test("定时唤醒自检卡携带 mapreduce 分片进度与 reduce 提示", () =
   const msg = injected[0];
   assert.equal(msg.source.kind, "plugin-objective-align");
   const body = msg.content[0].text;
-  assert.match(body, /主目标 goal：全量闭环 120/);
-  assert.match(body, /运行中团队\/分片进度与 reduce 提示/);
+  assert.match(body, /主目标：全量闭环 120/);
+  assert.match(body, /【当前进度】/);
   assert.match(body, /分片测试团/);
   assert.match(body, /c-batch-1（batch）/);
   assert.match(body, /reduce 时机/);

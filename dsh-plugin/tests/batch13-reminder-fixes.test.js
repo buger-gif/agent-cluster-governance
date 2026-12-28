@@ -139,7 +139,9 @@ test("running 断档叫起：无活动节点状态持续 12 分钟才提醒，�
   await new Promise((r) => setImmediate(r));
   assert.equal(steered.length, 1);
   assert.equal(logs.filter((line) => line.includes("owner stall nudge not delivered")).length, 0, "成功投递无失败日志");
+  assert.match(steered[0].text, /^【进度提醒】/);
   assert.match(steered[0].text, /action=view 传 taskId="c-stall-1"/);
+  assert.doesNotMatch(steered[0].text, /只提醒不拦截|确定性提醒|无进度守卫仍可能停批|集群治理进度提醒/);
   assert.equal(steered[0].sid, "owner-st");
   assert.equal(steered[0].source?.kind, "plugin-owner-stall-nudge");
   assert.equal(steered[0].wakeIfInactive, true, "空闲负责人提醒交给 steerSession 时必须带 wakeIfInactive");
@@ -276,9 +278,9 @@ test("上下文压缩 compaction/end：只在岗 Owner 根会话收到静默 inj
   assert.match(reviewText, /管理方法论/);
   assert.match(reviewText, /项目负责人/);
   assert.match(reviewText, /skill 工具加载 agent-cluster/);
-  assert.match(reviewText, /摘要不是现行规则/);
+  assert.match(reviewText, /摘要可能遗漏现行规则/);
   assert.match(reviewText, /cluster_task 或 subagent/);
-  assert.match(reviewText, /不要只凭压缩摘要操作/);
+  assert.doesNotMatch(reviewText, /只提醒不拦截|确定性提醒|插件自动附加|摘要不是现行规则/);
 
   // 非 Owner 会话（真实 registry 形状返回空数组）、子会话不触发
   assert.equal(maybeInjectSkillReviewOnCompaction({ ctx, engine, session: { id: "s-other", header: {} }, event: { type: "compaction/end", seq: 3 } }), false);

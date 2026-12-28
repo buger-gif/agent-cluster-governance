@@ -118,6 +118,7 @@ test("3) 叶节点闲时催办最多触发 2 个窗口即停止重排，文案�
   assert.equal(steered.length, 2, `最多只发 2 次提醒（实际 ${steered.length}）`);
   assert.match(steered[0].text, /确认卡死可按规则取消/);
   assert.doesNotMatch(steered[0].text, /不要中止/);
+  assert.doesNotMatch(steered[0].text, /本提醒不自动中止|最多提醒 2 次|确定性提醒|只提醒不拦截/);
 });
 
 test("3b) 信封修复续计时：已耗尽 2 个窗口后再次 startIdleReminderTimer 不重新 arm、不得发第 3 次", async () => {

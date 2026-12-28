@@ -176,9 +176,9 @@ export function persistentTeamAssignmentPrompt(team, assignment, _values) {
 export function teamReportReminderText({ teamId, assignmentId, reminder }) {
   return [
     "【常驻团队交办补催】",
-    `本次交办 ${assignmentId}（团队 ${teamId}）尚未收到合格的终局汇报，交办仍未关闭。这是第 ${reminder} 次、最多 2 次的收口补催。`,
+    `本次交办 ${assignmentId}（团队 ${teamId}）尚未收到合格的终局汇报，交办仍未关闭。`,
     "请先让仍在运行的成员收口；若工作已完成，用 cluster_task action=report 提交 kind=completed 报告：text 写完成结论，evidence 至少一条非空引用/指针（completed 指交办闭环，0 包/无漏洞收尾同样适用）。",
-    "若终局结论本就为 progress（例如 0 包），在本补催后再交一次同样的 progress 即可收口；今后首轮已确认终局的 progress 可在正文首字标【终局】直接首轮收口。不要只回普通文字；报告不等于验收，仍由插件核对。",
+    "若终局结论本就为 progress（例如 0 包），再交一次同样的 progress 即可收口；今后首轮已确认终局的 progress 可在正文首字标【终局】直接首轮收口。不要只回普通文字。",
   ].join("\n");
 }
 
@@ -1220,6 +1220,8 @@ export class ClusterEngine {
     this.workspaceDeletions = new Map();
     // 单个引擎实例内的异步写闸：per-workspace 团队准入 + 整表并行度配置。
     // 只串行同实例调用（teams.json 仍按单活宿主假设）；不跨进程、不设超时。
+    /** 本引擎实例预装角色面（Leader 工具面）的所有权标记；协调器只认领当前引擎的面。 */
+    this.surfaceOwnerToken = Symbol("cluster-engine-role-surface");
     this.teamAdmissionLocks = new Map();
     this.projectParallelismLocks = new Map();
     this.lifecycleReclaimJobs = new Set();
@@ -2894,7 +2896,7 @@ export class ClusterEngine {
       if (ev.kind === "campaign.budget.warning") {
         const dim = ev.payload.dimension === "wall" ? "active 墙钟" : "token";
         try {
-          this.report(campaign, "digest", `【预算提醒】${campaign.id} ${dim}已越过当前上限的 80%（${ev.payload.percent}%）：仅提醒本项目负责人。token 软预算越线只标“软超预算·继续中”，不阻断派发、不等待用户；token 软上限在交办时通过 boundary.maxTokens 声明，调整需人类在面板复核。maxWallMs 硬墙仍会停批。`, { budgetWarning: ev.payload, route: "inbox", forceThrottle: true });
+          this.report(campaign, "digest", `【预算提醒】${campaign.id} ${dim}已越过当前上限的 80%（${ev.payload.percent}%）。请核对剩余额度和消耗速度；token 额度需由人类在面板调整，时间上限仍会硬停批。`, { budgetWarning: ev.payload, route: "inbox", forceThrottle: true });
         } catch (error) {
           this.logger(`budget warning report failed: ${String(error?.message || error).slice(0, 200)}`);
         }
@@ -2902,7 +2904,7 @@ export class ClusterEngine {
         const p = ev.payload;
         try {
           // 仅进本 campaign 本项目负责人的 inbox digest（不 P0、不 steer、不唤醒、不待人类委托人）；每个冻结 token 上限基线仅一次。
-          this.report(campaign, "digest", `【软超预算·继续中】${campaign.id} token 累计毛耗 ${p.spentAtTrip.tokens}（含 cacheRead；uncachedInput+cacheRead+cacheWrite+output）已达/超 token 软上限 ${p.limit}（超出 ${p.overrunTokens}）；不阻断派发与 claim、不等待人类。token 软上限在交办时通过 boundary.maxTokens 声明，调整需人类在面板复核；确需停手由项目负责人按现行规则停止本轮。maxWallMs 硬墙仍有效。`, { budgetSoftExceeded: p, route: "inbox", forceThrottle: true });
+          this.report(campaign, "digest", `【软超预算·继续中】${campaign.id} token 累计毛耗 ${p.spentAtTrip.tokens}（含 cacheRead；uncachedInput+cacheRead+cacheWrite+output）已达/超 token 软上限 ${p.limit}（超出 ${p.overrunTokens}）；任务继续运行。请控制后续消耗；需要调整额度请找人类在面板复核，确需停手按现行规则停止本轮。时间上限仍会硬停批。`, { budgetSoftExceeded: p, route: "inbox", forceThrottle: true });
         } catch (error) {
           this.logger(`budget soft report failed: ${String(error?.message || error).slice(0, 200)}`);
         }
@@ -3812,7 +3814,7 @@ export class ClusterEngine {
       const result = await this.report(
         campaign,
         "digest",
-        `【提醒】${minutes} 分钟没有新进展。用户可能想知道：一句话说现状 / 下一步 / ETA，不必展开。`,
+        `【进度提醒】${minutes} 分钟没有新进展。请用一句话向用户说明当前状态、下一步和预计时间。`,
         { forceThrottle: true, route: "inbox" },
       );
       reminded.push({ campaignId: campaign.id, reportId: result?.reportId ?? null });
@@ -3897,14 +3899,14 @@ export class ClusterEngine {
     if (execCount >= EXEC_MIN && delegateCount === 0 && (nowMs - tr.lastExecRemindAt) >= EXEC_CD) {
       const mins = Math.max(1, Math.round((nowMs - tr.execEvents[0].at) / 60000));
       const ok = this._injectOwnerSoftReminder(sessionId, `exec-drift-${sessionId}`,
-        `【确定性提醒：负责人角色自检（只提醒不拦截）】过去约 ${mins} 分钟内，你在本会话直接调用了 ${execCount} 次 bash/write/edit/apply_patch，且期间 0 次新派工或派子代理。连续多轮批量读取、修改或验证属于负责人的下沉执行，不是“轻量只读核对”；请按有界交付用 cluster_task 或 subagent 下放（不必等到可并行），自己回到方向、派工和核验收口。仅确为派工前的少量取数、等待子任务返回、用户明确要求亲自处理或秒级收尾，可继续。`,
+        `【负责人提醒】最近约 ${mins} 分钟，你在本会话直接执行了 ${execCount} 次命令或文件修改，期间没有派工或派子代理。能由他人独立完成的工作，用 cluster_task 或 subagent 下放，把时间留给方向、协调和验收。派工前取数、等待子任务返回、用户明确要求你亲自处理或少量收尾可继续。`,
         "plugin-owner-exec-drift");
       if (ok) { tr.lastExecRemindAt = nowMs; reminders += 1; }
     }
     if (tr.ruleWrites.length >= RULE_MIN && (nowMs - tr.lastRuleRemindAt) >= RULE_CD) {
       const names = [...new Set(tr.ruleWrites.map((ev) => ev.base))].slice(0, 6).join("、");
       const ok = this._injectOwnerSoftReminder(sessionId, `rule-churn-${sessionId}`,
-        `【确定性提醒：治理规则变动频率自检（只提醒不拦截）】过去 2 小时内，你对 AGENTS.md 或规则/策略脚本做了 ${tr.ruleWrites.length} 次写入修改（涉及：${names}）。请确认：① 每次放宽硬门/改动规则是否都有用户明确拍板授权，是否存在把治理宪法当运行参数来回摇摆（尤其不要未获用户同意自行放宽用户定过的 ACL/白名单等硬门）；② 若改了外层间隔/参数，内层 guard/子脚本是否同步生效核对过。若均为经用户确认的正常规则迭代，可忽略本条提醒。`,
+        `【负责人提醒】过去约 2 小时，你修改了 ${tr.ruleWrites.length} 次规则/策略文件（${names}）。请核对：放宽限制或修改规则是否有用户明确授权；相关 guard、脚本与参数是否同步生效。正常规则迭代可忽略。`,
         "plugin-owner-rule-churn");
       if (ok) { tr.lastRuleRemindAt = nowMs; reminders += 1; }
     }
@@ -4002,7 +4004,7 @@ export class ClusterEngine {
         if (!agent || agent.status === "disposed" || agent.status !== "running" || typeof agent.inject !== "function") continue;
         const lines = dueItems.slice(0, 4).map((it) => `「${it.label}」当前值 ${it.value} 已约 ${Math.floor(it.stalledMs / 60000)} 分钟未增长`);
         const ok = this._injectOwnerSoftReminder(sid, `stagnant-${sid}`,
-          `【确定性提醒：核心价值指标停滞自检（只提醒不拦截）】检测到价值指标与活动量出现背离：${lines.join("；")}；但本工作区仍有 ${runningWorkCount} 个在跑任务/团队交办且你的会话近 30 分钟持续有工具执行活动。请停下冲队列量，核对：① 哪个指标才是用户真正要的核心价值（如果 northStar 在涨但关键过程指标停滞，不要拿队列满负荷代替真实价值）；② 是否团队在刷豁免/标签/非目标指标，选品或规则是否已偏离用户口径。若该指标本就该阶段性停顿或新口径已获用户明确拍板，请说明并可忽略本条提醒。`,
+          `【负责人提醒】以下指标已停滞：${lines.join("；")}。本工作区仍有 ${runningWorkCount} 个在跑任务，且你的会话近 30 分钟仍在操作。请核对当前工作是否在推进用户真正要的结果，避免只在冲队列或局部指标；必要时调整目标、优先级或分工。若是阶段性停顿或口径已由用户调整，可忽略。`,
           "plugin-owner-metric-stagnant");
         if (ok) {
           for (const it of dueItems) nudgeMap.set(`${sid}:${it.hKey}`, now);
@@ -4052,7 +4054,7 @@ export class ClusterEngine {
       if (agent && agent.status === "running") continue; // 只跳过 running（不打断）；缺失/disposed/idle 交给 steerSession 并经 wakeIfInactive 叫起
       entry.lastAttemptAt = now;
       const mins = Math.max(12, Math.round((now - entry.sinceMs) / 60000));
-      const text = `【集群治理进度提醒】任务 ${c.id} 仍是 running，但当前没有正在执行的工作节点（已持续约 ${mins} 分钟）且你处于空闲。请先用 cluster_task action=view 传 taskId="${c.id}" 查看真实进度与卡点，决定继续派工推进、明确 paused 还是 stop；不要重复创建相同任务。若确无新进展，现有无进度守卫仍可能停批，请尽快处理。`;
+      const text = `【进度提醒】任务 ${c.id} 仍是 running，但当前没有正在执行的工作节点（已持续约 ${mins} 分钟），你的会话处于空闲。请用 cluster_task action=view 传 taskId="${c.id}" 查看真实进度与卡点，决定继续派工推进、明确 paused 还是 stop；不要重复创建相同任务。`;
       dispatched += 1;
       Promise.resolve(this.steerSession(sid, {
         id: `owner-stall-nudge:${c.id}:${entry.nudges + 1}`,
@@ -5386,6 +5388,7 @@ export class ClusterEngine {
       const leaderValuesRole = /规划|plan/i.test(`${cleanName} ${cleanCharter}`) ? "planner" : "leader";
       const leaderSurface = applyManagedWhitelistSync({
         ctx: this.ctx, sessionId, agent: leaderAgent || null, profileKey: "leader", valuesRole: leaderValuesRole,
+        ownerToken: this.surfaceOwnerToken,
         isTargetAllowed: (target) => this.isLeaderTeamMemberTarget(sessionId, target),
         readCards: () => this.valuesItemsForPrompt(),
       });

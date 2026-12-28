@@ -103,9 +103,10 @@ test("W81-B inbox：周期进度、无进展提醒、排队超时与预算80%只
     assert.ok(nudge, "stale 项目负责人应产生催办 reportId");
     const nudgeReport = store.getCampaign(id).reports.find((r) => r.id === nudge.reportId);
     assert.equal(nudgeReport.deliveryState, "inbox");
-    assert.match(nudgeReport.text, /【提醒】/);
+    assert.match(nudgeReport.text, /^【进度提醒】/);
+    assert.doesNotMatch(nudgeReport.text, /确定性提醒|只提醒不拦截/);
     assert.equal(engine.reportDelivery.get(nudge.reportId), null);
-    assert.equal(texts(sink).includes("【提醒】"), false);
+    assert.equal(texts(sink).includes("【进度提醒】"), false);
     assert.equal(texts(sink).includes("【进度】"), false);
 
     // 3) guardProgress 无进度 digest 只入 inbox；连续窗口仍会 block 并以 P0 push（不退化）

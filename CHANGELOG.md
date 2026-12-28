@@ -2,7 +2,7 @@
 
 ## 0.2.0 — 未发布
 
-- **常驻 Leader 首步工具面稳定**：协调器接管 `teamHire` 预装的健康 Leader 工具面时只认领所有权、不在 `agent/pre-step` 释放重装；修复新 Leader 首次 `cluster_task` 调用偶发 `UNKNOWN_TOOL`。
+- **常驻 Leader 首步工具面稳定**：协调器接管 `teamHire` 预装的健康 Leader 工具面时只认领所有权、不在 `agent/pre-step` 释放重装；仅认领当前引擎实例且完整 signature 匹配的面，跨 HMR/新引擎不复用旧闭包；修复新 Leader 首次 `cluster_task` 调用偶发 `UNKNOWN_TOOL`。
 - **工具回执契约修复**：`cluster_task action=next/complete` 的 `owner` 补齐宿主输出 schema 必填的 `role`（team/teamLeader、team-member/teamMember、session/projectOwner），避免 DSH 0.4 以 `INVALID_TOOL_OUTPUT` 拒收工作池领取/提交回执；新增按宿主官方 `output.schema` 校验真实工具返回值的回归测试。
 - **默认 DSH 0.4 web profile 兼容（受限节点拒绝 CUA own-scoped 工具）**：受限节点/成员遇到宿主 `ui-cua` 的 `cua` / `cua_run_code` 时不再报 `tool_still_visible`，统一安装调用期 guard 拒绝并记录；未知 own-scoped 残留仍 fail-closed。
 - **证据路径与工作池收口**：工作区内绝对路径证据经 realpath 归属规范化后参与 provenance 校验（工作区外/symlink 逃逸/`..`/跨 attempt/superseded/hash 不一致仍拒绝）；`items` 工作池全部生产项 `verified`（监督项已交付）后自动完成 campaign 收口（独立复核后走既有 finalize）；`high_risk` 真人关口未获批前 `next` 拒绝领取新工作项；只读监督项不参与生产/验收分母；工作区路径比较使用 canonical 路径。
@@ -11,6 +11,7 @@
 
 - **首次使用与工具面加固**：项目工作台页头新增「资源」入口（模型强度、角色手册、并行度、实例信息与诊断）；强度未标记的失败提示指向「资源 → 模型强度」；修正 `boundary.writeScope` 工具描述，并清理面板中已退出公开面的工具/命令提示。案头报告确认与问题回答只保留面板直接操作，移除会引导调用旧工具的复制回复模板；现行契约文档同步去除旧工具指令与失效章节引用。
 - **提醒投递加固**：同一 owner 的 fresh 与 overdue resend 在 60 秒 / 12 小时限速内公平轮转（仅成功投递占槽位），并发调用立即返回 `wake_in_flight`，多条 fresh 未投递项正确回报 `skipped`；peer 唤醒描述与真实校验保持一致。
+- **运行时提醒文案去噪**：负责人执行/规则/指标、在岗、进度、闲时催办、上下文压缩后、定时主目标对齐、预算与团队补催等 Agent 可见文案改为只写可核查事实、行动建议与例外；移除「只提醒不拦截」「确定性提醒」「插件自动附加」等机制自述、内部计数/冷却与过细特例；契约与维护 runbook 同步文案卫生规范。
 - **公开文档发布卫生**：安装说明改为本地目录/插件管理安装（未上架 npm/插件市场），修正 CLI `install` 误写与干净克隆门禁前置；清理公开文档中的内部证据路径、内部进度/日志/审阅台账/历史规格引用与内部迭代流水，保留现行契约与维护方法；统一公开版本口径为 0.2.0。
 - **新增“工作沉淀与提示词 bench”内置参考**：随 skill 安装新增按需参考 `reference/skill-steward.md`（何时值得沉淀、沉淀到哪一层、改提示词与三层 bench、角色边界）；主 `SKILL.md` 与 `full-manual.md` 增指针/索引，Lead 手册增“沉淀与提示词边界”小节，负责人基线同步增加按内置沉淀指南过 bench 的触发；根 README 参考清单、docs/INDEX 运行期参考列表与三份方法 runbook 同步；主 SKILL 与 Lead 手册升版。
 - **提醒机制纠偏**：在岗提醒按连续忙碌时长计，每段每人只提醒一次（默认 5 分钟，不周期重发）、跨自然日只清当日统计不重置忙碌段、成功送达才计数；上下文压缩后复习提醒先强调重新理解管理方法论与项目负责人职责；负责人快查边界与 lead 手册同步校正，维护手册补齐 P0 等待人工定期重投等全量矩阵与「inject 不唤醒 / inbox 非主动到达」分类。SKILL 与 lead 手册同步升版。

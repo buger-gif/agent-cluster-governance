@@ -1460,13 +1460,12 @@ export function maybeInjectObjectiveAlignmentOnScheduleWake({ ctx = null, engine
   let progressLines = [];
   try { progressLines = buildMapReduceProgressLines(engine, wsIds); } catch { progressLines = []; }
   const lines = [
-    "【定时唤醒·主目标对齐自检（集群治理插件自动附加，请先读完再执行本轮定时任务）】",
-    "本次回合由周期定时器触发。先对照本工作区主目标，防止只盯局部子任务或过程计数而偏离总目标：",
-    `主目标 goal：${goalText}`,
-    ...(doneText ? [`完成标准 doneWhen：${doneText}`] : []),
-    `当前上报 northStar（应为主目标总分母完成度）：${starText}`,
-    "请自查两点：① 本轮定时唤醒拟派出的工作是否直接推进上述主目标与分母闭环？若偏离，优先纠偏；② 若 northStar 填的是漏洞数等过程指标而非主目标完成度（如已闭环 X/N），请用 cluster_task action=report 把它更正为主目标进度，过程指标改用 metric 上报。",
-    ...(progressLines.length ? ["【运行中团队/分片进度与 reduce 提示（确定性摘要）】", ...progressLines] : []),
+    "【主目标对齐提醒】本次为定时唤醒。先对照本工作区主目标再执行本轮任务：",
+    `主目标：${goalText}`,
+    ...(doneText ? [`完成标准：${doneText}`] : []),
+    `当前 northStar：${starText}`,
+    "请核对：本轮拟做的工作是否直接推进上述目标与完成度？若 northStar 填的是过程指标而非目标完成度，请用 cluster_task action=report 更正为主目标进度，过程指标改用 metric 上报。",
+    ...(progressLines.length ? ["【当前进度】", ...progressLines] : []),
   ];
   agent.inject({
     id: `objective-align-schedule:${sid}:${event.seq ?? event.time ?? Date.now()}`,
@@ -1504,7 +1503,7 @@ export function maybeInjectSkillReviewOnCompaction({ ctx = null, engine = null, 
   agent.inject({
     id: `skill-review-compaction:${sid}:${event.seq ?? event.time ?? 0}`,
     role: "user",
-    content: [{ type: "text", text: "【上下文压缩后复习提示】当前会话刚完成一次上下文压缩：摘要不是现行规则，也不改变你的职责。你是项目负责人，先重新理解管理方法论——定方向、派工协调、独立复核、核验收口，不亲自下沉可派出的批量工作；有界交付优先用 cluster_task 或 subagent 下放。做派工、验收、停手或真人关口判断前，先用 skill 工具加载 agent-cluster（或用 read 读取已安装的 SKILL.md）核对现行规则，不要只凭压缩摘要操作。" }],
+    content: [{ type: "text", text: "【上下文压缩后提醒】摘要可能遗漏现行规则。你是项目负责人，先重新理解管理方法论：定方向、派工协调、独立复核、核验收口；有界工作用 cluster_task 或 subagent 下放。做派工、验收、停手或真人关口判断前，先用 skill 工具加载 agent-cluster（或读取已安装的 SKILL.md）核对现行规则。" }],
     source: { kind: "plugin-compaction-skill-review" },
   });
   return true;

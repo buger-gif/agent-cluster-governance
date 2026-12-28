@@ -58,7 +58,8 @@ test("定时唤醒 source.kind=schedule 时给在岗 Owner 根会话首拍注入
   assert.equal(ok, true);
   assert.equal(injected.length, 1, "定时唤醒恰好注入 1 条主目标自检提醒");
   const txt = injected[0].content[0].text;
-  assert.match(txt, /主目标对齐自检/);
+  assert.match(txt, /主目标对齐提醒/);
+  assert.doesNotMatch(txt, /只提醒不拦截|确定性提醒|插件自动附加|确定性摘要|主目标对齐自检/);
   assert.match(txt, /全量 120 自研全部源码裁决/);
   assert.match(txt, /指标A 漏洞数=12个/);
   assert.match(txt, /更正为主目标进度，过程指标改用 metric/);
@@ -92,7 +93,7 @@ test("定时唤醒 source.kind=schedule 时给在岗 Owner 根会话首拍注入
   }), true);
   assert.equal(injected.length, 2, "单对象命中同样正常注入");
   assert.equal(injected[1].source.kind, "plugin-objective-align");
-  assert.match(injected[1].content[0].text, /主目标对齐自检/);
+  assert.match(injected[1].content[0].text, /主目标对齐提醒/);
 });
 
 test("主目标注入文本 schema 无需校验但 view 卡片字段（goal/doneWhen）形状为字符串", () => {

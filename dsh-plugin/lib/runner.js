@@ -4126,7 +4126,7 @@ export class NodeRunner {
 
   /** 固定的催办文案：不按轮次改写措辞，避免模型/面板把提醒误读成第二次失败。 */
   idleReminderText(campaign, node, timeoutMs) {
-    return `【闲时催办】节点 ${node?.id || "?"}（campaign ${campaign?.id || "?"}）已超过 ${Math.round(timeoutMs / 1000)} 秒未见新进展。请上级催办该叶节点，或判断是否已卡死（确认卡死可按规则取消/重试或处置）；本提醒不自动中止节点，最多提醒 2 次。`;
+    return `【闲时催办】节点 ${node?.id || "?"}（campaign ${campaign?.id || "?"}）已超过 ${Math.round(timeoutMs / 1000)} 秒未见新进展。请上级催办该叶节点，或判断是否已卡死（确认卡死可按规则取消/重试或处置）。`;
   }
 
   /**

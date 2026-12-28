@@ -60,7 +60,7 @@ export function occupancyReminderId(sessionId, busySince) {
 
 /** 提醒文案：只提示长时间自干可分派，不附带参数模板（参数由工具 schema 与报错 nextAction 教）。 */
 export function occupancyReminderText(minutes) {
-  return `【在岗提醒】已连续忙碌约 ${minutes} 分钟。请停手核对：若在亲自连续做多轮批量工作，即使不能并行，也按有界交付用 cluster_task 或 subagent 派出去，自己回到方向、派工与验收；若在派工前少量取数、等待子任务返回、用户已明确要求你亲自处理或只做秒级收尾，可继续。`;
+  return `【在岗提醒】已连续忙碌约 ${minutes} 分钟。若正在亲自做多轮批量工作，可用 cluster_task 或 subagent 下放，把时间留给方向、派工和验收。派工前少量取数、等待子任务返回、用户明确要求你亲自处理或少量收尾可继续。`;
 }
 
 function normalizeTargets(targets) {

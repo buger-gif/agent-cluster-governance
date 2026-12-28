@@ -1,4 +1,4 @@
-// 确定性负责人治理软提醒：负责人下沉、规则频繁改动、价值指标停滞（只提醒不拦截、不加开关、限 primary 根会话）。
+// 负责人提醒：执行下沉、规则频繁改动、价值指标停滞（不改权限/状态、不加开关、限 primary 根会话）。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeEngine, makeRunner, withTempDir } from "./fake-runner.mjs";
@@ -40,15 +40,14 @@ test("① 负责人下沉提醒：30 分钟内 25 次 bash 且 0 派工触发；
   assert.equal(driftMsgs.length, 1, "连续 25 次执行 0 派工触发 1 次确定性下沉提醒");
   const driftText = driftMsgs[0].content[0].text;
   assert.match(driftMsgs[0].content[0].text, /25 次/);
-  assert.match(driftText, /连续多轮批量读取、修改或验证/);
-  assert.match(driftText, /不是“轻量只读核对”/);
-  assert.match(driftText, /请按有界交付用 cluster_task 或 subagent 下放/);
-  assert.match(driftText, /不必等到可并行/);
-  assert.match(driftText, /回到方向、派工和核验收口/);
-  assert.match(driftText, /用户明确要求亲自处理/);
+  assert.match(driftText, /^【负责人提醒】/);
+  assert.match(driftText, /没有派工或派子代理/);
+  assert.match(driftText, /cluster_task 或 subagent 下放/);
+  assert.match(driftText, /方向、协调和验收/);
+  assert.match(driftText, /用户明确要求你亲自处理/);
   assert.match(driftText, /等待子任务返回/);
-  assert.match(driftText, /秒级收尾/);
-  assert.doesNotMatch(driftText, /轻量只读核对或已获用户明确要求亲自处理/);
+  assert.match(driftText, /少量收尾/);
+  assert.doesNotMatch(driftText, /只提醒不拦截|确定性提醒|不加开关|轻量只读核对|不必等到可并行/);
 
   // 冷却内继续 bash 不再重复提醒
   for (let i = 0; i < 10; i++) w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "bash" });
@@ -75,7 +74,8 @@ test("③ 规则频繁改动提醒：2 小时内 AGENTS.md/规则脚本写满 4 
   assert.equal(rMsgs.length, 1, "第 4 次规则文件写入达到阈值触发提醒");
   assert.match(rMsgs[0].content[0].text, /4 次/);
   assert.match(rMsgs[0].content[0].text, /AGENTS\.md/);
-  assert.match(rMsgs[0].content[0].text, /用户明确拍板授权/);
+  assert.match(rMsgs[0].content[0].text, /用户明确授权/);
+  assert.doesNotMatch(rMsgs[0].content[0].text, /只提醒不拦截|确定性提醒|治理宪法|不加开关/);
 
   for (let i = 0; i < 5; i++) w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "edit", args: { file_path: "/ws/AGENTS.md" } });
   assert.equal(w.injected.filter((m) => m.source?.kind === "plugin-owner-rule-churn").length, 1, "2 小时冷却内不重复提醒");
@@ -112,6 +112,7 @@ test("② 价值指标停滞提醒：指标A 停滞 90 分钟而 northStar 仍�
   assert.ok(m1);
   assert.match(m1.content[0].text, /指标A 过程指标.*36/);
   assert.doesNotMatch(m1.content[0].text, /全量召回闭环进度.*未增长/, "刚涨过的 northStar 不被误报为停滞");
+  assert.doesNotMatch(m1.content[0].text, /只提醒不拦截|确定性提醒|选品|northStar 在涨/);
 
   // 5 分钟检查节流 + 单指标 2h 冷却：立即再检查为 0；推进 10 分钟仍因冷却为 0
   w.advance(10 * 60 * 1000);

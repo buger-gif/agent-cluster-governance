@@ -87,7 +87,7 @@ test("occupancy：busy 满 5 分钟提醒一次，同一段继续忙不再重复
   assert.equal(reminder.id, occupancyReminderId("project-owner-1", T0));
   assert.equal(
     reminder.text,
-    "【在岗提醒】已连续忙碌约 5 分钟。请停手核对：若在亲自连续做多轮批量工作，即使不能并行，也按有界交付用 cluster_task 或 subagent 派出去，自己回到方向、派工与验收；若在派工前少量取数、等待子任务返回、用户已明确要求你亲自处理或只做秒级收尾，可继续。",
+    "【在岗提醒】已连续忙碌约 5 分钟。若正在亲自做多轮批量工作，可用 cluster_task 或 subagent 下放，把时间留给方向、派工和验收。派工前少量取数、等待子任务返回、用户明确要求你亲自处理或少量收尾可继续。",
   );
   assert.equal(reminder.text, occupancyReminderText(5));
 
@@ -507,17 +507,14 @@ test("occupancy：时长按相邻样本 delta 累计，提醒文案分钟数四�
   assert.equal(due[0].minutes, 1, "不足 1 分钟按约 1 分钟计");
   assert.match(due[0].text, /约 1 分钟/);
   assert.match(due[0].text, /^【在岗提醒】/);
-  assert.match(due[0].text, /停手核对/);
+  assert.match(due[0].text, /若正在亲自做多轮批量工作/);
   assert.match(due[0].text, /cluster_task 或 subagent/);
-  assert.match(due[0].text, /连续做多轮批量工作/);
-  assert.match(due[0].text, /即使不能并行/);
-  assert.match(due[0].text, /按有界交付/);
-  assert.match(due[0].text, /派出去/);
-  assert.match(due[0].text, /回到方向、派工与验收/);
+  assert.match(due[0].text, /把时间留给方向、派工和验收/);
   assert.match(due[0].text, /派工前少量取数/);
   assert.match(due[0].text, /等待子任务返回/);
-  assert.match(due[0].text, /用户已明确要求你亲自处理/);
-  assert.match(due[0].text, /秒级收尾/);
+  assert.match(due[0].text, /用户明确要求你亲自处理/);
+  assert.match(due[0].text, /少量收尾/);
+  assert.doesNotMatch(due[0].text, /只提醒不拦截|确定性提醒|即使不能并行|秒级收尾/);
   assert.equal(due[0].id, occupancyReminderId("fast", T0));
   assert.doesNotMatch(due[0].text, /在岗提示|cluster_task start/);
 });

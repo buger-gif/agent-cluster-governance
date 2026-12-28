@@ -425,6 +425,7 @@ test("叶节点阈值只催办：窗口边界一条固定提醒，仍 running �
   assert.equal(host.calls.steer[0].sessionId, "owner-1");
   assert.match(host.calls.steer[0].content[0].text, /【闲时催办】节点 node-1/);
   assert.match(host.calls.steer[0].content[0].text, /确认卡死可按规则取消/);
+  assert.doesNotMatch(host.calls.steer[0].content[0].text, /本提醒不自动中止|最多提醒 2 次|只提醒不拦截/);
   await until(() => clock.pendingCount() === 1, { label: "next window timer" });
   assert.equal(clock.pendingCount(), 1, "只留下下一窗口的提醒计时器");
   clock.advance(60_000);

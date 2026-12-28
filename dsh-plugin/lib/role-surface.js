@@ -494,11 +494,15 @@ function hasSevereDegradedIssues(receipt) {
   return issues.some((issue) => !isBenignDegradedIssue(issue));
 }
 
-/** 引擎预装健康 leader 面 → 协调器只认领所有权；pre-step 释放重装会让已捕获工具按 UNKNOWN_TOOL 失败。 */
-function adoptLeaderSurface(current, desired, token) {
-  if (desired.profileKey !== "leader" || !current || current.ownerToken === token || current.profileKey !== "leader"
-    || current.receipt?.ok !== true || hasSevereDegradedIssues(current.receipt)
-    || (current.installArgs?.valuesRole || null) !== (desired.valuesRole || null)) return false;
+/**
+ * 当前引擎预装的健康 leader 面 → 协调器只认领所有权；pre-step 释放重装会让已捕获工具按 UNKNOWN_TOOL 失败。
+ * 只认领当前 engine 实例的面 + 完整 signature（防 HMR/新引擎沿用旧 allow、旧回调闭包或错画像）。
+ */
+function adoptLeaderSurface(current, desired, token, engineToken) {
+  if (!engineToken || desired.profileKey !== "leader" || !current || current.ownerToken !== engineToken
+    || current.profileKey !== "leader" || current.receipt?.ok !== true || hasSevereDegradedIssues(current.receipt)) return false;
+  const expected = makeSignature(specForRoleProfile("leader", { valuesRole: desired.valuesRole }), null);
+  if (current.signature !== expected) return false;
   current.ownerToken = token;
   return true;
 }
@@ -1440,7 +1444,7 @@ export function createRoleSurfaceCoordinator({ ctx, engine, logger = () => {}, n
       return { ok: true, profileKey: "external", active: false, installed: false, changed: false };
     }
 
-    if (!force && adoptLeaderSurface(current, desired, myToken)) {
+    if (!force && adoptLeaderSurface(current, desired, myToken, engine?.surfaceOwnerToken)) {
       ownedAgents.add(agent);
       states.set(agent, { profileKey: desired.profileKey, ownerToken: myToken });
     }

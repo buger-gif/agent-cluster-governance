@@ -452,10 +452,11 @@ test("常驻 Leader 首步前协调器接管引擎预装的 leader 面：不释�
     teamForLeaderSession: () => ({ id: "team-adopt", name: "交付团队", charter: "交付", status: "active", leader: { sessionId: sid } }),
     projectOwners: { snapshot: () => ({ workspaces: {} }), toJSON: () => ({ workspaces: {} }) },
   };
-  // 模拟 engine.teamHire：默认 RUNNER_INSTANCE_TOKEN 预装 leader 面。
+  // 模拟 engine.teamHire：当前引擎用自己的 surfaceOwnerToken 预装 leader 面。
+  enginePre.surfaceOwnerToken = Symbol("engine-pre");
   const pre = applyManagedWhitelistSync({
     ctx: f.agent.ctx, agent: f.agent, sessionId: sid, profileKey: "leader", valuesRole: "leader",
-    isTargetAllowed: target,
+    ownerToken: enginePre.surfaceOwnerToken, isTargetAllowed: target,
   });
   assert.equal(pre.ok, true, pre.error);
   assert.equal(f.tools.get("cluster_task") !== undefined, true, "预装后 cluster_task 可见");
@@ -470,6 +471,61 @@ test("常驻 Leader 首步前协调器接管引擎预装的 leader 面：不释�
   assert.ok(f.tools.get("cluster_task"), "首步 call 前 cluster_task 仍在 own 层");
   coordinator.dispose();
   assert.equal(f.tools._stats().ownCount, 0, "dispose 时按认领后的所有权释放");
+});
+
+test("跨 engine/HMR：旧引擎预装的 leader 面不被新协调器认领，必须按新引擎重装", () => {
+  const f = makeFakeTools();
+  const sid = "leader-hmr-1";
+  f.agent.id = sid;
+  f.agent.session = { id: sid, header: { id: sid, cwd: "/tmp/ws-leader-hmr" } };
+  const oldEngine = {
+    isActiveProjectOwnerSession: () => false, runner: { sessionRole: () => null },
+    teamForLeaderSession: () => ({ id: "team-hmr", name: "交付团队", charter: "交付", status: "active", leader: { sessionId: sid } }),
+    projectOwners: { snapshot: () => ({ workspaces: {} }), toJSON: () => ({ workspaces: {} }) },
+    surfaceOwnerToken: Symbol("old-engine"),
+  };
+  const pre = applyManagedWhitelistSync({
+    ctx: f.agent.ctx, agent: f.agent, sessionId: sid, profileKey: "leader", valuesRole: "leader",
+    ownerToken: oldEngine.surfaceOwnerToken, isTargetAllowed: () => false,
+  });
+  assert.equal(pre.ok, true, pre.error);
+  const before = f.tools._stats();
+  const newEngine = {
+    ...oldEngine,
+    surfaceOwnerToken: Symbol("new-engine"),
+    isLeaderTeamMemberTarget: () => true,
+  };
+  const c = createRoleSurfaceCoordinator({ ctx: { get: () => undefined }, engine: newEngine });
+  c.beforeStep(f.agent);
+  const after = f.tools._stats();
+  assert.ok(after.restrictCallCount > before.restrictCallCount, "新引擎不认领旧面，应重装");
+  assert.equal(f.tools.get("cluster_task") !== undefined, true, "重装后 cluster_task 仍可见");
+  c.dispose();
+  assert.equal(f.tools._stats().ownCount, 0);
+});
+
+test("错误 valuesRole 的引擎预装 leader 面不被认领", () => {
+  const f = makeFakeTools();
+  const sid = "leader-val-1";
+  f.agent.id = sid;
+  f.agent.session = { id: sid, header: { id: sid, cwd: "/tmp/ws-leader-val" } };
+  const engine = {
+    isActiveProjectOwnerSession: () => false, runner: { sessionRole: () => null },
+    teamForLeaderSession: () => ({ id: "team-val", name: "交付团队", charter: "交付", status: "active", leader: { sessionId: sid } }),
+    projectOwners: { snapshot: () => ({ workspaces: {} }), toJSON: () => ({ workspaces: {} }) },
+    surfaceOwnerToken: Symbol("engine-val"),
+  };
+  const pre = applyManagedWhitelistSync({
+    ctx: f.agent.ctx, agent: f.agent, sessionId: sid, profileKey: "leader", valuesRole: "leader",
+    ownerToken: engine.surfaceOwnerToken, isTargetAllowed: () => false,
+  });
+  assert.equal(pre.ok, true, pre.error);
+  const before = f.tools._stats();
+  const plannerEngine = { ...engine, teamForLeaderSession: () => ({ id: "team-plan", name: "规划团队", charter: "规划", status: "active", leader: { sessionId: sid } }) };
+  const c = createRoleSurfaceCoordinator({ ctx: { get: () => undefined }, engine: plannerEngine });
+  c.beforeStep(f.agent);
+  assert.ok(f.tools._stats().restrictCallCount > before.restrictCallCount, "valuesRole 不一致不认领");
+  c.dispose();
 });
 
 test("P1-B：协调器非严格模式下 Owner/Leader 不因 getAll 含 run_code 而加拒绝 run_code 的 guard", () => {
