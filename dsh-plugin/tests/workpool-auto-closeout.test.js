@@ -117,6 +117,28 @@ function deliverWithFile(engine, taskId, workspacePath, sessionId = "sess-root")
   return { claim, done };
 }
 
+test("真实引擎：items + project_final 在真人批准后自动收口，批准前停在 awaiting-human", async (t) => {
+  const { engine, taskId, workspacePath } = await startBatch(t, { items: ["读取 a"], mode: "gated", gates: ["project_final"] });
+  deliverWithFile(engine, taskId, workspacePath);
+  await engine.waitForQueueVerifications(taskId);
+  await waitFor(() => {
+    const c = engine.store.getCampaign(taskId);
+    return c.status === "awaiting-human" && c.approvals.some((a) => a.state === "pending" && a.gate === "project_final");
+  }, { label: "等待 project_final 真人关口" });
+  const pending = engine.store.getCampaign(taskId);
+  assert.equal(pending.status, "awaiting-human", "未批准 project_final 不得收口");
+  assert.equal(pending.mission?.ok, undefined, "未批准时不写完成结论");
+  assert.equal(engine.humanGateGranted(pending, "project_final"), false);
+  const approved = await engine.approve(taskId, { actor: panelActor() });
+  assert.equal(approved.ok, true, approved.error || approved.code);
+  await waitFor(() => engine.store.getCampaign(taskId).status === "completed", { label: "project_final 批准后自动收口" });
+  const final = engine.store.getCampaign(taskId);
+  assert.deepEqual(final.mission, { ok: true, missing: [] });
+  assert.equal(final.nodes.find((node) => node.kind === "verify").status, "completed");
+  assert.ok(final.approvals.some((a) => a.state === "grant" && (a.gate === "project_final" || a.action === "gate.project_final")));
+  assert.equal(final.humanApproved, true);
+});
+
 test("真实引擎：high_risk 工作池未获批前 next 被拒，批准后才可领取", async (t) => {
   const { engine, taskId, workspacePath } = await startBatch(t, { items: ["读取 a"], mode: "gated", gates: ["high_risk"] });
   let campaign = engine.store.getCampaign(taskId);

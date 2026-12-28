@@ -7,7 +7,7 @@
     "fileLines": 800
   },
   "fileLines": {
-    "lib/actor.js": 263,
+    "lib/actor.js": 302,
     "lib/artifacts.js": 827,
     "lib/attach.js": 282,
     "lib/budget.js": 984,
@@ -25,7 +25,7 @@
     "lib/engine-attempt-helpers.js": 88,
     "lib/engine-attempt-outcome.js": 683,
     "lib/engine-attempt.js": 359,
-    "lib/engine.js": 20205,
+    "lib/engine.js": 20254,
     "lib/host-results.js": 19,
     "lib/index.js": 1511,
     "lib/ledger.js": 604,
@@ -227,8 +227,8 @@
       "lines": 88
     },
     "lib/engine.js::handleProjectOwnerInbound": {
-      "cc": 69,
-      "lines": 159
+      "cc": 74,
+      "lines": 181
     },
     "lib/server.js::normalizeStartRequest": {
       "cc": 69,
@@ -291,8 +291,8 @@
       "lines": 240
     },
     "lib/engine.js::answerQuestion": {
-      "cc": 61,
-      "lines": 198
+      "cc": 68,
+      "lines": 210
     },
     "lib/temp-workspace-session.js::create": {
       "cc": 60,
@@ -531,8 +531,8 @@
       "lines": 151
     },
     "lib/engine.js::approve": {
-      "cc": 44,
-      "lines": 141
+      "cc": 50,
+      "lines": 151
     },
     "lib/engine.js::_scheduleQueueVerification": {
       "cc": 44,
@@ -659,8 +659,8 @@
       "lines": 87
     },
     "lib/engine.js::ackReport": {
-      "cc": 39,
-      "lines": 85
+      "cc": 47,
+      "lines": 92
     },
     "web/panel-model.js::wbWorkCard": {
       "cc": 39,

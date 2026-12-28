@@ -247,6 +247,45 @@ export function canSignHumanGrant(actor) {
     && actor.origin === "panel";
 }
 
+/**
+ * 原生会话消息标记：只有 engine 从宿主注入的 source.kind=user + rpcId 消息构造，
+ * 用不可枚举的 Symbol 挂在 actor 上。HTTP body / 工具参数无法携带该 Symbol，
+ * 因此不能靠请求体自述冒充“会话里的真人”。
+ */
+export const NATIVE_HUMAN_MESSAGE = Symbol("agent-cluster.native-human-message");
+
+/** 由一条已校验的原生 user 消息构造人类 actor；来源不是 user+rpcId 返回 null。 */
+export function nativeHumanActor(message, { sessionId = null } = {}) {
+  if (!message || typeof message !== "object") return null;
+  const id = typeof message.id === "string" ? message.id.trim() : "";
+  const source = message.source && typeof message.source === "object" ? message.source : null;
+  if (!id || !source || source.kind !== "user" || typeof source.rpcId !== "string" || !source.rpcId.trim()) return null;
+  const actor = {
+    principalId: `human:message:${id}`,
+    kind: "human",
+    origin: "conversation",
+    trust: "unverified",
+    id,
+    ...(sessionId ? { sessionId } : {}),
+  };
+  Object.defineProperty(actor, NATIVE_HUMAN_MESSAGE, {
+    value: Object.freeze({ messageId: id, rpcId: source.rpcId.trim(), sessionId }),
+    enumerable: false,
+  });
+  return actor;
+}
+
+/** 取出原生会话消息证据；非本模块构造的 actor 返回 null。 */
+export function nativeHumanMessageOf(actor) {
+  const marker = actor && typeof actor === "object" ? actor[NATIVE_HUMAN_MESSAGE] : null;
+  return marker && typeof marker.messageId === "string" ? { ...marker } : null;
+}
+
+/** 该 actor 是否来自宿主原生会话消息。 */
+export function isNativeHumanActor(actor) {
+  return nativeHumanMessageOf(actor) !== null;
+}
+
 /** 人类授权签发门：不满足 canSignHumanGrant 抛 ActorError(403)，满足则原样返回。 */
 export function assertHumanGrantSigner(actor) {
   if (!canSignHumanGrant(actor)) {

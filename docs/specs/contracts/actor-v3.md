@@ -73,6 +73,12 @@
 | `verified` | 面板三层鉴权 + 面板 token 全部通过的人类 | 仅 `actorFromPanel` 全条件成立 | 是 |
 | `unverified` | 不可独立验证的声明或回退占位 | body 回退、面板鉴权失败、fallback 降级 | 否 |
 
+原生会话消息 actor 不在此表内推升 `trust`：它由 engine 从宿主注入的
+`agent/inbox/inserted` 消息构造，`kind="human"`、`origin="conversation"`、`trust="unverified"`，
+并带不可枚举的内部 Symbol 标记；`canSignHumanGrant` 对它仍返回 `false`，只有
+engine 的人工裁决入口显式接受 `isNativeHumanActor(actor)`。HTTP body、工具参数
+和 agent 自述无法构造该标记。
+
 信任只降不升：
 
 - 请求体里的任何 `kind/trust/origin/principalId/by/approver/source` 都不能成为身份来源；
@@ -123,6 +129,18 @@ const actor = actorFromBody(reqBody, actorFromPanel(panelFacts));
 ```
 
 如果调用方拿不到 fallback，只能得到 `anonymous:panel`（`unverified`），后续写操作必须自行拒绝或降级为只读。
+
+### 4.4 原生会话消息（项目负责人会话）
+
+- `lib/index.js` 在宿主 `agent/inbox/inserted` 中把消息写入 `engine` 内存索引；
+  只有 `source.kind === "user"`、`source.rpcId` 非空且存在消息 id 的宿主消息才能进入人工裁决路径。
+- `lib/actor.js` 的 `nativeHumanActor(message)` 生成 `principalId="human:message:<id>"`、
+  `kind="human"`、`origin="conversation"`、`trust="unverified"`，并在不可枚举 Symbol 上记录
+  `{messageId, rpcId, sessionId}`；`isNativeHumanActor(actor)` 只认这个内部标记。
+- `actorFromBody` / `actorFromTool` / `actorFromCommand` 都不会生成该标记；工具调用与请求体
+  即使用同名 JSON 字段也不能通过。
+- 只允许在岗项目负责人会话使用；停机（standdown）中的会话只能先发「恢复」。多目标有歧义时
+  engine 拒绝执行，不猜测目标。
 
 ## 5. 谁可以签发人类 grant
 

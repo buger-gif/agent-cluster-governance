@@ -84,7 +84,7 @@
 | kind | 触发 | payload |
 | --- | --- | --- |
 | `approval.requested` | 需要人类/自主放行 | `requestId`、`action`、`risk`、`scope`、`reason` |
-| `approval.granted` | 人类/自主放行成功 | `requestId`、`grantId`、`action`、`scope`/`approvedScope`、`risk`、`policyVersion`、`approver`(principalId)、`actor`(signerFacts)、`selfDecided`、`proof`、`legacy`、`closedQuestions?`(string[]，问题 approve 恢复时本次关闭的问题 id) |
+| `approval.granted` | 人类/自主放行成功 | `requestId`、`grantId`、`action`、`scope`/`approvedScope`、`risk`、`policyVersion`、`approver`(principalId)、`actor`(signerFacts)、`selfDecided`、`proof`、`legacy`、`closedQuestions?`(string[]，问题 approve 恢复时本次关闭的问题 id)；原生会话消息批准另有 `via:"conversation"` 与 `messageId` |
 | `approval.verified` | grant 校验通过 | `requestId`、`proof`（hash/challenge） |
 | `approval.invalidated` | grant 失效（revision/scope 变） | `requestId`、`reason` |
 | `approval.expired` | TTL 到期 | `requestId`、`expiresAt` |
@@ -92,7 +92,7 @@
 | `approval.self-decided-rejected` | 自决被策略拒绝 | `reason` |
 | `approval.grant-verification-failed` | grant 校验失败 | `requestId`、`reason` |
 
-> `approval.granted` 有两条代码路径（问题 approve 恢复延后节点 / 面板审批），字段并集如上；`approver` 只认签名者 principalId，agent 代签会 403 且不落账。
+> `approval.granted` 有三条代码路径（问题 approve 恢复延后节点 / 面板审批 / 项目负责人会话原生消息），字段并集如上；`approver` 只认签名者 principalId（会话消息为 `human:message:<id>`），agent 代签会 403 且不落账。
 
 ### 2.5 question.*
 
@@ -157,9 +157,9 @@ campaign.saved
 | kind | 触发 | payload 要点 |
 | --- | --- | --- |
 | `campaign.delivered` | 内部交付路径 `engine.deliver` | `{evidenceHash, acceptanceOwner, by, planRevision, pendingItems}` |
-| `campaign.accepted` | 人类验收入口 | `{by, messageId?, ackNonce?, quoteHash?, acceptedAt, goal}`；`quoteHash` 只为可选审计记录，不校验原文 |
-| `campaign.rejected` | 人类拒绝入口 | `{by, messageId?, ackNonce?, quoteHash?, reason?, revision}` |
-| `campaign.report.acked` | 人类在面板/工具确认报告已读 | `{reportId, ackNonce?, by}` |
+| `campaign.accepted` | 人类验收入口 / 会话口述验收 | `{by, messageId?, ackNonce?, quoteHash?, acceptedAt, goal}`；原生会话 `by="human:message:<id>"`、`messageId` 为宿主消息 id；`quoteHash` 只为可选审计记录，不校验原文 |
+| `campaign.rejected` | 人类拒绝入口 / 会话口述拒收 | `{by, messageId?, ackNonce?, quoteHash?, reason?, revision}`；原生会话归因同上 |
+| `campaign.report.acked` | 人类在面板/会话确认报告已读 | `{reportId, ackNonce?, by, messageId?, via?}`；会话确认 `via:"conversation"` |
 | `campaign.supervisor.rebound` | 监工/项目负责人会话重绑 | `{from, to, sessionId}` |
 | `goal.completed` | goal 双条件成立 | `{goalId, at}` |
 | `goal.premature_complete` | 提前 complete 被拦下并重开 | `{goalId, at, remaining?}` |

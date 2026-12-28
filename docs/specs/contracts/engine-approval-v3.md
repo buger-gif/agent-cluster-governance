@@ -15,10 +15,13 @@ canSignHumanGrant(actor) = actor.kind === "human"
 ```
 
 engine 只在两个入口做签发判定：`approve()` 和 `answerQuestion()`（后者仅在需要人类签名时）。
+原生会话消息的真人 actor 由 `isNativeHumanActor` 显式识别（见 `actor-v3.md` §4.4）；
+`canSignHumanGrant` 仍只认面板 actor。两者都必须在 grant/账本留下可回查消息 id。
 
 | 调用形态 | `actor` | engine 结论 | 结果 |
 | --- | --- | --- | --- |
 | 面板批准 | `owner:local / human / panel / verified` | `humanSigner` | 可签发人类 grant |
+| 项目负责人会话原生消息 | `human:message:<id> / human / conversation / unverified` + 内部消息标记 | `nativeSigner`（仅来源为宿主 `user+rpcId`） | 可签发人类 grant；记录 `via:"conversation"` 与 `messageId` |
 | 工具 / 命令 / 系统 | `agent / tool|command|system / host` | 非 signer | `403 human_grant_required` |
 | body 自证（`approver:"human"` 但带 actor） | `anonymous / agent / body / unverified` | 非 signer | `403 human_grant_required` |
 | 旧路径：无 `actor`、`approver === "human"` | 无 | `legacyHuman` | 签发 `grant.legacy = true` 的兼容 grant |
@@ -29,6 +32,7 @@ engine 只在两个入口做签发判定：`approve()` 和 `answerQuestion()`（
 1. `grant.approver` **永不**被写成 `"human"`，除非它来自旧路径（`legacy:true`）或 `signer.principalId === "human"`（不存在）。
 2. `humanApproved` 只在人类签名/旧路径放行时为 `true`；自决策后仍为 `false`。
 3. `answerQuestion` 的不可逆/延期决定（`deferral`、`reversible !== true`、任一目标 r3）必须人类签名；agent/body 身份在没有 signer 时直接 403，不落任何状态。
+4. 原生会话消息必须带消息 id 与非空 `source.rpcId`；重复消息/重复指令不产生第二次 grant。
 
 ## 2. grant 数据结构与复核
 

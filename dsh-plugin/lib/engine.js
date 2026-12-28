@@ -106,7 +106,12 @@ import {
   executionRevisionOf, grantScopeProof, invalidationFor, manualSetHash, planAuditFields, planRevisionOf, policyHash,
   workspaceBindingsHash,
 } from "./revisions.js";
-import { actorFromBody, canSignHumanGrant, normalizeActor } from "./actor.js";
+import {
+  actorFromBody, canSignHumanGrant, isNativeHumanActor, nativeHumanActor, nativeHumanMessageOf, normalizeActor,
+} from "./actor.js";
+import {
+  executeProjectOwnerConversationCommand, parseProjectOwnerConversationCommand,
+} from "./project-owner-conversation.js";
 import { standingRulesBlock } from "./standing-rules.js";
 import {
   actorSessionOf, buildAdoption, isIrreversibleAttach, irreversibleReasons, validateAttachRequest,
@@ -320,7 +325,8 @@ export function isCampaignArchived(campaign) {
 
 /** W70-2：仅已验证面板人类 actor 可通过写闸（agent/integration/伪造 body 一律拒绝）。 */
 function isVerifiedPanelHuman(actor) {
-  return Boolean(actor && actor.kind === "human" && actor.trust === "verified" && actor.origin === "panel");
+  return Boolean(actor && actor.kind === "human" && actor.trust === "verified" && actor.origin === "panel")
+    || isNativeHumanActor(actor);
 }
 const RISK_LEVELS = new Set(["r0", "r1", "r2", "r3"]);
 // W67 B1：验收驱动有限自动修复轮次（硬上限 3 已由 planner 校验；这里再兜底 clamp）。
@@ -2896,7 +2902,7 @@ export class ClusterEngine {
       if (ev.kind === "campaign.budget.warning") {
         const dim = ev.payload.dimension === "wall" ? "active 墙钟" : "token";
         try {
-          this.report(campaign, "digest", `【预算提醒】${campaign.id} ${dim}已越过当前上限的 80%（${ev.payload.percent}%）。请核对剩余额度和消耗速度；token 额度需由人类在面板调整，时间上限仍会硬停批。`, { budgetWarning: ev.payload, route: "inbox", forceThrottle: true });
+          this.report(campaign, "digest", `【预算提醒】${campaign.id} ${dim}已越过当前上限的 80%（${ev.payload.percent}%）。请核对剩余额度和消耗速度；额度需由人类决定（可在负责人会话发「调整预算 ${campaign.id} token=… 墙钟=…」或在面板调整），时间上限仍会硬停批。`, { budgetWarning: ev.payload, route: "inbox", forceThrottle: true });
         } catch (error) {
           this.logger(`budget warning report failed: ${String(error?.message || error).slice(0, 200)}`);
         }
@@ -2904,7 +2910,7 @@ export class ClusterEngine {
         const p = ev.payload;
         try {
           // 仅进本 campaign 本项目负责人的 inbox digest（不 P0、不 steer、不唤醒、不待人类委托人）；每个冻结 token 上限基线仅一次。
-          this.report(campaign, "digest", `【软超预算·继续中】${campaign.id} token 累计毛耗 ${p.spentAtTrip.tokens}（含 cacheRead；uncachedInput+cacheRead+cacheWrite+output）已达/超 token 软上限 ${p.limit}（超出 ${p.overrunTokens}）；任务继续运行。请控制后续消耗；需要调整额度请找人类在面板复核，确需停手按现行规则停止本轮。时间上限仍会硬停批。`, { budgetSoftExceeded: p, route: "inbox", forceThrottle: true });
+          this.report(campaign, "digest", `【软超预算·继续中】${campaign.id} token 累计毛耗 ${p.spentAtTrip.tokens}（含 cacheRead；uncachedInput+cacheRead+cacheWrite+output）已达/超 token 软上限 ${p.limit}（超出 ${p.overrunTokens}）；任务继续运行。请控制后续消耗；需要调整额度请找人类决定（可在负责人会话发「调整预算 ${campaign.id} token=… 墙钟=…」或在面板调整），确需停手按现行规则停止本轮。时间上限仍会硬停批。`, { budgetSoftExceeded: p, route: "inbox", forceThrottle: true });
         } catch (error) {
           this.logger(`budget soft report failed: ${String(error?.message || error).slice(0, 200)}`);
         }
@@ -3028,6 +3034,9 @@ export class ClusterEngine {
       return { ok: false, code: "budget_adjust_requires_human", status: 403, error: "预算调整需要已验证人类或本 campaign 的本项目负责人" };
     }
     if (actor.kind === "human") {
+      if (isNativeHumanActor(actor)) {
+        return { ok: true, actorKind: "human", principalId: actor.principalId || null, actorSessionId: null };
+      }
       if (actor.trust && !["verified", "local"].includes(actor.trust)) {
         return { ok: false, code: "budget_adjust_requires_human", status: 403, error: "人类调整预算需要已验证人类身份" };
       }
@@ -3060,7 +3069,7 @@ export class ClusterEngine {
     if (!auth.ok) return auth;
     if (auth.actorKind === "agent") {
       if (input && typeof input === "object" && Object.prototype.hasOwnProperty.call(input, "maxWallMs") && input.maxWallMs !== undefined) {
-        return { ok: false, code: "budget_wall_requires_human", status: 403, error: "maxWallMs 是硬上限：预算调整接口只能调整/取消 token 软预算，墙钟仍须人类在面板调整" };
+        return { ok: false, code: "budget_wall_requires_human", status: 403, error: "maxWallMs 是硬上限：预算调整接口只能调整/取消 token 软预算，墙钟仍须人类调整（负责人会话发「调整预算」或面板）" };
       }
       if (!input || typeof input !== "object" || !Object.prototype.hasOwnProperty.call(input, "maxTotalTokens")) {
         return { ok: false, code: "budget_invalid", status: 422, error: "本项目负责人必须提交 maxTotalTokens（正整数设置/提高，null 取消 token 软预算）" };
@@ -3201,7 +3210,7 @@ export class ClusterEngine {
     const now = this.nowMs();
     const wallMs = budgetActiveWallMs(budget, now);
     if (budget.trippedAt || (budgetIsEnabled(campaign) && wallMs >= budget.maxWallMs)) {
-      return { ok: false, code: "wall_budget_hard", status: 409, error: "maxWallMs 墙钟硬上限仍生效：不可由 token 软预算入口恢复；需人类在面板调整墙钟" };
+      return { ok: false, code: "wall_budget_hard", status: 409, error: "maxWallMs 墙钟硬上限仍生效：不可由 token 软预算入口恢复；需人类调整（负责人会话发「调整预算」或面板）" };
     }
     const before = {
       maxTotalTokens: Number.isInteger(budget.maxTotalTokens) && budget.maxTotalTokens > 0 ? budget.maxTotalTokens : null,
@@ -9515,10 +9524,32 @@ export class ClusterEngine {
     if (!source || source.kind !== "user" || typeof source.rpcId !== "string" || source.rpcId.trim() === "") {
       return { handled: false, reason: "not_native_user_rpc" };
     }
-    const command = normalizeProjectOwnerStanddownCommand(projectOwnerInboundMessageText(message));
+    this.recordInboxMessage(message);
+    const inboundText = projectOwnerInboundMessageText(message);
+    const command = normalizeProjectOwnerStanddownCommand(inboundText);
     const isStop = PROJECT_OWNER_STANDDOWN_STOP_WORDS.has(command);
     const isResume = PROJECT_OWNER_STANDDOWN_RESUME_WORDS.has(command);
-    if (!isStop && !isResume) return { handled: false, reason: "not_standdown_command" };
+    if (!isStop && !isResume) {
+      const parsed = parseProjectOwnerConversationCommand(inboundText);
+      if (!parsed) return { handled: false, reason: "not_standdown_command" };
+      if (this.isProjectOwnerStoodDown(sessionId)) {
+        return {
+          handled: true, ok: false, action: parsed.action, code: "project_owner_stood_down", status: 409,
+          error: "项目负责人已由用户停机；先发「恢复」再执行其他指令",
+        };
+      }
+      const actor = nativeHumanActor(message, { sessionId });
+      if (!actor) {
+        return {
+          handled: true, ok: false, action: parsed.action, code: "message_id_required", status: 422,
+          error: "会话指令需要宿主消息 id 才能作为真人操作留痕",
+        };
+      }
+      const result = await executeProjectOwnerConversationCommand(this, {
+        command: parsed, actor, sessionId, message, activeProjectOwners,
+      });
+      return { handled: true, action: parsed.action, ...(result && typeof result === "object" ? result : {}) };
+    }
     const messageId = typeof message.id === "string" && message.id.trim() ? message.id.trim() : null;
     const evidenceBy = {
       kind: "chairman-message",
@@ -9789,6 +9820,9 @@ export class ClusterEngine {
 
   /** 人类验收/拒收的统一身份判定：面板签名，或 messageId 指向宿主注入的真实 user 消息。 */
   assertHumanDeliveryDecision({ actor, messageId, label = "验收" } = {}) {
+    if (isNativeHumanActor(actor)) {
+      return { ok: true, by: actor.principalId || "human", messageId: messageId || nativeHumanMessageOf(actor)?.messageId || null };
+    }
     if (canSignHumanGrant(actor)) return { ok: true, by: actor?.principalId || "owner:local", messageId: messageId || null };
     const id = typeof messageId === "string" ? messageId.trim() : "";
     if (!id) {
@@ -9805,7 +9839,7 @@ export class ClusterEngine {
         error: `${label}只认宿主注入的 source.kind="user"；当前消息不是真人用户本人回复`,
       };
     }
-    return { ok: true, by: `user:${message.source?.id || "local"}`, messageId: id };
+    return { ok: true, by: `human:message:${id}`, messageId: id };
   }
 
   async acceptDelivery({ campaignId, messageId = null, reason = null, quoteHash = null, actor = null } = {}) {
@@ -13580,7 +13614,8 @@ export class ClusterEngine {
     }
     const effect = resolveQuestionEffect(question, answer);
     const risk = campaign.taskSpec?.risk || "r1";
-    const humanSigner = actor && canSignHumanGrant(actor) ? actor : null;
+    const humanSigner = actor && (canSignHumanGrant(actor) || isNativeHumanActor(actor)) ? actor : null;
+    const nativeMarker = humanSigner ? nativeHumanMessageOf(humanSigner) : null;
     const legacyHuman = actor == null && typeof by === "string" && by === "human";
     const deferredTargets = this.deferredTargetsOf(campaign, question);
     const signingRequired = this.signingRequiredFor(campaign, question);
@@ -13629,6 +13664,7 @@ export class ClusterEngine {
       } else {
         const built = this.buildHumanGrant(campaign, request, {
           scope: scopeOverride,
+          actor: humanSigner || LEGACY_HUMAN_ACTOR,
           allowExpansion: Boolean(humanSigner),
         });
         if (!built.ok) {
@@ -13641,7 +13677,15 @@ export class ClusterEngine {
           if (!proof.ok) {
             return { ok: false, error: `人类回答签名校验失败：${proof.reason}`, code: proof.reason, status: 409, campaign, question };
           }
-          prepared = { grant: { ...built.grant, proofHash: proof.proof.hash }, proof: proof.proof, human: true };
+          prepared = {
+            grant: {
+              ...built.grant,
+              proofHash: proof.proof.hash,
+              ...(nativeMarker ? { via: "conversation", messageId: nativeMarker.messageId } : {}),
+            },
+            proof: proof.proof,
+            human: true,
+          };
         }
       }
     }
@@ -13665,7 +13709,7 @@ export class ClusterEngine {
       answer: question.answer,
       effect: effect.effect,
     });
-    if (effect.effect === "abandon") return this.abandonByQuestion(campaign, question, { actor });
+    if (effect.effect === "abandon") return this.abandonByQuestion(campaign, question, { actor: humanSigner || actor });
     if (effect.effect !== "approve" || !deferredTargets.length) {
       if (effect.effect === "revise") {
         this.report(campaign, "decision", `【已收到调整】${question.text}`, { questionId, effect: "revise" });
@@ -13709,6 +13753,7 @@ export class ClusterEngine {
         risk: prepared.grant.risk,
         approver: prepared.grant.approver,
         actor: prepared.grant.actor,
+        ...(nativeMarker ? { via: "conversation", messageId: nativeMarker.messageId } : {}),
         selfDecided: prepared.grant.selfDecided === true,
         proof: prepared.proof,
         legacy: prepared.legacy === true,
@@ -13737,6 +13782,7 @@ export class ClusterEngine {
       effect: effect.effect,
       grant: prepared?.grant || null,
       proof: prepared?.proof || null,
+      ...(nativeMarker ? { via: "conversation", messageId: nativeMarker.messageId } : {}),
       unresolved: (campaign.questions || []).filter((item) => item && item.state === "open").map((item) => item.id),
       unresolvedReportId: unresolvedReport?.reportId || null,
     };
@@ -14008,8 +14054,8 @@ export class ClusterEngine {
   }
 
   /**
-   * 真人关口：只复用既有 approval/approve 面板放行路径，不新增 agent 审批入口。
-   * high_risk 在开工前调用；project_final 在全部工作 evaluate 为 completed 后调用。
+   * 真人关口：复用既有 approval/approve，真人可从项目负责人会话原生消息或面板放行；
+   * 不新增 agent 审批入口。high_risk 在开工前调用；project_final 在全部工作 evaluate 为 completed 后调用。
    */
   ensureHumanGatePending(campaign, gate) {
     const gateReason = gate === "high_risk"
@@ -14054,8 +14100,8 @@ export class ClusterEngine {
       reason: `human_gate_${gate}`,
     });
     const message = gate === "high_risk"
-      ? `【真人关口 high_risk】${campaign.objective}：任何工作尚未开始，须由真人批准后才开工。请在既有面板审批卡放行；未回应不算同意。`
-      : `【真人关口 project_final】${campaign.objective}：全部工作已通过既有复核，但尚未最终收口；须由真人批准后才完成。请在既有面板审批卡放行；未回应不算同意。`;
+      ? `【真人关口 high_risk】${campaign.objective}：任何工作尚未开始，须由真人批准后才开工。可在本会话回复「批准 ${campaign.id}」或在面板审批卡放行；未回应不算同意。`
+      : `【真人关口 project_final】${campaign.objective}：全部工作已通过既有复核，但尚未最终收口；须由真人批准后才完成。可在本会话回复「批准 ${campaign.id}」或在面板审批卡放行；未回应不算同意。`;
     this.report(campaign, "decision", message, { requestId: request.requestId, gate, forceThrottle: true });
     return { request, created: true };
   }
@@ -14164,7 +14210,7 @@ export class ClusterEngine {
     this.report(
       campaign,
       "decision",
-      `【待审批】${request.risk}：${campaign.objective}。可在本会话回复「批准」或到面板审批卡放行；不回应不影响已完成部分。`,
+      `【待审批】${request.risk}：${campaign.objective}。可在本会话回复「批准 ${campaign.id}」或到面板审批卡放行；不回应不影响已完成部分。`,
       { requestId: request.requestId },
     );
     return { request, created: true };
@@ -14500,10 +14546,11 @@ export class ClusterEngine {
         error: "实例处于只读/quarantine，拒绝确认汇报",
       };
     }
+    const native = isNativeHumanActor(actor);
     const human = actor !== null
       && typeof actor === "object"
       && actor.kind === "human"
-      && (actor.verified === true || actor.trust === "verified");
+      && (actor.verified === true || actor.trust === "verified" || native);
     if (!human) {
       return {
         ok: false,
@@ -14512,6 +14559,12 @@ export class ClusterEngine {
         error: "汇报确认只能由已鉴权的人类发起（agent/工具/请求体自证身份都无效）",
       };
     }
+    const nativeMarker = native ? nativeHumanMessageOf(actor) : null;
+    const ackExtra = {
+      ...(extra && typeof extra === "object" ? extra : {}),
+      ...(nativeMarker && !extra?.via ? { via: "conversation" } : {}),
+      ...(nativeMarker && !extra?.messageId ? { messageId: nativeMarker.messageId } : {}),
+    };
     if (typeof campaignId !== "string" || !campaignId.trim()) {
       return { ok: false, code: "invalid_campaign_id", status: 422, error: "campaignId 必须是非空字符串" };
     }
@@ -14544,8 +14597,8 @@ export class ClusterEngine {
     report.ackBy = typeof actor.principalId === "string" && actor.principalId
       ? actor.principalId
       : "human:unknown";
-    const ackMessageId = typeof extra.messageId === "string" && extra.messageId ? extra.messageId : null;
-    const ackVia = typeof extra.via === "string" && extra.via ? extra.via : null;
+    const ackMessageId = typeof ackExtra.messageId === "string" && ackExtra.messageId ? ackExtra.messageId : null;
+    const ackVia = typeof ackExtra.via === "string" && ackExtra.via ? ackExtra.via : null;
     if (ackMessageId) report.ackMessageId = ackMessageId;
     if (ackVia) report.ackVia = ackVia;
     this.persist(campaign, "campaign.report.acked", {
@@ -14636,7 +14689,7 @@ export class ClusterEngine {
       ok: true, campaignId, reportId: report.id, verifiedHumanAck: false, ackVia: "chairman_chat",
       reportedByAgentId: report.softAck.reportedByAgentId, recordedAt, quoteSummary: summary,
       dutySoftAcked: dutyRecorded, ackState: report.ackState || "unacked",
-      note: "口语转述留痕：不是人类强回执；p0.unacked 指标/筛选不降，不授权审批/验收/续额；缓解后仍须面板补签。",
+      note: "口语转述留痕：不是人类强回执；p0.unacked 指标/筛选不降，不授权审批/验收/续额；缓解后仍须真人确认（会话回复「确认收到」或面板补签）。",
     };
   }
 
@@ -14740,12 +14793,13 @@ export class ClusterEngine {
     if (!campaign) return { ok: false, error: "campaign not found" };
     const terminal = terminalCampaignError(campaign);
     if (terminal) return terminal;
-    const signer = actor && canSignHumanGrant(actor) ? actor : null;
+    const signer = actor && (canSignHumanGrant(actor) || isNativeHumanActor(actor)) ? actor : null;
+    const nativeMarker = signer ? nativeHumanMessageOf(signer) : null;
     const legacyHuman = actor == null && typeof approver === "string" && approver === "human";
     if (!signer && !legacyHuman) {
       return {
         ok: false,
-        error: "审批只能由人类执行（human + verified + panel），agent/body 身份不得代替人类放行",
+        error: "审批只能由人类执行（面板已验证身份，或项目负责人会话里的原生用户消息），agent/body 身份不得代替人类放行",
         code: "human_grant_required",
         status: 403,
         campaign,
@@ -14786,6 +14840,7 @@ export class ClusterEngine {
       approver: signer ? signerFacts.principalId : "human",
       approverKind: "human",
       legacy: signer ? false : true,
+      ...(nativeMarker ? { via: "conversation", messageId: nativeMarker.messageId } : {}),
     };
     let proof = null;
     if (signer) {
@@ -14821,6 +14876,10 @@ export class ClusterEngine {
     request.approverActor = signerFacts;
     request.approverKind = "human";
     request.challenge = challenge.next;
+    if (nativeMarker) {
+      request.decidedVia = "conversation";
+      request.decidedMessageId = nativeMarker.messageId;
+    }
     this.recordGrant(campaign, {
       ...grant,
       proofHash: proof?.hash || null,
@@ -14861,6 +14920,7 @@ export class ClusterEngine {
       approver: signerFacts.principalId,
       actor: signerFacts,
       legacy: grant.legacy,
+      ...(nativeMarker ? { via: "conversation", messageId: nativeMarker.messageId } : {}),
       challenge: challenge.next,
       proof,
       resumed,
@@ -14869,8 +14929,11 @@ export class ClusterEngine {
       unresolvedQuestions: (campaign.questions || []).filter((item) => item && item.state === "open").map((item) => item.id),
       unresolvedReportId: unresolvedReport?.reportId || null,
     });
-    this.schedule(campaign);
-    return { ok: true, campaign, grant: { ...grant, state: "grant" }, proof, challenge: challenge.next, resumed };
+    this.schedule(campaign); scheduleQueueCloseout(this, campaign.id);
+    return {
+      ok: true, campaign, grant: { ...grant, state: "grant" }, proof, challenge: challenge.next, resumed,
+      ...(nativeMarker ? { via: "conversation", messageId: nativeMarker.messageId } : {}),
+    };
   }
 
   /** 同一 requestId 只保留一条 grant；避免 answerQuestion/approve 两次落账导致面板读到旧条目。 */
@@ -16536,7 +16599,7 @@ export class ClusterEngine {
     const closed = this.disposedGuard("archiveCampaign");
     if (closed) return closed;
     if (!isVerifiedPanelHuman(actor)) {
-      return { ok: false, status: 403, code: "human_only", error: "归档只能由已验证人类在面板发起；agent/工具/请求体自证无效" };
+      return { ok: false, status: 403, code: "human_only", error: "归档只能由真人发起（负责人会话「归档 <任务ID>」或面板）；agent/工具/请求体自证无效" };
     }
     if (this.readOnly) return { ok: false, status: 403, code: "read_only", error: "read-only engine 不能归档" };
     const campaign = this.store.getCampaign(campaignId);
@@ -16561,7 +16624,7 @@ export class ClusterEngine {
     const closed = this.disposedGuard("unarchiveCampaign");
     if (closed) return closed;
     if (!isVerifiedPanelHuman(actor)) {
-      return { ok: false, status: 403, code: "human_only", error: "解档只能由已验证人类在面板发起" };
+      return { ok: false, status: 403, code: "human_only", error: "解档只能由真人发起（负责人会话「解档 <任务ID>」或面板）" };
     }
     if (this.readOnly) return { ok: false, status: 403, code: "read_only", error: "read-only engine 不能解档" };
     const campaign = this.store.getCampaign(campaignId);
@@ -16595,7 +16658,7 @@ export class ClusterEngine {
     const closed = this.disposedGuard("abandonCampaign");
     if (closed) return closed;
     if (!isVerifiedPanelHuman(actor)) {
-      return { ok: false, status: 403, code: "human_only", error: "放弃并归档只能由已验证人类在面板发起；agent/工具/请求体自证无效" };
+      return { ok: false, status: 403, code: "human_only", error: "放弃并归档只能由真人发起（负责人会话「放弃任务 <任务ID>」或面板）；agent/工具/请求体自证无效" };
     }
     if (this.readOnly) return { ok: false, status: 403, code: "read_only", error: "read-only engine 不能放弃" };
     const existing = this.store.getCampaign(campaignId);

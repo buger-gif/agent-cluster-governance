@@ -138,11 +138,11 @@ function budgetEventLines(budgetView) {
   const lines = [];
   if (budgetView.hardTrip) {
     const snap = budgetView.hardTrip.spentAtTrip || {};
-    lines.push(`预算硬墙：墙钟触发 ${(budgetView.hardTrip.dims || ["wall"]).join("+")}@${budgetView.hardTrip.at}；触顶时点快照 tokens=${snap.tokens ?? "未记录"}（仅历史留证，非当前累计）；硬墙需人类在面板调整墙钟`);
+    lines.push(`预算硬墙：墙钟触发 ${(budgetView.hardTrip.dims || ["wall"]).join("+")}@${budgetView.hardTrip.at}；触顶时点快照 tokens=${snap.tokens ?? "未记录"}（仅历史留证，非当前累计）；硬墙需人类调整（负责人会话「调整预算 <任务ID> 墙钟=秒」或面板）`);
   }
   if (budgetView.softExceeded) {
     const soft = budgetView.softExceeded;
-    lines.push(`预算软超限：软超预算·继续中；软上限=${soft.limit ?? "-"}；超限时点快照 tokens=${soft.spentAtTrip?.tokens ?? "未记录"}（非当前累计）；需调整额度请找人类在面板复核；墙钟硬上限仍会停批`);
+    lines.push(`预算软超限：软超预算·继续中；软上限=${soft.limit ?? "-"}；超限时点快照 tokens=${soft.spentAtTrip?.tokens ?? "未记录"}（非当前累计）；需调整额度请找人类决定（负责人会话「调整预算」或面板）；墙钟硬上限仍会停批`);
   }
   if (budgetView.status === "legacy_blocked") {
     lines.push("历史预算阻断：blocked(budget_exceeded) 未自动恢复；当前公开工具不提供预算恢复/调整动作，需人类复核/决定（墙钟硬阻断不可由 agent 恢复）");
@@ -377,7 +377,7 @@ function campaignScorecardLines(campaign, progress) {
     lines.push(`token：${totalTokens}`);
   }
   if (pendingApprovals > 0 || openQuestions > 0) {
-    lines.push(`待人工：待批准 ${pendingApprovals} · 未决问题 ${openQuestions}（请在面板处理，agent 不得代签）`);
+    lines.push(`待人工：待批准 ${pendingApprovals} · 未决问题 ${openQuestions}（真人可在负责人会话回复「批准」/「回答」，或到面板处理；agent 不得代签）`);
   }
   return lines;
 }

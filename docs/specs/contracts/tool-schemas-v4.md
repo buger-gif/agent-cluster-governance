@@ -98,7 +98,7 @@ Agent 可见的 `cluster_*` 公开面只保留四个工具：
 
 - `gates` 是非空关口数组，仅支持 `high_risk` 与 `project_final`，可并用（去重保序）；未知值 `TASK_GATES_INVALID`；`stage_final` 是结构化拒绝 `TASK_GATES_UNSUPPORTED`，不映射成任何现有关口。`gates` 与 `schedule`/`teamId` 冲突（`TASK_GATES_CONFIG_CONFLICT`）；`items + gates` 是 gated batch 工作池。
 - `high_risk`：`startCampaign` 在 `reportStarted`/`schedule` 之前挂既有 pending 审批并置 `awaiting-human`；真人批准前不报开工、不调用执行器、不开始任何工作。`project_final`：只有在最终评估 `outcome=completed`（有产物重算时在重算通过之后）才在完成提交之前挂 pending 审批并保持 `awaiting-human`，不写 `completed`；未通过/`blocked` 不挂该关口。
-- 两个关口都复用既有 `approve` / grant / 面板审批卡路径，由已核验真人放行；没有新增 agent 可用的审批工具、action、按钮或绕过入口。无人回应不算同意，保持等待；批准后按原 `schedule` 继续开工或收口。
+- 两个关口都复用既有 `approve` / grant 路径，真人可在项目负责人会话里回复「批准 <任务ID>」（或 `high_risk`/`project_final` 等唯一目标），也可在面板审批卡放行；没有新增 agent 可用的审批工具、action 或绕过入口。会话消息只认宿主注入的 `source.kind=user + rpcId`，记录消息 id 与 `via:"conversation"`；agent 转述、工具调用、伪造来源或歧义目标不执行。无人回应不算同意，保持等待；批准后按原 `schedule` 继续开工或收口。
 
 ### 2.2 `list` / `view` / `next`
 

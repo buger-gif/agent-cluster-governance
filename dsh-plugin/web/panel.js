@@ -9363,7 +9363,7 @@
       var softBits = ["soft_exceeded：软超预算 · 继续中"];
       softBits.push("token 软上限 " + budgetNumText(softLimit) + " · 当前实时累计毛耗（含 cacheRead）tokens " + budgetNumText(softLive) + "（超出 " + budgetNumText(softOver) + "）");
       if (soft && soft.spentAtTrip && soft.spentAtTrip.tokens !== undefined) softBits.push("超限时点快照 tokens " + budgetNumText(soft.spentAtTrip.tokens) + "（非当前累计，仅历史留证）");
-      softBits.push("不阻断派发/claim、不置 blocked/paused、不产生 awaiting_human/P0、不等待用户；token 软上限在交办时通过 boundary.maxTokens 声明（如需调整请由人类在面板复核，或按当前任务边界与项目规则处理）");
+      softBits.push("不阻断派发/claim、不置 blocked/paused、不产生 awaiting_human/P0、不等待用户；token 软上限在交办时通过 boundary.maxTokens 声明（如需调整请由人类在负责人会话发「调整预算」或在面板处理，或按当前任务边界与项目规则处理）");
       var softEl = h("div", "ac-warn-note", softBits.join(" · "));
       softEl.setAttribute("data-field", "budget-soft-exceeded");
       grid.appendChild(softEl);
