@@ -494,6 +494,15 @@ function hasSevereDegradedIssues(receipt) {
   return issues.some((issue) => !isBenignDegradedIssue(issue));
 }
 
+/** 引擎预装健康 leader 面 → 协调器只认领所有权；pre-step 释放重装会让已捕获工具按 UNKNOWN_TOOL 失败。 */
+function adoptLeaderSurface(current, desired, token) {
+  if (desired.profileKey !== "leader" || !current || current.ownerToken === token || current.profileKey !== "leader"
+    || current.receipt?.ok !== true || hasSevereDegradedIssues(current.receipt)
+    || (current.installArgs?.valuesRole || null) !== (desired.valuesRole || null)) return false;
+  current.ownerToken = token;
+  return true;
+}
+
 const STABLE_ALLOW_CACHE = new WeakMap();
 
 function allowCacheFor(agent) {
@@ -1429,6 +1438,11 @@ export function createRoleSurfaceCoordinator({ ctx, engine, logger = () => {}, n
       }
       states.set(agent, { profileKey: "external", ownerToken: RUNNER_INSTANCE_TOKEN });
       return { ok: true, profileKey: "external", active: false, installed: false, changed: false };
+    }
+
+    if (!force && adoptLeaderSurface(current, desired, myToken)) {
+      ownedAgents.add(agent);
+      states.set(agent, { profileKey: desired.profileKey, ownerToken: myToken });
     }
 
     if (!force && current && current.ownerToken === myToken && current.profileKey === desired.profileKey) {

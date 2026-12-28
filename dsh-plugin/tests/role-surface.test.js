@@ -439,6 +439,39 @@ test("P1-B：PTC 保留入口 run_code 不被可见面复核误判 residual：wo
   }
 });
 
+test("常驻 Leader 首步前协调器接管引擎预装的 leader 面：不释放重装 own cluster_task（防首步 UNKNOWN_TOOL）", () => {
+  const f = makeFakeTools();
+  const sid = "leader-adopt-1";
+  f.agent.id = sid;
+  f.agent.session = { id: sid, header: { id: sid, cwd: "/tmp/ws-leader-adopt" } };
+  const target = (entry) => entry === sid;
+  const enginePre = {
+    isActiveProjectOwnerSession: () => false,
+    runner: { sessionRole: () => null },
+    isLeaderTeamMemberTarget: (leader, member) => leader === sid && member === "member-1",
+    teamForLeaderSession: () => ({ id: "team-adopt", name: "交付团队", charter: "交付", status: "active", leader: { sessionId: sid } }),
+    projectOwners: { snapshot: () => ({ workspaces: {} }), toJSON: () => ({ workspaces: {} }) },
+  };
+  // 模拟 engine.teamHire：默认 RUNNER_INSTANCE_TOKEN 预装 leader 面。
+  const pre = applyManagedWhitelistSync({
+    ctx: f.agent.ctx, agent: f.agent, sessionId: sid, profileKey: "leader", valuesRole: "leader",
+    isTargetAllowed: target,
+  });
+  assert.equal(pre.ok, true, pre.error);
+  assert.equal(f.tools.get("cluster_task") !== undefined, true, "预装后 cluster_task 可见");
+  const before = f.tools._stats();
+  const coordinator = createRoleSurfaceCoordinator({ ctx: { get: () => undefined }, engine: enginePre });
+  const step = coordinator.beforeStep(f.agent);
+  assert.equal(step.ok, true);
+  const after = f.tools._stats();
+  assert.equal(after.restrictCallCount, before.restrictCallCount, "pre-step 不应释放重装 whitelist/own cluster_task");
+  assert.equal(after.ownCount, before.ownCount);
+  assert.equal(after.guardCount, before.guardCount);
+  assert.ok(f.tools.get("cluster_task"), "首步 call 前 cluster_task 仍在 own 层");
+  coordinator.dispose();
+  assert.equal(f.tools._stats().ownCount, 0, "dispose 时按认领后的所有权释放");
+});
+
 test("P1-B：协调器非严格模式下 Owner/Leader 不因 getAll 含 run_code 而加拒绝 run_code 的 guard", () => {
   const owner = makeFakeTools();
   owner.agent.id = "owner-ptc";
