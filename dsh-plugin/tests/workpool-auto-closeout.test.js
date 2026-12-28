@@ -6,6 +6,7 @@ import { missionComplete } from "../lib/contracts.js";
 import { summarizeWorkQueue } from "../lib/work-queue.js";
 import { maybeCloseQueueCampaign, prepareWorkQueueCloseout } from "../lib/queue-closeout.js";
 import { makeEngine, makeRunner, withTempDir, baseRequest, waitFor } from "./fake-runner.mjs";
+import { panelActor } from "./helpers/actor.mjs";
 
 const AT = "2026-01-01T00:00:00.000Z";
 
@@ -41,7 +42,7 @@ function queueCampaign(items, { verifyDeps = null } = {}) {
   };
 }
 
-test("P1-2 收口前置：仅全部 verified 才 ready；blocked/released/未全 verified 不误收口", () => {
+test("收口前置：仅全部 verified 才 ready；blocked/released/未全 verified 不误收口", () => {
   const readyCampaign = queueCampaign([itemOf("u1", "verified"), itemOf("u2", "verified")]);
   const ready = prepareWorkQueueCloseout(readyCampaign, { now: AT });
   assert.equal(ready.ready, true);
@@ -81,7 +82,7 @@ test("P1-2 收口前置：仅全部 verified 才 ready；blocked/released/未全
   assert.equal(missionComplete(withSupervise).ok, true);
 });
 
-async function startBatch(t, { items, goal = "批量核对证据" } = {}) {
+async function startBatch(t, { items, goal = "批量核对证据", mode = "auto", gates = null } = {}) {
   const ws = withTempDir("agent-cluster-p1-close-ws-");
   const state = withTempDir("agent-cluster-p1-close-state-");
   const runner = makeRunner();
@@ -95,7 +96,7 @@ async function startBatch(t, { items, goal = "批量核对证据" } = {}) {
       units: items.map((item) => ({ title: item.slice(0, 20), prompt: item })),
       verify: true, maxFixRounds: 0, topology: "mapReduce", verifyPrompt: "逐项核对证据",
     },
-    taskEntry: { config: "batch", mode: "auto", queue: true, items: [...items], doneWhen: "每项证据可回读", boundary: {} },
+    taskEntry: { config: "batch", mode, ...(gates ? { gates: [...gates] } : {}), queue: true, items: [...items], doneWhen: "每项证据可回读", boundary: {} },
   });
   const started = await engine.startCampaign(request);
   assert.equal(started.ok, true, JSON.stringify(started.errors));
@@ -116,7 +117,24 @@ function deliverWithFile(engine, taskId, workspacePath, sessionId = "sess-root")
   return { claim, done };
 }
 
-test("P1-2 真实引擎：2 项 items 全部独立 verified 后自动收口 completed，不留 pending verify/running", async (t) => {
+test("真实引擎：high_risk 工作池未获批前 next 被拒，批准后才可领取", async (t) => {
+  const { engine, taskId, workspacePath } = await startBatch(t, { items: ["读取 a"], mode: "gated", gates: ["high_risk"] });
+  let campaign = engine.store.getCampaign(taskId);
+  assert.equal(campaign.status, "awaiting-human");
+  assert.ok(campaign.approvals.some((item) => item.state === "pending" && item.gate === "high_risk"));
+  const denied = engine.queueNext({ taskId, sessionId: "sess-root", workspacePath });
+  assert.equal(denied.ok, false);
+  assert.equal(denied.code, "QUEUE_HUMAN_GATE_PENDING");
+  assert.equal(denied.status, 409);
+  assert.equal(Object.keys(engine.store.getCampaign(taskId).workQueue.claims || {}).length, 0, "未获批前不得产生 claim");
+  const approved = await engine.approve(taskId, { actor: panelActor() });
+  assert.equal(approved.ok, true, approved.error || approved.code);
+  await waitFor(() => ["planned", "running"].includes(engine.store.getCampaign(taskId).status), { label: "high_risk 批准后工作池离开 awaiting-human" });
+  const claim = engine.queueNext({ taskId, sessionId: "sess-root", workspacePath });
+  assert.equal(claim.ok, true, JSON.stringify(claim));
+});
+
+test("真实引擎：2 项 items 全部独立 verified 后自动收口 completed，不留 pending verify/running", async (t) => {
   const { engine, taskId, workspacePath } = await startBatch(t, { items: ["读取 a", "读取 b"] });
   for (let i = 0; i < 2; i += 1) {
     deliverWithFile(engine, taskId, workspacePath);
@@ -135,7 +153,7 @@ test("P1-2 真实引擎：2 项 items 全部独立 verified 后自动收口 comp
   assert.deepEqual(final.approvals || [], []);
 });
 
-test("P1-2 真实引擎：blocked/released/未全 verified 不自动收口，释放后重新交付并 verified 才收口", async (t) => {
+test("真实引擎：blocked/released/未全 verified 不自动收口，释放后重新交付并 verified 才收口", async (t) => {
   const { engine, taskId, workspacePath } = await startBatch(t, { items: ["读取 a", "读取 b"] });
   deliverWithFile(engine, taskId, workspacePath);
   await engine.waitForQueueVerifications(taskId);
@@ -166,7 +184,7 @@ test("P1-2 真实引擎：blocked/released/未全 verified 不自动收口，释
   assert.equal(maybeCloseQueueCampaign(engine, taskId), null, "blocked 场景即使再次触发收口也保持未收口");
 });
 
-test("P1-2 重启恢复：旧快照停在“全部 verified 但 verify pending/running”时 init 幂等补收口", async (t) => {
+test("重启恢复：旧快照停在“全部 verified 但 verify pending/running”时 init 幂等补收口", async (t) => {
   const ws = withTempDir("agent-cluster-p1-restart-ws-");
   const state = withTempDir("agent-cluster-p1-restart-state-");
   const runner = makeRunner();

@@ -69,9 +69,9 @@ cd agent-cluster-governance
 
 ## 行为边界（0.2.0 preview）
 
-- **`teamId` 交办不进入独立复核**：向现有团队交办单件走常驻 Leader 的 `kind=completed` 报告与终态回执，不等于 `verified` 或真人 `accepted`；需要逐项独立复核并以 `verified` 收口，请使用 `items` 工作池或 `planId` 工作池。
+- **`teamId` 交办不进入独立复核**：向现有团队交办单件走常驻 Leader 的 `kind=completed` 报告与终态回执，不等于 `verified` 或真人 `accepted`；工作台显示为「已结束（未独立复核）」，不是受阻/失败。需要逐项独立复核并以 `verified` 收口，请使用 `items` 工作池或 `planId` 工作池。
 - **默认 web profile 的 `ui-cua`**：DSH 0.4 默认 web profile 启用 `ui-cua` 时无需关闭；插件受限节点/成员会自动隐藏或拒绝调用宿主 CUA 工具，宿主无可用拦截手段时节点 fail-closed。未登记的其它 own-scoped 宿主工具仍按 `tool_still_visible` fail-closed。
-- **证据路径**：优先写工作区相对路径；工作区内绝对路径按 realpath 归属规范化后校验，工作区外路径与插件/宿主状态文件不作为交付证据。
+- **证据路径**：优先写工作区相对路径；工作区内绝对路径按 realpath 归属规范化后校验，工作区外路径不作为交付证据；默认状态目录在工作区外，插件/宿主状态文件与账本不应作为交付证据。
 
 ## 方法论（核心文档）
 

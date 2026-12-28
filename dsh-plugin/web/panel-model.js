@@ -4256,6 +4256,7 @@ export const WORK_STATE_LABELS = Object.freeze({
   delivered: "已交付待复核",
   verified: "已独立复核",
   accepted: "最终已接受",
+  closed: "已结束（未独立复核）",
   blocked: "受阻",
   released: "已释放",
   stopped: "已停止",

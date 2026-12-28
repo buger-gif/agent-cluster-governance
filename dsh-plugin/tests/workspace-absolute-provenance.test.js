@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { attemptRootOf, validateEvidenceProvenance } from "../lib/state-view.js";
 import { makeEngine, makeRunner, withTempDir } from "./fake-runner.mjs";
 
-test("P1-1 工作区绝对证据路径规范化后通过；工作区外/.. 逃逸/跨 attempt/superseded/hash 仍拒绝", (t) => {
+test("工作区绝对证据路径规范化后通过；工作区外/.. 逃逸/跨 attempt/superseded/hash 仍拒绝", (t) => {
   const ws = withTempDir("agent-cluster-p1-prov-ws-");
   const outside = withTempDir("agent-cluster-p1-prov-out-");
   t.after(() => { ws.cleanup(); outside.cleanup(); });
@@ -73,7 +73,7 @@ test("P1-1 工作区绝对证据路径规范化后通过；工作区外/.. 逃�
   );
 });
 
-test("P1-1 engine provenance 闸门：工作区绝对路径通过，外部绝对路径即使无声明也不能借 legacy 旁路", async (t) => {
+test("engine provenance 闸门：工作区绝对路径通过，外部绝对路径即使无声明也不能借 legacy 旁路", async (t) => {
   const ws = withTempDir("agent-cluster-p1-eng-ws-");
   const outside = withTempDir("agent-cluster-p1-eng-out-");
   const state = withTempDir("agent-cluster-p1-eng-state-");

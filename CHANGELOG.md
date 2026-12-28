@@ -2,10 +2,10 @@
 
 ## 0.2.0 — 未发布
 
-- **默认 DSH 0.4 web profile 兼容（MCP/own-scoped 工具）**：受限节点/成员遇到宿主 `ui-cua` 的 `cua` / `cua_run_code` 时不再报 `tool_still_visible`，统一安装调用期 guard 拒绝并记录；未知 own-scoped 残留仍 fail-closed。
-- **证据路径与工作池收口**：工作区内绝对路径证据经 realpath 归属规范化后参与 provenance 校验（工作区外/symlink 逃逸/`..`/跨 attempt/superseded/hash 不一致仍拒绝）；`items` 工作池全部生产项 `verified`（监督项已交付）后自动完成 campaign 验收并走既有 finalize；只读监督项不参与生产/验收分母；工作区路径比较使用 canonical 路径。
+- **默认 DSH 0.4 web profile 兼容（受限节点拒绝 CUA own-scoped 工具）**：受限节点/成员遇到宿主 `ui-cua` 的 `cua` / `cua_run_code` 时不再报 `tool_still_visible`，统一安装调用期 guard 拒绝并记录；未知 own-scoped 残留仍 fail-closed。
+- **证据路径与工作池收口**：工作区内绝对路径证据经 realpath 归属规范化后参与 provenance 校验（工作区外/symlink 逃逸/`..`/跨 attempt/superseded/hash 不一致仍拒绝）；`items` 工作池全部生产项 `verified`（监督项已交付）后自动完成 campaign 收口（独立复核后走既有 finalize）；`high_risk` 真人关口未获批前 `next` 拒绝领取新工作项；只读监督项不参与生产/验收分母；工作区路径比较使用 canonical 路径。
 - **面板模型覆盖**：「清除标记」现在真正删除该模型的覆盖条目（显式 null 删除），不再被合并语义写回。
-- **已知边界**：`teamId` 交办只走 Leader completed 报告与终态回执，不映射为 `verified` / `accepted`，不进入独立复核生命周期（README 与工具契约已写明）。
+- **已知边界**：`teamId` 交办只走 Leader completed 报告与终态回执，不映射为 `verified` / `accepted`，不进入独立复核生命周期（README 与工具契约已写明）；正常结束的工作台状态为「已结束（未独立复核）」，不再误报为受阻/失败。
 
 - **首次使用与工具面加固**：项目工作台页头新增「资源」入口（模型强度、角色手册、并行度、实例信息与诊断）；强度未标记的失败提示指向「资源 → 模型强度」；修正 `boundary.writeScope` 工具描述，并清理面板中已退出公开面的工具/命令提示。案头报告确认与问题回答只保留面板直接操作，移除会引导调用旧工具的复制回复模板；现行契约文档同步去除旧工具指令与失效章节引用。
 - **提醒投递加固**：同一 owner 的 fresh 与 overdue resend 在 60 秒 / 12 小时限速内公平轮转（仅成功投递占槽位），并发调用立即返回 `wake_in_flight`，多条 fresh 未投递项正确回报 `skipped`；peer 唤醒描述与真实校验保持一致。

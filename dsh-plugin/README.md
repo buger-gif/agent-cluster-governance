@@ -56,10 +56,10 @@ cd agent-cluster-governance
 
 ## 行为边界（0.2.0 preview）
 
-- **`teamId` 交办不进入独立复核**：向现有团队交办单件走常驻 Leader 的 `kind=completed` 报告与终态回执，不等于 `verified` 或真人 `accepted`，不进入工作池的独立复核生命周期。需要逐项独立复核并以 `verified` 收口，请使用 `items` 工作池或 `planId` 工作池。
+- **`teamId` 交办不进入独立复核**：向现有团队交办单件走常驻 Leader 的 `kind=completed` 报告与终态回执，不等于 `verified` 或真人 `accepted`，不进入工作池的独立复核生命周期；工作台将其显示为「已结束（未独立复核）」，不是受阻/失败。需要逐项独立复核并以 `verified` 收口，请使用 `items` 工作池或 `planId` 工作池。
 - **默认 web profile 的 `ui-cua`**：DSH 0.4 默认 web profile 启用 `ui-cua` 时无需关闭；插件受限节点/成员会自动隐藏或拒绝调用宿主 CUA 工具（`cua` / `cua_run_code`），宿主无可用拦截手段时节点 fail-closed，不会带着可调用 CUA 启动。未登记的其它 own-scoped 宿主工具仍按 `tool_still_visible` fail-closed。
-- **证据路径**：文件证据优先写工作区相对路径；工作区内绝对路径会先按 realpath 归属规范化再校验，工作区外路径、插件/宿主状态文件与账本不作为交付证据。`..` 逃逸、跨 attempt、superseded 与 manifest hash 不一致仍拒绝。
-- **工作池收口**：`items` 工作池的所有生产项由独立 verifier 复核为 `verified`、监督项已交付后，campaign 级收口自动完成并进入既有 `finalize`；真人 gate 不会被绕过。仍有未收口项时保持运行，由 Leader 用 `next` 推进。
+- **证据路径**：文件证据优先写工作区相对路径；工作区内绝对路径会先按 realpath 归属规范化再校验，工作区外路径不作为交付证据；默认状态目录在工作区外，插件/宿主状态文件与账本不应作为交付证据。`..` 逃逸、跨 attempt、superseded 与 manifest hash 不一致仍拒绝。
+- **工作池收口**：`items` 工作池的所有生产项由独立 verifier 复核为 `verified`、监督项已交付后，campaign 级收口自动完成并进入既有 `finalize`；`high_risk` 真人关口未获批前 `next` 拒绝领取，`project_final` 收口前等待真人批准。仍有未收口项时保持运行，由 Leader 用 `next` 推进。
 
 ## 面板与状态
 

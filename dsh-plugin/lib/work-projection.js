@@ -33,9 +33,9 @@ import { summarizeWorkQueue } from "./work-queue.js";
 
 export const WORK_PROJECTION_VERSION = 1;
 export const WORKCARD_STATES = Object.freeze([
-  "open", "running", "delivered", "verified", "accepted", "blocked", "released", "stopped",
+  "open", "running", "delivered", "verified", "accepted", "closed", "blocked", "released", "stopped",
 ]);
-const TERMINAL_STATES = new Set(["verified", "accepted", "stopped", "released"]);
+const TERMINAL_STATES = new Set(["verified", "accepted", "closed", "stopped", "released"]);
 const ACTIVE_WORK_STATES = new Set(["open", "running", "delivered", "blocked"]);
 
 function isObj(value) {
@@ -159,12 +159,12 @@ function itemHumanAccepted(item) {
 
 /**
  * 常驻团队 assignment 旧状态 → 统一 state。
- * completed 只代表 Leader 回合结束：旧 record 没有持久 claim、交付证据或独立复核，
- * 因此不映射 delivered，而是保守落 blocked 等待负责人核对并保留 legacyState。
+ * completed 只代表 Leader 回合结束：没有持久 claim、交付证据或独立复核，不映射 delivered/verified；
+ * 用中性的 closed（已结束，未进入独立复核）表示正常收口，避免误报为受阻/失败；failed 仍落 blocked。
  */
 export function mapAssignmentWorkState(assignment) {
   const state = String((isObj(assignment) ? assignment : {}).state || "");
-  if (state === "completed") return "blocked";
+  if (state === "completed") return "closed";
   if (state === "failed") return "blocked";
   if (state === "running") return "running";
   return "open";
@@ -592,7 +592,7 @@ function projectAssignmentCard(team, assignment, reports, ctx) {
   const closeout = assignmentCloseoutView(a.closeout, ctx.nowIso);
   const gaps = [];
   if (!(a.boundary && typeof a.boundary === "object")) gaps.push("旧 assignment 未记录结构边界（writeScope/预算/workerLimit）");
-  if (legacyCompleted) gaps.push("旧 assignment completed 仅表示 Leader 回合结束：无持久 claim、无交付证据/独立复核，不映射为 delivered，保留 legacyState 待负责人核对");
+  if (legacyCompleted) gaps.push("团队交办已结束：Leader completed 报告/终态回执已归档，但未进入独立复核，不映射为 verified 或 accepted；保留 legacyState 供核对");
   if (state === "blocked") gaps.push(`团队交办失败/受阻：${String(a.stopReason || a.summary || "原因见原始 assignment").slice(0, 160)}`);
   if (state === "running" && closeout) {
     if (closeout.phase === "reported_waiting_closeout") {
@@ -623,7 +623,7 @@ function projectAssignmentCard(team, assignment, reports, ctx) {
       entry: { tool: "cluster_team", args: { action: "list", teamId } },
     };
   } else if (legacyCompleted) {
-    nextAction = { owner: "agent", verb: "inspect", text: "旧 assignment completed 不等于交付或验收；先核对汇报与证据，由负责人决定是否重新组织交付/验收，不自动送复核。", entry: { tool: "cluster_team", args: { action: "list", teamId } } };
+    nextAction = { owner: "agent", verb: "inspect", text: "团队交办已结束但不等于独立复核或验收；先核对汇报与证据，由负责人决定是否重新组织交付/验收，不自动送复核。", entry: { tool: "cluster_team", args: { action: "list", teamId } } };
   } else if (state === "blocked") {
     nextAction = { owner: "agent", verb: "inspect", text: "查看失败原因与证据；按现有团队管理动作修复或停止，不要重复创建。", entry: { tool: "cluster_team", args: { action: "list", teamId } } };
   } else {

@@ -5621,6 +5621,21 @@ export class ClusterEngine {
     } catch { return { known: false, input: 0, output: 0, cached: 0 }; }
   }
 
+  /** 工作池领取闸门：真人 gate 未批或任务非活动态时拒绝 next，避免绕过 high_risk 等开工前关口。 */
+  queueAdmissionBlock(campaign) {
+    const approvals = Array.isArray(campaign?.approvals) ? campaign.approvals : [];
+    const gates = Array.isArray(campaign?.taskEntry?.gates) ? campaign.taskEntry.gates : [];
+    const pendingHighRisk = approvals.some((item) => item && item.state === "pending" && (item.gate === "high_risk" || item.action === "gate.high_risk"));
+    if (pendingHighRisk || (gates.includes("high_risk") && !this.humanGateGranted(campaign, "high_risk"))) {
+      return { ok: false, code: "QUEUE_HUMAN_GATE_PENDING", status: 409, error: "high_risk 真人关口尚未获批，不能领取新工作项。" };
+    }
+    const status = String(campaign?.status || "");
+    if (!["planned", "running"].includes(status)) {
+      return { ok: false, code: "QUEUE_CAMPAIGN_NOT_ACTIVE", status: 409, error: `任务当前状态为 ${status || "unknown"}，不能领取新工作项。` };
+    }
+    return null;
+  }
+
   /** 原子领取一项工作池任务：角色/工作区/owner 校验 + 数组顺序 + deadlineAt + 真实写域审计。 */
   queueNext({ taskId = null, sessionId = null, workspacePath = null, claimId = null, itemId = null } = {}) {
     this.ensureWritable("queueNext");
@@ -5639,6 +5654,8 @@ export class ClusterEngine {
     try {
       campaign = this._refreshQueueCampaign(id, campaign);
       if (!campaign || !isWorkQueueCampaign(campaign)) return { ok: false, code: "QUEUE_NOT_QUEUE", status: 409, error: `任务 ${id} 不是原生工作池任务。` };
+      const blocked = this.queueAdmissionBlock(campaign);
+      if (blocked) return blocked;
       const campaignPath = typeof campaign.workspace?.path === "string" && campaign.workspace.path.trim() ? resolve(campaign.workspace.path.trim()) : null;
       if (campaignPath && resolvedWorkspace && campaignPath !== resolvedWorkspace) {
         return { ok: false, code: "QUEUE_WORKSPACE_MISMATCH", status: 403, error: "不能跨工作区领取该任务的工作项。" };

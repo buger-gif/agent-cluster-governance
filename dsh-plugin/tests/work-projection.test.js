@@ -119,7 +119,7 @@ describe("0045 状态映射：verified 是独立复核完成，不是 accepted",
 
   test("assignment 与旧任务：completed 只代表回合结束；旧 approved 不能算真人接受", () => {
     assert.equal(mapAssignmentWorkState({ state: "running" }), "running");
-    assert.equal(mapAssignmentWorkState({ state: "completed" }), "blocked");
+    assert.equal(mapAssignmentWorkState({ state: "completed" }), "closed");
     assert.equal(mapAssignmentWorkState({ state: "failed" }), "blocked");
     assert.equal(mapAssignmentWorkState({ state: "open" }), "open");
     assert.equal(mapLegacyTaskState({ status: "running" }), "running");
@@ -464,7 +464,7 @@ describe("0045 原生工作池逐项 WorkCard 投影", () => {
     assert.equal(byItem.get("u-accepted").acceptedBy, "human-reviewer");
     assert.equal(byItem.get("u-accepted").acceptedAt, "2026-12-22T05:05:00.000Z");
 
-    assert.deepEqual(projection.counts.byState, { open: 1, running: 1, delivered: 1, verified: 3, accepted: 1, blocked: 1, released: 0, stopped: 0 });
+    assert.deepEqual(projection.counts.byState, { open: 1, running: 1, delivered: 1, verified: 3, accepted: 1, closed: 0, blocked: 1, released: 0, stopped: 0 });
     assert.equal(projection.counts.total, 8);
     assert.equal(projection.counts.active, 4, "仅 open/running/delivered/blocked 活跃");
     assert.equal(projection.counts.humanDecisions, 0);
@@ -793,9 +793,9 @@ describe("0045 旧载体兼容与混合计数", () => {
       metrics: [1, 2, 3, 4].map((n) => ({ workspaceId: "ws-1", key: `k${n}`, label: `指标${n}`, value: n, unit: "项", asOf: "2026-12-22T05:00:00.000Z", evidence: `work/${n}.md` })),
       now: NOW,
     });
-    assert.deepEqual(projection.counts.byState, { open: 0, running: 2, delivered: 0, verified: 2, accepted: 0, blocked: 1, released: 0, stopped: 1 });
+    assert.deepEqual(projection.counts.byState, { open: 0, running: 2, delivered: 0, verified: 2, accepted: 0, closed: 1, blocked: 0, released: 0, stopped: 1 });
     assert.equal(projection.counts.total, 6);
-    assert.equal(projection.counts.active, 3);
+    assert.equal(projection.counts.active, 2);
     assert.equal(projection.counts.humanDecisions, 0);
     const sum = Object.values(projection.counts.byState).reduce((a, b) => a + b, 0);
     assert.equal(sum, projection.counts.total);
@@ -809,7 +809,7 @@ describe("0045 旧载体兼容与混合计数", () => {
     assert.ok(run.gaps.some((gap) => gap.includes("未记录结构边界")));
 
     const done = projection.workCards.find((card) => card.itemId === "a-done");
-    assert.equal(done.state, "blocked");
+    assert.equal(done.state, "closed");
     assert.equal(done.legacyState, "completed");
     assert.equal(done.humanDecisions.length, 0);
     assert.equal(done.nextAction.owner, "agent");
