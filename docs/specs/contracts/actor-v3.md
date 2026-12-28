@@ -1,10 +1,10 @@
 # Actor 契约 v3 — 身份、信任与人类授权签发
 
 来源：`dsh-plugin/lib/actor.js`（实现）、`dsh-plugin/tests/actor.test.js`（测试）。
-依据：spec 0003 §5.2 / §6.1 / §6.2 / §6.5 与 P0-1。
-状态：v3 实施单元 A1 冻结接口（2026-12-14）。本文件描述**已实现的纯函数层**；server/tools/command/engine 的接线属于后续单元，不在本契约的"已完成"范围内。
+依据：现行任务/证据/审批契约与 0045。
+状态：v3 原语契约（现行身份规则以本文件与当前实现为准）。
 
-> **0044 公开面收敛（2026-12-22，待实现验证）**：`/cluster` 命令整体退出公开面并随验收删除（0044 §2.3）。下文 `actorFromCommand`/`command.js` 的条目只描述删除前旧实现；不再是公开入口，也不得为它补新功能。新公开面仍只认 `exec.agent`/已验证人类入口，不因删命令改变身份信任规则。工具面见 [tool-schemas-v4.md](tool-schemas-v4.md)。
+> **公开面说明**：旧 `/cluster` 命令已整体退出公开面。下文旧命令入口的条目只描述删除前的历史实现，不再是公开入口；新公开面只认 `exec.agent`/已验证人类入口，身份信任规则不变。工具面见 [tool-schemas-v4.md](tool-schemas-v4.md)。
 
 ## 1. 为什么需要这一层：宿主能力事实
 
@@ -168,7 +168,7 @@ canSignHumanGrant(actor) ===
 | --- | --- | --- |
 | `server.js` POST 写操作 | `actorFromPanel` 事实 + `actorFromBody(body, panelActor)` | 读 `body.by` / `body.approver` 当身份 |
 | `tools.js` 各 `cluster_*` | `actorFromTool(exec)` | 接受 `args.approver` / `args.by` 作为签发者 |
-| `command.js` `/cluster`（**0044 已退隐，待删**） | 删除前记录：`actorFromCommand({agent})` | `agent?.name \|\| "human"`；不得为旧入口补功能 |
+| 旧命令入口（已退出公开面） | 历史实现：不得为旧入口补功能 | `agent?.name \|\| "human"` 这类弱身份不可作为人类授权依据 |
 | 约束 operation 的 `source` | 从 actor 投影 `{principalId, kind, origin}`；`trust` 只用于内部审计 | 把 body 字符串当 `source.kind` |
 | 账本事件 | 记录 `principalId/kind/origin/trust` 与 scope proof | 只记 `approver:"human"` 这种不可复核的字符串 |
 

@@ -46,4 +46,5 @@
 
 ## 归属
 
-本公约改编自 [Contributor Covenant](https://www.contributor-covenant.org) 2.1 版。
+本公约改编自 [Contributor Covenant](https://www.contributor-covenant.org) 2.1 版
+（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。

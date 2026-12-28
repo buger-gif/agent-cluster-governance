@@ -166,15 +166,15 @@ test("W81-A runbook 覆盖接令五问、信封/升级矩阵、抽检停止条�
     /何时、如何抽检/,
     /沟通信封与升级矩阵/,
     /commId\/threadId/,
-    /W76 经营抽检任务/,
+    /项目负责人经营抽检任务（自管）/,
     /停止 \/ 暂歇/,
     /内化流程与候选台账/,
     /复测方式\/日期/,
-    /W81-B[^\n]*以当前已加载版本/,
+    /能否用某通道以当前角色工具面与授权为准/,
     /项目规则包接手提示/,
     /project-rule-packs\.md/,
-    /禁止用 `cluster_manual save` 写项目规则/,
-    /`cluster_constrain` 不是项目规则落点/,
+    /内置手册\/通用价值观不用于写项目规则/,
+    /仅随当前任务交办/,
     /DSH 加载路径尚待项目接入真机验收/,
     /任务只为自己建\/调\/关/,
     /不替一线或其他项目负责人建任务/,
@@ -188,7 +188,8 @@ test("W81-A runbook 覆盖接令五问、信封/升级矩阵、抽检停止条�
   assert.match(RUNBOOK, /集群治理不代写/);
   assert.match(RUNBOOK, /有登记 peer 通道时只发结构化信封/);
   assert.match(RUNBOOK, /不传密钥\/凭据/);
-  assert.match(RUNBOOK, /无 TTL、不会自动到期，用完必须显式 `withdraw` 或 `supersede`/);
+  assert.match(RUNBOOK, /任务收口即失效/);
+  assert.match(RUNBOOK, /不得把它当项目规则库/);
   assert.ok(!RUNBOOK.includes("Automatic"), "runbook 不应把未实现自动抄送写成事实");
   assert.ok(!RUNBOOK.includes("由宿主加载其项目规则"), "runbook 不应声称宿主已自动加载项目规则");
   assert.ok(!RUNBOOK.includes("playbook"), "runbook 不应把通用规则落点写成 playbook");

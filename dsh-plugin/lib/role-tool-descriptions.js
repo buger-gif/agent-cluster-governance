@@ -2,7 +2,6 @@
  * role-tool-descriptions.js — 窄 cluster_task schema 的字段说明与按角色 action 生成的描述。
  * 纯函数、零宿主依赖，由 role-tool-profile.js 组合使用。
  */
-
 const NARROW_DESCRIPTIONS = Object.freeze({
   goal: "要什么结果（plan/start 必填）",
   doneWhen: "怎么算完成与核对（plan/start 必填）",
@@ -17,7 +16,7 @@ const NARROW_DESCRIPTIONS = Object.freeze({
   objective: "仅跨区特殊临时会话必填：当地目标",
   sponsor: "仅跨区特殊临时会话必填：来源负责人真实 sessionId",
   expiresAt: "仅跨区特殊临时会话必填：到期 ISO 时间（≤24h）",
-  writeScope: "仅跨区特殊临时会话：可写范围；省略即只读",
+  writeScope: "仅跨区特殊临时会话：可写范围；省略即只读", "boundary.writeScope": "本地任务写域：写相对工作区路径；省略只读",
   claimId: "next 返回的 claim 凭证；complete 必填",
   result: "complete 结果：delivered/blocked/released",
   summary: "complete 摘要；blocked 必填原因与断点",
@@ -43,24 +42,25 @@ const NARROW_DESCRIPTIONS = Object.freeze({
   action: "当前角色可用 action",
 });
 
-export function compactTaskDescriptions(node, keyName) {
+export function compactTaskDescriptions(node, keyName, parentKey) {
   if (!node || typeof node !== "object") return node;
-  if (Array.isArray(node)) return node.map((value) => compactTaskDescriptions(value, keyName));
+  if (Array.isArray(node)) return node.map((value) => compactTaskDescriptions(value, keyName, parentKey));
   const out = { ...node };
-  if (typeof out.description === "string" && keyName && keyName !== "action" && Object.hasOwn(NARROW_DESCRIPTIONS, keyName)) {
-    out.description = NARROW_DESCRIPTIONS[keyName];
+  const descriptionKey = keyName === "writeScope" && parentKey === "boundary" ? "boundary.writeScope" : keyName;
+  if (typeof out.description === "string" && descriptionKey && descriptionKey !== "action" && Object.hasOwn(NARROW_DESCRIPTIONS, descriptionKey)) {
+    out.description = NARROW_DESCRIPTIONS[descriptionKey];
   }
   if (out.properties && typeof out.properties === "object") {
     const props = {};
     for (const [name, value] of Object.entries(out.properties)) {
-      props[name] = name === "action" ? value : compactTaskDescriptions(value, name);
+      props[name] = name === "action" ? value : compactTaskDescriptions(value, name, keyName);
     }
     out.properties = props;
   }
   for (const key of ["oneOf", "allOf", "anyOf"]) {
-    if (Array.isArray(out[key])) out[key] = out[key].map((value) => compactTaskDescriptions(value, keyName));
+    if (Array.isArray(out[key])) out[key] = out[key].map((value) => compactTaskDescriptions(value, keyName, parentKey));
   }
-  if (out.items && typeof out.items === "object") out.items = compactTaskDescriptions(out.items, keyName);
+  if (out.items && typeof out.items === "object") out.items = compactTaskDescriptions(out.items, keyName, parentKey);
   return out;
 }
 

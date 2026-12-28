@@ -1,6 +1,6 @@
 # Engine 收口 / 归档 / 重试 / 重新验收契约 v3
 
-> **0044 收敛注记（2026-12-22，待实现验证）**：本文旧 `cluster_export`/重试等工具名只作 engine 方法或旧调用记录；Agent 公开面只保留 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`（`tool-schemas-v4.md`），旧工具退隐待删。engine 的归档/最终接受/真人签字能力不因工具收敛而改变或放宽。
+> **公开面说明**：本文旧 `cluster_export`/重试等工具名只作 engine 方法或旧调用记录，已退出公开面；Agent 公开面只有 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`（`tool-schemas-v4.md`）。
 
 来源：`dsh-plugin/lib/engine.js`（实现）、`dsh-plugin/tests/engine-finalize.test.js`（30 例）。
 依据：spec 0003 §7 P0-4（可移植归档）、P0-5（usage 未知≠0）、P1-1（重试/重新验收新 attempt）、P1-10（dispose 幂等）、P1-12（完成态不可逆）。

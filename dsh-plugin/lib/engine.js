@@ -92,7 +92,7 @@ import { migrateLegacyState } from "./migrations.js";
 // 0015 W60：在岗项目负责人占用观测（纯内存）；B1/B2/B3：派工提示、瞬态派工事实、容量事实行。
 import { createOccupancyTracker } from "./occupancy.js";
 import { deliverOccupancyReminders } from "./occupancy-delivery.js";
-import { dutyWakerFor, deliverDutyResends } from "./duty-wake.js";
+import { deliverDutyGroups } from "./duty-wake.js";
 import { capacityLine, dispatchFacts, dispatchLint } from "./dispatch-lint.js";
 /** 单次 controller.list({}) 的等待上限（毫秒）；超时按 unknown 处理，底层未决句柄保持单飞直到真正 settle。 */
 const OCCUPANCY_LIST_TIMEOUT_MS = 6000;
@@ -1234,7 +1234,7 @@ export class ClusterEngine {
     // duty 队列：内存事实源 + 落盘快照（instances/<id>/duty.json），tickSeq 持久自增。
     this.duty = new DutyQueue({ now: () => this.nowMs(), logger: (message) => this.logger(message) });
     // 唤醒限流：每个项目负责人会话独立持有自己的限速器（每小时 ≤12 次、两次之间 ≥60s，0012 §8）。
-    this.dutyWakers = new Map();
+    this.dutyWakers = new Map(); this.dutyWakeInFlight = false;
     // 项目负责人名册：同工作区唯一 primary + temp（显式 TTL）；primary 无租约，在岗只看 state（0013 §6）。
     this.projectOwners = new ProjectOwnerRegistry({ now: () => this.nowMs(), logger: (message) => this.logger(message) });
     // 签名挑战簿（0013 §7）：长期有效、绑定 scope+policyVersion；回执只认宿主注入的
@@ -2892,7 +2892,7 @@ export class ClusterEngine {
       if (ev.kind === "campaign.budget.warning") {
         const dim = ev.payload.dimension === "wall" ? "active 墙钟" : "token";
         try {
-          this.report(campaign, "digest", `【预算提醒】${campaign.id} ${dim}已越过当前上限的 80%（${ev.payload.percent}%）：仅提醒本项目负责人。token 软预算越线只标“软超预算·继续中”，不阻断派发、不等待用户；由本项目负责人自管 token 软预算（提高/取消）。maxWallMs 硬墙仍会停批。`, { budgetWarning: ev.payload, route: "inbox", forceThrottle: true });
+          this.report(campaign, "digest", `【预算提醒】${campaign.id} ${dim}已越过当前上限的 80%（${ev.payload.percent}%）：仅提醒本项目负责人。token 软预算越线只标“软超预算·继续中”，不阻断派发、不等待用户；token 软上限在交办时通过 boundary.maxTokens 声明，调整需人类在面板复核。maxWallMs 硬墙仍会停批。`, { budgetWarning: ev.payload, route: "inbox", forceThrottle: true });
         } catch (error) {
           this.logger(`budget warning report failed: ${String(error?.message || error).slice(0, 200)}`);
         }
@@ -2900,7 +2900,7 @@ export class ClusterEngine {
         const p = ev.payload;
         try {
           // 仅进本 campaign 本项目负责人的 inbox digest（不 P0、不 steer、不唤醒、不待人类委托人）；每个冻结 token 上限基线仅一次。
-          this.report(campaign, "digest", `【软超预算·继续中】${campaign.id} token 累计毛耗 ${p.spentAtTrip.tokens}（含 cacheRead；uncachedInput+cacheRead+cacheWrite+output）已达/超 token 软上限 ${p.limit}（超出 ${p.overrunTokens}）；不阻断派发与 claim、不等待人类。由本项目负责人自管：提高/取消 token 软预算或停止本轮。maxWallMs 硬墙仍有效。`, { budgetSoftExceeded: p, route: "inbox", forceThrottle: true });
+          this.report(campaign, "digest", `【软超预算·继续中】${campaign.id} token 累计毛耗 ${p.spentAtTrip.tokens}（含 cacheRead；uncachedInput+cacheRead+cacheWrite+output）已达/超 token 软上限 ${p.limit}（超出 ${p.overrunTokens}）；不阻断派发与 claim、不等待人类。token 软上限在交办时通过 boundary.maxTokens 声明，调整需人类在面板复核；确需停手由项目负责人按现行规则停止本轮。maxWallMs 硬墙仍有效。`, { budgetSoftExceeded: p, route: "inbox", forceThrottle: true });
         } catch (error) {
           this.logger(`budget soft report failed: ${String(error?.message || error).slice(0, 200)}`);
         }
@@ -3034,7 +3034,7 @@ export class ClusterEngine {
       const sessionId = principalId.startsWith("agent:") ? principalId.slice("agent:".length) : null;
       const projectOwnerSessionId = typeof campaign?.supervisor?.sessionId === "string" && campaign.supervisor.sessionId ? campaign.supervisor.sessionId : null;
       if (!sessionId || !projectOwnerSessionId || sessionId !== projectOwnerSessionId || (actor.trust && actor.trust !== "host")) {
-        return { ok: false, code: "projectOwner_only", status: 403, error: "仅本 campaign 的本项目负责人（supervisor.sessionId）可自管预算；普通执行节点/无关 agent 被拒" };
+        return { ok: false, code: "projectOwner_only", status: 403, error: "仅本 campaign 的本项目负责人（supervisor.sessionId）可调整预算；普通执行节点/无关 agent 被拒" };
       }
       return { ok: true, actorKind: "agent", principalId, actorSessionId: sessionId };
     }
@@ -3056,7 +3056,7 @@ export class ClusterEngine {
     if (!auth.ok) return auth;
     if (auth.actorKind === "agent") {
       if (input && typeof input === "object" && Object.prototype.hasOwnProperty.call(input, "maxWallMs") && input.maxWallMs !== undefined) {
-        return { ok: false, code: "budget_wall_requires_human", status: 403, error: "maxWallMs 是硬上限：本项目负责人自管入口只能调整/取消 token 软预算，墙钟仍须人类在面板调整" };
+        return { ok: false, code: "budget_wall_requires_human", status: 403, error: "maxWallMs 是硬上限：预算调整接口只能调整/取消 token 软预算，墙钟仍须人类在面板调整" };
       }
       if (!input || typeof input !== "object" || !Object.prototype.hasOwnProperty.call(input, "maxTotalTokens")) {
         return { ok: false, code: "budget_invalid", status: 422, error: "本项目负责人必须提交 maxTotalTokens（正整数设置/提高，null 取消 token 软预算）" };
@@ -8539,7 +8539,8 @@ export class ClusterEngine {
 
   /**
    * 0012 §8：唤醒项目负责人。先 sweep（到期未 ack → 重投/升级），再按工作区分组合并成
-   * 一条 [DUTY]，守住「每项目负责人 ≥60s、≤12 次/小时」限流（按 owner 会话隔离，fresh/resend 共用同一 limiter）；投递成功才 markSent。
+   * 一条 [DUTY]，守住「每项目负责人 ≥60s、≤12 次/小时」限流（按 owner 会话隔离，fresh/resend 共用同一 limiter
+   * 并按 owner 级上次成功 kind 交替优先，避免持续 fresh 饿死 resend）；投递成功才 markSent。
    */
   async wakeDuty({ now = this.nowMs(), projectOwnerSessionId = null } = {}) {
     const result = {
@@ -8549,6 +8550,12 @@ export class ClusterEngine {
       result.skipped = "read_only";
       return result;
     }
+    // 内部 API 并发调用防重入：正常 supervisor tick 已 single-flight，这里兜底直接并发调用。
+    if (this.dutyWakeInFlight) {
+      return { woken: 0, resent: 0, escalated: 0, skipped: "wake_in_flight", workspaces: 0 };
+    }
+    this.dutyWakeInFlight = true;
+    try {
     // 0047 G6：p0.unacked 是等人类在面板/报告确认的事项，不再作为 [DUTY] 投给 AI/项目负责人
     // 会话（AI 回复不算 ack，会被 5→15→45 分钟退避反复唤醒后升 ack_missed）。在 sweep 前
     // 幂等关闭并留审计原因；报告/账本/证据保持原样，重复 tick 不再有写副作用。
@@ -8625,49 +8632,12 @@ export class ClusterEngine {
       groups.get(key).push(item);
     }
     result.workspaces = groups.size;
-    for (const [workspaceId, items] of groups) {
-      const fresh = items.filter((item) => !resendIds.has(item.id));
-      const resend = items.filter((item) => resendIds.has(item.id));
-      const projectOwner = this.resolveProjectOwnerSession({
-        workspaceId: workspaceId === "__unbound__" ? null : workspaceId,
-        projectOwnerSessionId,
-      });
-      const waker = dutyWakerFor(this.dutyWakers, projectOwner.sessionId, () => this.nowMs());
-      if (!projectOwner.sessionId) {
-        result.skipped = result.skipped || (projectOwner.source === "projectOwner_stood_down" ? "projectOwner_stood_down" : "projectOwner_absent");
-      } else if (fresh.length) {
-        if (!waker.allow(now).ok) {
-          result.skipped = "wake_throttled";
-        } else {
-          const merged = mergeBatch(fresh, { horizonMs: 60_000 });
-          const sent = await this.steerSession(projectOwner.sessionId, {
-            id: `plugin-duty:${merged.ids.join(",")}`,
-            text: this.dutyTextOf(fresh),
-            source: { kind: "plugin-duty", workspaceId: workspaceId === "__unbound__" ? null : workspaceId, ids: merged.ids },
-          });
-          if (sent.delivered) {
-            waker.record(now);
-            for (const item of fresh) {
-              try {
-                this.duty.markSent(item.id, { nonce: item.nonce, messageId: merged.ids.join(",").slice(0, 200), at: now });
-                result.woken += 1;
-              } catch (error) {
-                this.logger(`duty markSent failed (${item.id}): ${String(error?.message || error).slice(0, 200)}`);
-              }
-            }
-          } else {
-            result.skipped = sent.reason || "not_delivered";
-          }
-        }
-      }
-      if (projectOwner.sessionId && resend.length) {
-        await deliverDutyResends({
-          engine: this, items: resend, sessionId: projectOwner.sessionId, limiter: waker, now, result,
-        });
-      }
-    }
+    await deliverDutyGroups({ engine: this, groups, resendIds, projectOwnerSessionId, now, result });
     this.persistDutyState();
     return result;
+    } finally {
+      this.dutyWakeInFlight = false;
+    }
   }
 
   /** 解决某 campaign 的 open duty（accept/reject/恢复后收敛红点）。 */

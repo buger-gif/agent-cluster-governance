@@ -1,10 +1,10 @@
 # 引擎存储 v3 契约：双模式存储、revision 与约束生命周期
 
 来源：`dsh-plugin/lib/engine.js`（`ClusterEngine` / `CommitStore`）、`dsh-plugin/lib/commit-writer.js`、`dsh-plugin/lib/migrations.js`、`dsh-plugin/lib/revisions.js`、`dsh-plugin/lib/constraints.js`、`dsh-plugin/lib/actor.js`。
-> **0044 收敛注记（2026-12-22，待实现验证）**：本文旧工具/管理面名称只作 engine 存储与历史调用记录；Agent 公开面以 `tool-schemas-v4.md` 为准（`cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`）。新增 `workQueue` 仅存现有 campaign，不建第二套存储；S2 切片未独立验收。
+> **历史工具名说明**：本文旧工具/管理面名称只作 engine 存储与历史调用记录；Agent 公开面以 `tool-schemas-v4.md` 为准。新增 `workQueue` 仅存现有 campaign，不建第二套存储；S2 切片未独立验收。
 
-状态：**已接线**（task-18 / W3-B5）。测试：`tests/engine-storage.test.js`（16 条）+ 旧 `tests/engine.test.js`、`tests/engine-behavior.test.js` 全绿。
-基线：2026-12-14，W2 提交 `6dccdbc` 之后的 engine。
+状态：**已接线**。测试：以当前 `tests/` 与门禁输出为准。原说明：`tests/engine-storage.test.js` + 旧 `tests/engine.test.js`、`tests/engine-behavior.test.js` 全绿。
+状态：现行存储契约（旧实现记录不再作为当前行为依据）。
 
 ## 0. 设计不变量
 
@@ -143,7 +143,7 @@ await engine.addConstraints(campaignId, {
 - `retry`：生产 unit/cell 回 `pending`，旧 `attempts/result` 存入 `previousAttempt` 与 `retryHistory`，`resetUnitForRerun` 清 `verified/validated/acceptedAt/producerEnded/evidenceComplete`，`invalidateDownstreamNodes` 传播下游。
 - `reapprove`：只挂审批，不重开节点、不执行任何节点。
 
-### 6.3 产物新鲜度（W8-F，task-35）
+### 6.3 产物新鲜度
 
 前提：注入 `runtimeConfig.artifactHash`（生产 `createRuntime` 恒注入 `hashWorkspaceArtifact`，见 `lib/index.js`）。未注入时以下行为不生效，保持旧契约。
 
@@ -166,7 +166,7 @@ await engine.addConstraints(campaignId, {
 
 ## 7. 提示词（`promptFor`）
 
-- 无 active 约束：调用 `nodePrompt({campaign, node, deps, manualText, standingRules: this.standingRulesItemsForPrompt()})`（W89 起可选覆盖仅自定义时传入，否则 undefined 走内置默认）；输出由 `nodePrompt` 决定（W74 起最前无条件含常驻红线，W78 起在红线之后、阶段任务之前注入 `valuesCoreBlock()` 全员共同行为准则基线，见 `manuals-v3.md` W78/W89 补充；不再与旧 v2 **逐字一致**）。
+- 无 active 约束：调用 `nodePrompt({campaign, node, deps, manualText, standingRules: this.standingRulesItemsForPrompt()})`（可选覆盖仅在自定义时传入，否则 undefined 走内置默认）；输出由 `nodePrompt` 决定（最前无条件含常驻红线；红线之后、阶段任务之前注入 `valuesCoreBlock()` 全员共同行为准则基线，见 `manuals-v3.md`；不再与旧 v2 逐字一致）。
 - 有 active 约束：只注入 `scopeMatches(constraint.scope, node)` 的约束，每条渲染为 `[<id>] <text>`（source 取 `constraint.source.kind || "human"`）；不再依赖会随顺序漂移的 `C1/C2` 序号。
 - 节点执行（`runOne`）与 planner 验证提示词都走 `promptFor`。
 
@@ -193,21 +193,11 @@ await engine.addConstraints(campaignId, {
 | 17 | 约束生命周期（`tests/engine-constraint-lifecycle.test.js`，23 例） | 投递矩阵/安全点、none/reverify/retry/reapprove、strict 按 unit 的必需检查与 addenda 回执 |
 | 18 | 产物新鲜度（`tests/engine-artifact-freshness.test.js`，9 例） | verify/finalize 重算真文件 hash、changed/missing/多产物、账本 payload 字段、reverify 清 stale、无注入同步旧契约 |
 
-## W69–W71 补充（2026-12-18）：新模块、持久化与测试映射
+## 补充：新模块、持久化与投影边界
 
-- **新模块（已合 main，最终 `62eb2cb`）**：`lib/state-view.js`（纯函数，无 I/O）、`lib/budget.js`（纯函数，无 I/O，所有时间由调用方传入）、`scripts/probe_w68_team.mjs`（隔离探针，只用 `mkdtemp` 临时 `DSH_HOME`，不读主 profile；不属于 `node --test tests/*.test.js`）。无新依赖/第三方库；W71 新增 `lib/presets.js`、`lib/runtime-info.js`（已合 main；均只读/纯函数；`inspectSkill` 只读安装副本与 marker，绝不写文件/不刷新；本机安装 SKILL 仍 v9，`runtime.skill.status` 预期 `stale`，重装后 `current`）。
-- **持久化（additive，无新状态文件）**：campaign 文档追加 `schemaVersion/blockSeq/blocked/blockedHistory`、`node.attempt/retryHistory`、`producerAttemptId`、`report.softAck/softAckAt/ackChannel`、`archived{at,by,reason}`、`dutyReopenEpoch`、`budget{…}`、`receipts{version:1,byId,totals,paths,expectations,unidentified,coverage,updatedAt}`；duty 持久文件落 `version:2`（旧 v1 读兼容、写时升 v2、未知版本 fail-closed）；账本追加 11 个新 kind（见 `ledger-events.md`）；旧快照读时归一/缺省不追溯、不批量迁移。
-- **重放/重启**：启动按账本 `usage.receipt`（每 campaign seq 游标增量）与 `campaign.budget.warning`/`campaign.budget.exceeded` 恢复收据投影、warning 基线与 latch，不依赖内存 seen set、不重复触发；`restartSettle` 活跃段只结算到最后持久 `lastObservedAt`，空窗 `unobservedGapMs` 不计 active（账本 `campaign.budget.restart_settled`）；`CommitStore`/冻结投影写保护（W66）不变，迟到收据终态只记账不复活。
-- **测试映射（实测）**：`tests/w70-state.test.js`（8 例：状态归一/五分类/派生验收/currentError/blockedHistory/duty v2/P0 两通道/attempt provenance 等）；`tests/w70-budget.test.js`（16 例：budgetN 分档/显式覆盖/冻结/四桶/收据投影/逐路径 coverage/active 时钟与重启/warning/latch/账本重放/recordUsage/人工续额 REST 等）；`tests/campaign-archive.test.js`（5 例：archive/unarchive/abandon/人类鉴权/只读建议/state 排除归档）；`tests/w68-backend.test.js` 等团队用例更新。最终 `62eb2cb` 上 `bash scripts/gate.sh --quick` exit 0 → **1714 tests / 88 suites / 1714 pass / 0 fail / 0 cancelled / 0 skipped / 0 todo**（约 33.3s；`628e1ce` 全量 `node --test` 为 1687/87；W71 专项 `tests/w71-presets-runtime.test.js` 18 例、面板补线新增 8 例）。真机 `probe_w68_team.mjs subagent`（需 `DEEPSEEK_API_KEY`，本轮未执行）、W70-3.0 真实 DSH receipt coverage 逐路径矩阵/真实模型收据/latch 真实实例验证（仅 fake-runner/合成事件单测）**NOT_EXERCISED**。
-
-## 第三轮补充（2026-12-18，最终 main `8161a33`）：读投影、闸门不落盘与归属缓存
-
-- **无新落盘形状**：`deliveryGate`、`acceptance` 新字段（`verificationMode/independent/verifyPending/verifyPendingIds`）、`/api/state.duty.closed` 均为读时派生/只读投影，不写回 campaign/duty 状态文件，不新增状态文件或账本 kind；`campaign.verification.mode` 沿用计划落盘值，旧快照缺省归一为 `legacy` 不批量迁移。
-- **W70 投影（`9ddddee`）**：`/api/campaign` 详情、`nodeView`、`/api/state` 行均基于完整快照派生（`engine.store.getCampaign(id)`）；`blockedHistory`/`retryHistory` 只投影摘要（≤20），`closed` 只读摘要≤50 且 `payload:null`，不落盘。
-- **W68 归属缓存（`2691bda`/`8161a33`）**：`session/event` child→parent 映射与早到 pending start 仅在 runner/TeamRegistry 进程内内存，end/finalize 清理，不持久化；`probe_w68_team.mjs` 只读持久 header/catalog/真实 usage；真实隔离验证证据脱敏放 `/tmp` 不入库。
-- **测试与门禁**：新增 `tests/w70-projection.test.js`、`tests/completion-gate.test.js`（6 例）及 team runtime-shaped 回归；最终 main `8161a33` `gate.sh --quick` **1725 tests / 88 suites / 1725 pass / 0 fail**。残余 NOT_EXERCISED 同 `engine-runtime-v3.md`/0022 §6.1。
-
-## 第四轮补充（2026-12-18，最终 main `e3ae6d8`，含 `b7f6d41`）：真机复跑 passed 与落盘边界
-
-- **无新落盘形状**：`b7f6d41` 只改 node-surface 对 Cordis 函数型 thenable disposer 的接受/回读与 runner 的进程内事件去重（`WeakSet` 按 event 对象身份去重 ctx/root 双订阅），不改变持久文件；归属缓存仍仅在内存、end/finalize 清理、不写盘；真机证据仍只放 `/tmp`（脱敏、不入库）。
-- **真机复跑最终 passed**：`/tmp/ac-realhost-20261218/W68-realhost-after-fix2.json`：host exit0/stderr0/25.60s、3 会话 5 usage；两成员 surface.ok=true/error null（verifiedAbsent 37/denied 30/ignored 7/missing 0、violations[]/rejected[]）；team closed/completed/finalizeError null；runnerStats events 72（children72/root0/threw0，修复前 144）；raw 5 张全 known；team raw 合计 uncachedInput 77493/cacheRead 67328/cacheWrite 0/output 635，finalSummary.tokens 与 raw 逐项相等不再双计。**边界**：临时副本诊断装配 `W68_DIAG_AUTO_LEAD=1`（普通 headless 无 `cluster_run` attempt），不是完整 `cluster_run` campaign；W70-3 完整预算/收据投影/latch/续额未真机跑；W69–W71 浏览器真机走查 NOT_EXERCISED；最新 main quick gate **1729 tests / 88 suites / 1729 pass / 0 fail**（`/tmp/ac-gate-main-b7f6d41.log`，约 37.3s）。
+- **模块**：`lib/state-view.js`、`lib/budget.js`（纯函数，无 I/O）、`lib/presets.js`、`lib/runtime-info.js`（只读/纯函数；`inspectSkill` 只读安装副本与 marker，不写文件/不刷新）；`scripts/probe_w68_team.mjs` 是隔离探针（`mkdtemp` 临时 `DSH_HOME`，不读主 profile，不属于默认单测）。无新第三方依赖。
+- **持久化（additive，无新状态文件）**：campaign 文档追加 `schemaVersion/blockSeq/blocked/blockedHistory`、`node.attempt/retryHistory`、`producerAttemptId`、`report.softAck/softAckAt/ackChannel`、`archived{at,by,reason}`、`dutyReopenEpoch`、`budget{…}`、`receipts{version:1,byId,totals,paths,expectations,unidentified,coverage,updatedAt}`；duty 持久文件落 `version:2`（旧 v1 读兼容、写时升 v2、未知版本 fail-closed）；账本追加事件 kind 见 `ledger-events.md`。旧快照读时归一/缺省，不批量迁移。
+- **重放/重启**：启动按账本 `usage.receipt` 与 `campaign.budget.*` 按序恢复收据投影、warning 基线、软超限与墙钟硬上限，不依赖内存 seen set、不重复触发；`restartSettle` 活跃段只结算到最后持久 `lastObservedAt`，空窗 `unobservedGapMs` 不计 active（账本 `campaign.budget.restart_settled`）；迟到收据在终态只记账不复活。
+- **只读派生不改落盘形状**：`deliveryGate`、`acceptance` 新字段（`verificationMode/independent/verifyPending/verifyPendingIds`）、`/api/state.duty.closed` 均为读时派生/只读投影，不写回 campaign/duty 状态文件；`campaign.verification.mode` 沿用计划落盘值，旧快照缺省归一 `legacy` 不批量迁移。`/api/campaign`、`nodeView`、`/api/state` 行从完整快照派生；`blockedHistory`/`retryHistory` 摘要≤20，`closed` 摘要≤50 且 `payload:null`。
+- **归属缓存**：`session/event` child→parent 映射与早到 pending start 仅存在于 runner/TeamRegistry 进程内内存，end/finalize 清理，不持久化；探针只读持久 header/catalog/真实 usage；验证证据脱敏、不入库。
+- **验证**：测试与门禁以 `bash dsh-plugin/scripts/gate.sh --quick` 当前输出为准；真实宿主/真机走查等未验证项不得写成已通过。

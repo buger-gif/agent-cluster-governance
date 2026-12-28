@@ -20,7 +20,9 @@
     "locale",
     "icon.svg",
     "cordis.patch.yml",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "NOTICE"
   ],
   "dsh": {
     "manifestVersion": 1,
@@ -55,6 +57,16 @@
     "multi-agent"
   ],
   "license": "MIT",
+  "author": "Agent Cluster contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/buger-gif/agent-cluster-governance.git",
+    "directory": "dsh-plugin"
+  },
+  "homepage": "https://github.com/buger-gif/agent-cluster-governance#readme",
+  "bugs": {
+    "url": "https://github.com/buger-gif/agent-cluster-governance/issues"
+  },
   "devDependencies": {
     "acorn": "^8.19.2"
   }

@@ -1,6 +1,6 @@
 /**
  * workspace-tools.js — 跨工作区工具（参照 dsh-cyber-im-avatar 的 workspace-tool.js）。
- *
+ * 改编自 cyber-im-avatar（https://github.com/buger-gif/cyber-im-avatar），Copyright (c) 2026 cyber-im-avatar contributors，MIT License，See NOTICE。
  * 三个 agent 工具（W42 起）：
  *   - cluster_workspace_list：列出 DSH 已登记工作区 + 当前会话所在工作区（只读）。
  *   - cluster_workspace_open：在目标工作区新开一个普通 DSH 会话，把自包含简报发过去。

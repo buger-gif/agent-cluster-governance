@@ -1,8 +1,8 @@
 # Plan v3 契约（单元规格 / DAG preflight / planRevision）
 
-> **0044 收敛注记（2026-12-22，待实现验证）**：本文 `cluster_run` 等工具入口与 topology/preset 参数是旧公开面的内部计划记录；Agent 公开面只剩 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`（`tool-schemas-v4.md`），`cluster_task start` 不暴露这些内部选择。新的 `WorkPlan`（`cluster_task plan`/`start(planId)`，0044 §5.9）与旧 campaign plan 的关系/落盘待实现冻结，本文旧计划语义不冒充新 `WorkPlan` 已实现。
+> **公开面说明**：本文 `cluster_run` 等工具入口与 topology/preset 参数是历史内部计划记录，已退出公开面；Agent 公开面只有 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`（`tool-schemas-v4.md`）。`cluster_task start` 不暴露 topology/preset/capacity 等选择字段。
 
-- 状态：active（阶段2 W2-B2 交付，spec 0003 §P0-3 / P1-7 / §6.5）
+- 状态：active（当前计划契约；历史实现流水不在本文保留）
 - 实现：`dsh-plugin/lib/planner.js`
 - 测试：`dsh-plugin/tests/planner.test.js`（24 条，其中 15 条为 P0-3 新增）、`dsh-plugin/tests/scale.test.js`（1000 单元压测计划）
 - 依赖：零第三方依赖，ESM；复用 `lib/contracts.js`（`normalizeTaskSpec` / `normalizePolicy` / `RISKS` / `CAPABILITIES` / `effectiveK`）与 `lib/revisions.js`（`planRevisionOf`），**不重复实现公式**
@@ -121,7 +121,7 @@ preflightRequest(request, options = {}) -> { ok, errors: string[], notes: string
 - 唯一旧断言改写：`planner.test.js` 的 `parsePlanOutput` 旧用例只覆盖「过滤后仍接受」的最小场景，本次新增严格用例并保留其合法输入断言；未削弱任何旧校验；
 - 不改 `engine/server/runner/contracts/revisions/panel` 行为；`planRevision` 只新增字段。
 
-## 11. 计划期 risk fail-closed（W36）
+## 11. 计划期 risk fail-closed
 
 - `normalizeTaskSpec` 不再把缺省 risk 强制成 `r1`：缺省保留 `null`；`isHighRisk(null)` 按「未知」处理，不误判。
 - 计划期判定「写任务」：`writeMode !== "readOnly"`（显式）、`stage ∈ {S2,S3,S4}`（显式或归一后）、`permission !== "readonly"`、任一单元 `writeScope` 非空，四者任一成立。
@@ -130,7 +130,7 @@ preflightRequest(request, options = {}) -> { ok, errors: string[], notes: string
 - `plan.integrate` 归一只接受字符串或 `{title?, prompt}`（字符串等价 `{prompt}`），空/非法类型进 `errors`，不再静默丢弃。
 - `nodeRisk` 遇到未知 risk 按 `r2` fail-closed；`effectiveCampaignRisk(campaign)` 供 `launch()` 使用（含节点级 risk 与不可逆）。
 
-## 12. 与 W36 测试
+## 12. 相关测试
 
 - `planner.test.js`：写任务缺 risk → blocked；只读缺 risk → r1 + riskSource；unit.writeScope 缺 risk → blocked；单元 r3 → 阶段门 blocked；显式非法 autonomy → `unknown autonomy`。
 - `engine-runtime.test.js`：`effectiveCampaignRisk` 取 max、`reversible:false` → r3、`launch()` 拦截。
@@ -149,7 +149,7 @@ preflightRequest(request, options = {}) -> { ok, errors: string[], notes: string
 - **面板**：tier 下拉首项「强度：未标记（不参与自动选型）」，未标记 badge 显示「未标记」（不再出现「（推断）」「自动（按能力推断）」）。
 - 测试：`tests/catalog.test.js`（未标记 tier=null、名字不再提升能力、未标记不自动选型但显式放行）、`tests/contracts.test.js`（`need.tier` 未标记/不足/缺省不误杀）、`tests/planner.test.js`（need 不含自动 capability 门槛、强弱用 need.tier 表达）、`tests/panel-source.test.js`（文案断言）。
 
-## 14. 集成/验收/审计节点由 lead 决定（W37）
+## 14. 集成/验收/审计节点由 lead 决定
 
 - `request.plan.integrate`：只有显式给出（字符串或 `{title?, prompt}`）才建 `integrate` 节点；不再按 `unitNodes.length>1 && topology…` 自动加。
 - `request.plan.verify`：
@@ -162,31 +162,13 @@ preflightRequest(request, options = {}) -> { ok, errors: string[], notes: string
 - 工具入口：`cluster_run` 新增 `verify` / `topology` / `model` 参数并透传到 `plan`；`plan.verify` 只认布尔值。
 - 测试：`tests/planner.test.js` 新增 5 条（默认不建节点、integrate 显式、verify=false、非布尔 fail-closed、missionComplete lead-self）；engine 套件既有用例显式 `plan.verify=true`/`integrate` 以保留原断言强度。
 
-## 15. W67/W68 补充（2026-12-17，0021）：有限自动修复轮次与受管 lead 编制
+## 15. 修复轮、受管 lead 编制与 v4 审计字段
 
-### 15.1 W67 `request.plan.maxFixRounds` 与默认矩阵
-
-- `request.plan.maxFixRounds` 可选，仅接受 0..3 整数（`number && Number.isInteger`）；越界/小数/负数/字符串/布尔/`null` → `errors` → `plan_invalid`。工具入口是 `cluster_run` 顶层 `maxFixRounds`，`execute` 只在显式给出时写入 `plan.maxFixRounds`。
-- 归一先于建模：`verifyRaw = request.plan.verify`；非布尔且非 `undefined/null` → `errors`。`verifyRequested = verifyRaw===true || (verifyRaw!==false && String(verifyPrompt).trim()!=="")`；`verifyDeclined = verifyRaw===false`。默认/校验：`undefined` → `verifyRequested ? 1 : 0`；合法显式值 → 自身（`0` 关闭）；`!verifyRequested && raw>0` → `errors`（`plan.maxFixRounds=N 需要独立验收…`）；非法值报错后按默认占位（计划仍 `plan_invalid`，不建节点）。
-- 写入 `campaign.maxFixRounds`（0..3 已校验）、`campaign.fixRounds:[]`、`campaign.currentFixRound:0`。旧快照缺字段由引擎/投影按 0 / `[]` 读，不追溯。只有 `verification.mode==="independent"` 且质量被拒才可能自动开启修复轮（见 `engine-runtime-v3.md` §17）；`lead-self` 永不自动修复。
-- 计划期默认变化：独立验收计划未给 `maxFixRounds` 时从「无自动修复」变为默认 1 轮；未要求独立验收的计划仍默认 0，行为同 W66。显式 0 可在需要时关闭。
-
-### 15.2 W68 `units[].role/teamSize` 与容量门
-
-- `normalizeUnitSpecs` 对每个 unit 归一 `role`（`"lead"` 或 `null`）与 `teamSize`（整数或 `null`）：仅 `role` 省略为普通叶子；`role:"lead"` 必须整数 1..8；普通 unit 的 `teamSize` 仅 `undefined/null` 合法；错误累计进 `errors` → `plan_invalid`。
-- `buildPlan` 在创建节点前做受管 lead 容量门：取所有 lead 的 `max(teamSize)`，需 `effectiveK(capacity) >= 1+maxTeamSize`，否则 `errors` 点名容量不足、需要槽位与当前 `effectiveK` 并给处方（四项均调到至少 N 或减小 teamSize）。`policy.maxParallel` 与全局运行余量仍按 §5/§13 原有规则约束；计划期硬门是上述公式。`capacity` 缺省沿用既有默认，不因 lead 改变。
-- `campaign.units[]` 投影增 `role`、`teamSize`；unit 节点增 `teamRole:"lead"|null`、`teamSize:N|null`（`nodePrompt` 对 lead 追加：受管 lead、原生 subagent 直派一阶、最多 N 名、成员不能再派/不充当独立验收、亲自核验整合、勿调用 `cluster_*`/审批）。lead 不增加 unit 数/真实分母/独立单元数；仍是 1 个 unit，可作 canary u1；成员不建 unit、不建节点。七构型、`canary:false` 多单元 G2、`writeScope` 重叠拒绝与 `coupling` 强制链规则都不因 W68 改变。
-- `plan.maxFixRounds` 等新字段均为追加式；旧请求（不含 `role/teamSize/maxFixRounds`）除「独立验收默认 1 轮」外计划输出与 W66 相同。W68 无新 env/flag/拓扑/工具参数以外的状态文件。
-- **第二轮红队 P1-3（最终）**：受管 lead（`units[].role==="lead"`）强制 **`session`** 执行体。计划期 `normalizeUnitSpecs` 对 `unit.nodeMode` 若存在且非 `null` 且 `!== "session"` → 追加 error → `plan_invalid`；`buildPlan`/请求校验对 `policy.nodeMode`、`options.policy.nodeMode`、`request.plan.nodeMode`、`request.nodeMode` 任一非 `"session"` → `plan_invalid`（文案点名「受管 lead 不支持 subagent 执行体…必须用 session」）。不在计划期静默回退；普通节点缺省/显式 `subagent` 不受影响。`plan` 产物不新增字段。runner 在同一规则上再做双层 `lead_requires_session` 运行期兜底（见 `runner-v3.md §10`、`engine-runtime-v3.md §17.3`）。
-- **第二轮红队 P0/P2 交叉**：P0-1 工具面与 `plan-v3` 无关（`runner-v3.md §10`）；P1-2 多轮修复后计划字段不变；`policy.nodeMode:"subagent"` 即使仅由 `options/plan/request` 任一层传入也被拒绝，不会落到节点后才发现。
-
-## W69–W71 补充（2026-12-18）：`plan.budget` 冻结与 v4 additive 审计字段（W71 已合 main，最终 `62eb2cb`）
-
-- **W70-3（已在 main `628e1ce`）**：`buildPlan` 在计划冻结时调用 `freezeBudget(units, request.plan.budget)`，结果写入 `plan.budget`（仅新计划；旧快照无 `budget` 不追溯）。`plan.budget` 只允许正整数 `maxTotalTokens`/`maxWallMs`（部分覆盖保留另一维默认），未知键/非正整数 → `errors` → `plan_invalid`（fail-closed）；显式覆盖记 `source:"explicit"`，全默认记 `source:"default"`。冻结字段：`{maxTotalTokens,maxWallMs,unitsAtFreeze,teamMembersAtFreeze,budgetN,formulaVersion:"w70-3.budgetN.v1",defaultsVersion:"w70-3.defaults.v1",source:"default"|"explicit",frozenAt}`。**`budgetN = units.length + Σ(role:"lead" 且整数 teamSize>0 的 teamSize)`**（无 lead 时即 `units.length`；与预设/并发 `units.length`、验收分母分开；不因重试/修复/派生节点增长）。默认：`budgetN=1 → 2,000,000 token / 24h active`；`budgetN≥2 → max(5,000,000, 750,000×budgetN) / 72h active`；raw 多单元/serial/continuous/batch/dag 全入口同一公式。例：raw4/serial2→5M/72h；单独 lead(teamSize8)→budgetN=9→6.75M/72h；lead(teamSize8)+1 普通 unit→budgetN=10→7.5M/72h。未来 `addUnits/event` 追加不自动放大预算，须显式调整。
-- **W87（token 软治理）不改变计划期冻结契约**：`plan.budget`/`campaign.budget` 初始仍只接受正整数 `maxTotalTokens`/`maxWallMs`，未知键/非法值 `plan_invalid` fail-closed，缺省按 `budgetN` 分档默认；`plan.budget` 仍是审计快照，运行期本项目负责人 `cluster_budget` 调/取消 token 软上限只改 `campaign.budget` 并在账本留证，不回写 plan revision。`maxWallMs` 运行期始终硬上限，仅验证人类可调；上述公式/分档/来源不变。
-- **W71（已合 main：核心 `c1232f7`、收尾 `7908b8a`（wt/w71-sub `0c15e53`）、面板补线 `62eb2cb`；以下为最终实现口径，v4 审计字段为 additive 兼容扩展，旧计划/旧快照不补写）**：
-  - `cluster_run` 新工具层给新计划盖 `plan.defaultsVersion`（当前 `KNOWN_DEFAULTS_VERSIONS=["2026-12-18.1"]`）；未知值 `errors` `defaults_version_unknown: …` fail-closed；旧请求重放（直接 `engine.startCampaign`/旧命令，无该标记）走 legacy 默认，输出/哈希不变。
-  - **新默认（仅带 `plan.defaultsVersion` 的新计划）**：`capacity` 缺省 `{execute:4,integrate:4,verify:4,tool:4}`（`effectiveK=4`）、`policy.maxParallel` 缺省 `4`、`policy.canary` 缺省 `true`；legacy 仍 `{4,2,2,4}`/`maxParallel:2`/旧 canary 语义。`policy.concurrency` 保留接受但 deprecated no-op（有效并行 = `min(capacity.execute,integrate,verify,tool,maxParallel,全局effectiveK)`）。
-  - **四预设（顶层 `preset`，预设目录 v1 冻结）**：`batch`→`mapReduce`+`coupling:"independent"`（≥2 同质独立单元；并行写不允许 `writeMode:"shared"`/任一 `risk:"r3"`）；`dag`→`dynamicDAG`（同并行约束、不重写显式 `dependsOn`）；`serial`→`serialWorkflow`；`continuous`→`eventDriven`+`duration:"continuous"`；四预设 `canary:true`、`verify:true`、`maxFixRounds:1`。`batch/dag` 缺省 `capacity` 四项=`N`、`maxParallel=N`（`N=min(units.length,64)`，再受全局 effectiveK 钳制，缺省 10）；`serial/continuous` 四项=`1`、`maxParallel=1`。显式 `capacity/policy` 逐字段覆盖预设；显式 `units/role/teamSize/writeScope/dependsOn` 永不改写；`permission/stage/risk/writeMode/redlines/autonomy/nodeMode` 不设预设默认；与预设不变量冲突 → `errors` `preset_conflict: …`，未知 preset → `preset_invalid: 未知 preset … 可用值：batch/dag/serial/continuous … 迁移提示`（七 topology 仍合法：`mapReduce→batch`、`dynamicDAG→dag`、`serialWorkflow→serial`、`eventDriven→continuous`；`deterministic/single/smallCell` 仅显式 topology）；显式 `verify:false` 允许但 warning「未独立验收 / 不自动修复」，sources 记 `explicit`。
-  - **`maxFixRounds` 来源与单单元 canary**：`plan.maxFixRoundsSource` ∈ `explicit`｜`preset:<id>@1`｜`default:<defaultsVersion>`｜`legacy`（始终可见，`maxFixRounds=0` 也显示）；显式 `verify:false` 或未要求独立验收时默认 0，预设/独立验收缺省 1；`!verifyRequested && maxFixRounds>0` 仍 `plan_invalid`。新计划物化 `plan.canary={requested: policy.canary!==false, effective: requested && unitCount>1, reason: "disabled_by_policy"|"multi_unit"|"single_unit"}`：单单元新计划 `effective:false` 不做首单元探针也不做完成时轻验收；多单元显式 `canary:false` 仍被 G2 拒。旧快照无 `plan.canary` 回退 `policy.canary` 旧语义。
-  - **计划物化（仅新计划/带 preset，additive，不补写旧快照）**：`plan.preset={id,version,applied,sources,requestedN?,plannedN?}`、`plan.defaultsVersion`、`plan.topology/capacity/policy/verify/verifyPrompt/maxFixRounds`（与 `campaign.*` 同值）、`plan.canary`、`plan.defaultsApplied={topology,coupling,duration,capacity:{execute,integrate,verify,tool},maxParallel,canary,verify,maxFixRounds}`（每项 `explicit`｜`preset:<id>@1`｜`default:<dv>`｜`rule`｜`legacy`）、`plan.maxFixRoundsSource`。**最终 `plan.budget` 语义**：`planner.freezeBudget` 严格校验并冻结到 `campaign.budget`；`plan.budget` 仅为冻结后的独立审计快照 `{ ...budgetResult.budget }`（写入 `plan revision`，经 `planAuditFields`/引擎 `refreshRevisions` 同源；运行期 `campaign.budget.frozenAt` 等推进不污染 revision）；预算分档/收据/latch 以 W70-3 为准。旧计划/旧快照哈希不变。
+- **`maxFixRounds`**：可选 0..3 整数，越界/非整数 → `errors` → `plan_invalid`。独立验收计划未显式给出时默认 1 轮；未要求独立验收的计划默认 0；显式 0 关闭。`lead-self` 永不自动修复。`maxFixRounds>0` 需要独立验收，否则报错。写入 `campaign.maxFixRounds/fixRounds=[]/currentFixRound=0`；旧快照缺字段按 0/`[]` 读，不追溯。自动修复轮行为见 `engine-runtime-v3.md`。
+- **`units[].role/teamSize`**：`role` 为 `"lead"` 或 `null`；`role:"lead"` 必须整数 `teamSize` 1..8；普通 unit 的 `teamSize` 仅 `undefined/null` 合法；非法值进 `errors` → `plan_invalid`。受管 lead 计划期要求 `effectiveK(capacity) >= 1+max(teamSize)`，否则 `plan_invalid`（点名容量不足与处方）。`units[]` 投影增 `role/teamSize`；对应节点增 `teamRole/teamSize`，lead 的 prompt 追加受管要求（受管 lead、原生 subagent 直派一阶、最多 N 名、成员不能再派/不充当独立验收、亲自核验整合、勿调用治理工具/审批）。lead 仍是 1 个 unit，不增加分母，可作 canary u1；成员不建 unit/节点。
+- **受管 lead 强制 `session`**：计划期对 `unit.nodeMode`、`policy.nodeMode`、`options.policy.nodeMode`、`request.plan.nodeMode`、`request.nodeMode` 任一非 `"session"` → `plan_invalid`（不静默回退；普通节点仍可用 `subagent`）。runner 运行期再闸 `lead_requires_session`。
+- **`plan.budget` 冻结**：`buildPlan` 调用 `freezeBudget(units, request.plan.budget)`，结果写入 `plan.budget`（仅新计划；旧快照不追溯）。只允许正整数 `maxTotalTokens`/`maxWallMs`（部分覆盖保留另一维默认），未知键/非法值 → `errors` → `plan_invalid`；`source` 记 `explicit`/`default`。冻结字段：`{maxTotalTokens,maxWallMs,unitsAtFreeze,teamMembersAtFreeze,budgetN,formulaVersion:"w70-3.budgetN.v1",defaultsVersion:"w70-3.defaults.v1",source,frozenAt}`。**`budgetN = units.length + Σ(role:"lead" 且整数 teamSize>0 的 teamSize)`**（无 lead 时即 `units.length`），不因重试/修复/派生节点增长。默认：`budgetN=1 → 2,000,000 token / 24h active`；`budgetN≥2 → max(5,000,000, 750,000×budgetN) / 72h active`。`plan.budget` 仅为审计快照，运行期调额只改 `campaign.budget` 与账本，不回写 plan revision；`maxWallMs` 运行期始终硬上限，仅验证人类可调。
+- **默认值版本**：带 `plan.defaultsVersion` 的新计划缺省 `capacity={4,4,4,4}`（effectiveK=4）、`policy.maxParallel=4`、`policy.canary=true`；legacy 仍 `{4,2,2,4}`/`maxParallel:2`/旧 canary 语义；未知 `defaultsVersion` → `defaults_version_unknown`。`policy.concurrency` 保留接受但 deprecated no-op。有效并行 = `min(capacity.execute,integrate,verify,tool,maxParallel,全局effectiveK)`。
+- **四预设**（顶层 `preset`）：`batch`→`mapReduce`+`coupling:"independent"`（≥2 同质独立单元；并行写不允许 `writeMode:"shared"`/任一 `risk:"r3"`）；`dag`→`dynamicDAG`（同并行约束、不重写显式 `dependsOn`）；`serial`→`serialWorkflow`；`continuous`→`eventDriven`+`duration:"continuous"`。四预设 `canary:true`、`verify:true`、`maxFixRounds:1`；`batch/dag` 缺省 `capacity` 四项=`N`、`maxParallel=N`（`N=min(units.length,64)`，受全局 effectiveK 钳制），`serial/continuous` 四项=1、`maxParallel=1`。显式 `capacity/policy` 逐字段覆盖；显式 `units/role/teamSize/writeScope/dependsOn` 永不改写；`permission/stage/risk/writeMode/redlines/autonomy/nodeMode` 不设预设默认；预设冲突按 `errors` fail-closed。
+- **v4 审计字段**：plan revision payload 可选追加 `preset/defaultsVersion/canary/defaultsApplied/maxFixRoundsSource/budget`；仅当计划存在该字段才写入，旧计划不补写、哈希不变；校验非法 fail-closed。`schemaVersion`（正整数）、`capacity`、`policy`、`verify`、`maxFixRounds` 等见 `revisions-v3.md`。
+- **验证**：字段/行为以当前测试与 `bash dsh-plugin/scripts/gate.sh --quick` 为准。

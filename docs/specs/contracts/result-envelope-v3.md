@@ -2,8 +2,8 @@
 
 来源：`dsh-plugin/lib/artifacts.js`（实现）、`dsh-plugin/tests/artifacts.test.js`（测试）、
 `dsh-plugin/tests/fixtures/result-envelope.{valid,invalid}.json`（夹具）。
-依据：spec 0003 §5.3 / §5.5 / §7 P0-4 / §9 / §11。
-状态：v3 实施单元 A4 冻结接口（2026-12-14）。本文件描述**已实现的纯函数层**；runner/engine/server
+依据：现行任务与证据契约（见 0045 与 tool-schemas-v4）。
+状态：v3 冻结接口（现行实现见下）。本文件描述**已实现的纯函数层**；runner/engine/server
 把它接入状态机属于后续单元，不在本契约的"已完成"范围内。
 
 ## 1. 为什么需要这一层：宿主里没有"可信结果"
@@ -204,10 +204,10 @@ workspace 根内。`realpath` 返回 `null`（目标文件尚不存在）**不**
 （默认拒绝、allowSymlink 根外逃逸、根内放行、目录级 symlink 由 realpath 兜住）、
 `changed`/`missing`/`contentExpired` 三态四态、deterministic digest、public 投影不含原文。
 
-## 11. W67/W68 补充（2026-12-18，0021）：envelope 契约不变，只消费其结果
+## 11. 修复轮与受管团队：envelope 契约不变，只消费其结果
 
-- **不改 ResultEnvelope schema/校验**：`envelope.schemaVersion/status/summary/textBlob/actualModel/evidence/artifacts` 语义保持。W67 修复轮复用既有 `verification`/`evidence`/`actualModel` 字段判断质量拒绝与非质量原因；不新增 envelope 字段、不把拒绝原因写入 envelope。
+- **不改 ResultEnvelope schema/校验**：`envelope.schemaVersion/status/summary/textBlob/actualModel/evidence/artifacts` 语义保持。自动修复轮复用既有 `verification`/`evidence`/`actualModel` 字段判断质量拒绝与非质量原因；不新增 envelope 字段、不把拒绝原因写入 envelope。
 - **修复轮 prompt 注入**：producer prompt 附 `fixFeedback.text` 不可信围栏块（含清洗后的 verifier 拒绝原因 ≤400 字/条、最多 20 条）；它只作证据，不能覆盖角色/政策/审批/写域。envelope 仍按原闸门校验；修复轮 attempt 的 `outcome.tokens` 与 envelope 实际用量同一份，总账只加一次。
 - **团队**：受管 lead 每成员由宿主启动的子会话仍是普通宿主会话，没有独立 ResultEnvelope/unit/node；成员 usage/model 仅取 tracker snapshot 汇入 `outcome.team.members[]/tokens`，不生成 `node.completed` 事件。lead 自己的 outcome/envelope 照常校验；治理违规由 runner/engine 在结果收口路径标记 `failed`，不通过伪造 envelope 表达。`actualModel.family` 仍可为 null，不据此伪造异族独立。
-- **第二轮红队 P1-4（异常路径，最终）**：envelope 契约仍不变。runner `runAttempt` 在正常返回与异常 `catch` 都先幂等 `finalizeTeamAttempt`；异常对象携带 `failureCode:"team_governance_failed"`、`noAutoRetry:true`、`teamViolationCodes`、`team` 摘要（含成员 `surface` 最小回执）与合计 `tokens`（lead+成员；保留原异常 `message` 并追加 `; team_governance_failed`）。engine 失败路径把该异常转成 `status:"failed"` outcome，lead 节点只记**一次** `node.failed`、账本只入账**一次**、不自动重试、不进修复轮；不因成员没有 envelope 而漏账，也不为同一 attempt 追加第二笔 tokens。`node.team` 保留原始摘要；事件/公开投影用 `projectTeam` 白名单（见 `ledger-events.md` 补充）。
+- **异常路径收尾**：envelope 契约仍不变。runner `runAttempt` 在正常返回与异常 `catch` 都先幂等 `finalizeTeamAttempt`；异常对象携带 `failureCode:"team_governance_failed"`、`noAutoRetry:true`、`teamViolationCodes`、`team` 摘要（含成员 `surface` 最小回执）与合计 `tokens`（lead+成员；保留原异常 `message` 并追加 `; team_governance_failed`）。engine 失败路径把该异常转成 `status:"failed"` outcome，lead 节点只记**一次** `node.failed`、账本只入账**一次**、不自动重试、不进修复轮；不因成员没有 envelope 而漏账，也不为同一 attempt 追加第二笔 tokens。`node.team` 保留原始摘要；事件/公开投影用 `projectTeam` 白名单（见 `ledger-events.md` 补充）。
 - **P1-3 交叉**：受管 lead 强制 `session` 执行体，`subagent` 执行体在计划期 `plan_invalid`、runner 启动前 `lead_requires_session`，不会进入 envelope 生产/校验路径；普通 `subagent` 节点 envelope 不变。

@@ -1,18 +1,13 @@
 # REST v3 契约 — 面板同源通道
 
-- 状态：active（阶段3 B9，spec `0003-agent-cluster-governance.md` 的 P1-2 / P1-3 / P2-1 / P2-2）
+- 状态：active（现行面板通道行为契约）
 - 实现：`dsh-plugin/lib/server.js`；身份归一：`dsh-plugin/lib/actor.js`
-- 测试：`dsh-plugin/tests/server.test.js`（26 条）
+- 测试：`dsh-plugin/tests/server.test.js` 等，用例与结果以当前输出为准
 - 关系：本文是面板通道的**行为契约**。旧文档 `rest-api.md` 记录的“EventSource 允许 `?token=`”“start 返回完整 campaign”“首工作区兜底”等行为已被本文替代；两者冲突时以本文与代码为准。
 
 插件不开监听端口。所有 HTTP 能力挂在 DSH webServer 的同源前缀路由下，由宿主进程转发。
 
-## 0044 补充（2026-12-22，目标契约 · 待实现验证）
-
-- **`GET /api/state` additive**：顶层增加 `workbench`，并平铺 `workCards[]`、`tasks[]`、`projects[]`（S1 切片）；来自 `buildWorkProjection()`，失败时 `workbench:null`、三个数组为空，其它旧字段不变。字段权威见 0044 §5.1/§5.2 与 `panel-projection-v3.md` 的 0044 补充，不另定义一套 REST 投影。
-- **公开工具面不在 REST 上复制**：Agent 的任务/团队闭环只经 `cluster_task`/`cluster_team`（`tool-schemas-v4.md`）；旧 `cluster_*` 管理工具及 `/cluster` 命令退出公开面并待删除。本文既有 `/api/start`、`/api/control` 等保留为面板/人类与诊断通道的现行行为，直到迁移回读；不得因收敛新增对 agent 的旧式通用写入口，也不得把 `/api/control` 当成 Agent 公开工具。
-- **真人与验收通道**：最终接受、审批、必要的不可逆签认仍只走真实人类入口/既有鉴权，不因任务工具收敛而放宽；仪表盘默认首页/旧深链与原生会话入口见 `panel-v3.md` 的 0044 补充。旧路由/重复视图的删除须以迁移与证据回读为前提。
-- **状态**：仅 S1 投影切片已落盘并有局部测试；`workbench` 的真实 UI 走查、与 `cluster_task list/view` 统一、旧接口/渲染清理均未完成，G1–G8 未验收。
+> **公开面说明**：Agent 任务/团队闭环只经 `cluster_task`/`cluster_team` 等四个公开工具（`tool-schemas-v4.md`）；旧 `cluster_*` 工具与 `/cluster` 命令已退出公开面。`/api/start`、`/api/control` 等保留为面板/人类与诊断通道的现行行为，不是 Agent 公开工具。`GET /api/state` 顶层含 `workbench/workCards[]/tasks[]/projects[]`（只读派生，失败时 `workbench:null`、数组为空）；最终接受/审批/不可逆签认仍只走真实人类入口与既有鉴权。
 
 ## 1. 前缀、注入与请求体
 
@@ -170,7 +165,7 @@
 - `campaigns[]` 每条摘要带瞬态 `dispatch`（`dispatchFacts(campaign)`，旧快照缺字段为 `null`）：`{concurrency, maxParallel, effectiveK, verificationMode}`，其中 `verificationMode ∈ "independent"|"lead-self"|"unspecified"|null`、`maxParallel` 缺省 2。它只在响应里派生，不写进 `campaignSummary` 持久字段/state.json，也不进账本。
 - `projectOwners[]`（以及 `project-owners.workspaces[]` 内的 primary/temp 条目）每条带 `occupancy`：来自引擎内存占用跟踪器的只读投影，无 `sessionId` 时为 `null`。非空形状 `{state:"busy"|"idle"|"unknown"|"unavailable", busyForMs:number|null, busyMsToday:number, nudgesToday:number, busySince:ISO|null, thresholdMs:number(默认 300000), sampleIntervalMs:number(默认 60000), lastSampleAt:ISO|null}`；`busyForMs` 只在当前连续忙碌时非空，从最近一次 busy 样本外推（unknown/unavailable 盲区不计入）。纯内存，不写 `project-owners.json`。
 - `POST /api/control` 的 `pause`/`resume`/`cancel`/`stop` 走引擎 `pause/resume/cancel(campaignId,{actor})`，把归一 actor 写入账本事件可选 `actor`（旧字段保留）；面板 HTTP 入口的 actor 仍由三层鉴权事实推导，不接受 body 自报身份。
-- **W61 增补（0016，不新增路由/写操作）**：`GET /api/state` 的 `project-owners.workspaces[]` 与 `GET /api/projectOwners` 的 `workspaces[]` 由 `projectOwnersView()` 对名册已有字段做只读 additive 透传——`primary` 增 `agentName/objective/lastProgressAt/lastWakeAt/budget/tokenSpent/wakeMisses`（`tokenSpent` 非 `spentTokens`；缺省 `null`，计数缺省 `0`），`tempCandidates[]` 增 `projectOwnerId/objective/createdAt/lastSeenAt`，`ended[]` 增 `createdAt/lastSeenAt/lastProgressAt/objective/expiresAt`（名册不存则为 `null`）；旧 `temps[]` 同形附带。只读投影，不写 `project-owners.json`/账本，不改变既有字段语义；字段明细以 `rest-api.md` §4.7 为准。
+- **投影增补（不新增路由/写操作）**：`GET /api/state` 的 `project-owners.workspaces[]` 与 `GET /api/projectOwners` 的 `workspaces[]` 由 `projectOwnersView()` 对名册已有字段做只读 additive 透传——`primary` 增 `agentName/objective/lastProgressAt/lastWakeAt/budget/tokenSpent/wakeMisses`（`tokenSpent` 非 `spentTokens`；缺省 `null`，计数缺省 `0`），`tempCandidates[]` 增 `projectOwnerId/objective/createdAt/lastSeenAt`，`ended[]` 增 `createdAt/lastSeenAt/lastProgressAt/objective/expiresAt`（名册不存则为 `null`）；旧 `temps[]` 同形附带。只读投影，不写 `project-owners.json`/账本，不改变既有字段语义；字段明细以 `rest-api.md` §4.7 为准。
 
 ## 7. 单 campaign 投影（P1-2 / P2-1）
 
@@ -370,53 +365,21 @@
 ```bash
 cd dsh-plugin
 node --check lib/server.js
-node --test tests/server.test.js   # 26 tests
-npm test                            # 全量 ≥435
+node --test tests/server.test.js
+npm test
 ```
 
-覆盖点：三层鉴权、body 自证拒绝、ticket 一次性/过期、start 摘要、投影分离、约束 409、revisions 组合、export 501、错误码、state attention/seat、workspace/writeMode 校验、envelope 正文不落面板。
+覆盖点（以当前测试为准）：三层鉴权、body 自证拒绝、ticket 一次性/过期、start 摘要、投影分离、约束 409、revisions 组合、导出错误语义、错误码、state attention/seat、workspace/writeMode 校验、envelope 正文不落面板。
 
-## W65 补充（2026-12-17）：`/api/state` 的只读 `decisionDesk`
-- `/api/state`（v3 与旧 REST 共用 `server.state()`）顶层新增 `decisionDesk`：`version:1`、`ready`、`generatedAt`、`scope`、`pending:{sign,ack,decide,accept}`、`counts:{sign,ack,decide,accept,actionable}`、`recentDecisions`、`recentLimit:30`、`recentHasMore`、`scannedSeq`、`totalScanned`。完整字段/枚举/缓存与降级语义见 `rest-api.md` “W65 补充”；`rest-v3` 不新增路由、不改变任何写型 POST 的鉴权/请求/响应。旧服务端无该字段时面板回退 `source:"fallback"`；旧面板忽略未知顶层字段应无回归（golden/旧测试保持）。
-- `decisionDesk.ready:false` 是合法中间/降级态，不表示 0 待办/0 历史；`recentDecisions` 仅人类既有账本事件（白名单 `approval.granted`/`question.answered`/`campaign.report.acked`/`campaign.accepted`/`campaign.rejected`），不新增账本 kind、不写任何状态文件。server 调用 `decisionDeskView(engine,{now,scope,campaignIds,supervisor})` 与当前 scope/supervisor 过滤同口径。
-- **终版校验**：W65 只读投影未新增/改写任何写型 POST；面板复制模板只用于 report/ack 确认回复，不自动 ack、不发 `/api/control`；过期 P0 仍可补确认/仍有模板（到期不是隐藏理由）。全量 `gate.sh --quick` **1561 tests / 1561 pass / 0 fail / 82 suites**；终版 `lib/client.js` **838189 bytes**（SHA-256 前缀 `966a00c1ef7838c94de3c612`；HEAD `3f9868b` + 未提交工作树）。
-- **红队与最终隔离 smoke**：`w65-redteam` 复核关闭（P0-1/P1-1/P2-1 全闭环，lead 两处补充正确，无新增必须修缺陷；红队亲跑 panel-model+panel-source 316 pass，不含 panel.test 5 条，三者合计 321 与 lead gate 一致）。最终隔离 smoke（client 838189 B，SHA-256 前缀 `966a00c1ef7838c94de3c612`；HEAD `3f9868b` + 未提交工作树）：V2 fallback PASS（内存 fetch 拦截移除 decisionDesk+合成夹具、真实刷新；没有新增/修改任何 API）；V1 最终 live 部分 PASS（r385 待回执卡 NOT_EXERCISED：旧版在隔离克隆已确认致最终快照 counts.ack=0，非产品 FAIL；830018/831623 旧构建曾 PASS）；V3 375px 窄屏 NOT_EXERCISED。证据 `/tmp/ac-w65-20261217-213338/evidence/REPORT-final-838189.md`、`final-fallback-assertions.json`、`final-state-r385-fixture2.json`。
+## 补充：只读投影与人类写路由
 
-## W69–W71 补充（2026-12-18）：v3 路由的 additive 变更（W70-1/W70-2/W70-3 在 main；W71 已合 main，最终 `62eb2cb`）
-
-- **新路由（仅同源 + `requireVerifiedHuman`；身份只来自入口事实，body 自证忽略）**：`POST /api/campaign/archive`、`POST /api/campaign/unarchive`、`POST /api/campaign/abandon`（W70-2；body `{campaignId|id, reason?, confirmed?}`；响应白名单 `campaignId,archived,unarchived,abandoned,archivedAt,archivedBy,unarchivedAt,abandonedAt,status,reason,note,confirmed`；解档不自动 resume，归档可逆不改 status 不删账本/证据；`legacy_archive_unsupported` 409）；`POST /api/campaign/budget/adjust`（W70-3；body `{id|campaignId,maxTotalTokens?,maxWallMs?,reason,confirmLower?}` 绝对新上限；200 `{ok:true,code:"budget_extended"|"budget_lowered",…budgetSummary,before,after,unblocked,reblocked,report}`；403 `budget_adjust_requires_human`、404 `campaign_not_found`、409 `campaign_archived|campaign_terminal|budget_lower_confirm_required|budget_still_exceeded|instance_read_only`、422 `budget_invalid|budget_not_enabled`）。**W87 当前语义**：`code` 增 `budget_cleared`（`maxTotalTokens:null` 取消 token 软预算）；响应 `budget` 为 W87 `budgetSummary`（见 `panel-projection-v3.md`）；token 上限是软治理，调低不要求 `confirmLower`，仅 `maxWallMs` 降低且新上限≤已耗墙钟需确认；只有墙钟变化才清 `trippedAt` 硬 latch，token set/clear 不清墙钟硬阻断；历史预算阻断仅由本项目负责人 `cluster_budget resume/set/clear` 或人类调墙解除，不自动复活。
-- **`POST /api/control` 拒绝（403，不新增 action）**：`archive/abandon/unarchive` → `code:"human_only"`；`budget_adjust|adjust_budget|budget|budget/adjust|extend_budget` → `code:"budget_adjust_requires_human"`。agent 仍无归档/放弃/`REST` 或 `/api/control` 预算写入口；**W87** 新增本项目负责人专用工具 `cluster_budget`（仅可调/取消 token 软预算、恢复历史预算阻断或停止本 campaign；不可改 `maxWallMs`、不可改审批），详见 `tool-schemas-v3.md`。只读 `archiveSuggestions[]` 仅经 `cluster_list/cluster_status/cluster_observe` 工具输出，预算只读展示经工具文本/`budgetSummary`。`POST /api/reports/ack` 保持面板强回执唯一 REST 入口；项目负责人口语软态只经工具 `cluster_report_soft_ack`（不改 `ackState`、不降未签指标/不授权）。
-- **`GET /api/state` additive**：`campaigns[]` 行追加状态投影 `schemaVersion,effectiveSchemaVersion,blocked,blockedReason,blockSeq,blockedHistoryCount,lastBlockedAt,category,nextAction,nextActions,retryable,acceptance,canary,currentError,fixRounds`；归档字段 `archived,archivedAt,archivedBy,archivedReason` 与顶层 `archivedCount`，默认只返回未归档，`includeArchived=1` 才附带（统计只按未归档活动集合）；`duty` 只列 open/sent/escalated，`p0.unacked` payload 现查最新未签 P0；旧字段/旧面板兼容。详细字段见 `rest-api.md`「W69–W71 补充」。
-- **W71（已合 main：核心 `c1232f7`、收尾 `7908b8a`；最终 `62eb2cb`）**：`GET /api/state.runtime` 只读自检 `{version:"0.2.0",defaultsVersion:"2026-12-18.1",skillVersion,capabilities{topologies,presets,clusterRunFields,policyFields,deprecatedPolicyFields,planSchemaVersion:4,skillVersion:"10"},skill{status,installedVersion}}`，不新增端点；`cluster_capacity get.runtime` 同源（工具）；本机已安装 SKILL 仍 v9，`skill.status` 预期 `stale`（重装后 `current`）。
-
-## 第三轮补充（2026-12-18，最终 main `8161a33`）：状态/详情只读投影与交付闸门
-
-- **`GET /api/state`**：campaign 行增 `deliveryGate:{ok,code,error,independent,mode}`；`duty` 增只读 `closed/closedCount/closedLimit:50/closedTruncated`（`payload:null`，不进 `items`）；派生基于完整快照（`9ddddee`）。
-- **`GET /api/campaign` 详情**：补派生 `category/deliveryGate/blockedHistory/currentError/archive/currentDutyCount` 等（旧字段兼容，详见 `rest-api.md` 第三轮补充）；节点 `nodeView` 增 `currentError/lastError/retryHistory/derivedAcceptance/verdict`。
-- **交付/验收**：`engine.deliver`/`engine.accept` 过 `deliveryGate`，未通过 409 不写状态/账本（`c69f1b6`/`6370bfc`）；`lead-self` 仅非独立放行、永不 passed；v3 路由清单不变，无新写路由。
-
-## 价值观覆盖层补充（2026-12-21，已随 595b63d 落地并复验；后续称谓统一见 v24）
-
-- **`GET {base}/api/state`（additive）**：顶层追加 `values:{source:"builtin"|"custom",items:[{id,name,core,behaviors[],counter}]×6,corrupt:boolean}`，`items` 按固定六卡顺序。缺覆盖 → `builtin/corrupt:false`；坏文件或非法内容 → `builtin/corrupt:true`；旧引擎缺 `valuesState` 或投影抛错 → `values:null`，不拖垮状态加载。每次 GET 现读文件；它不是 campaign 投影，不改 `campaigns[]`、`attention`、`counts` 或 `usage`。
-- **`POST {base}/api/values`（新增人类面板写路由）**：外层回环 + 同源 + 有效 token，另过 `requireVerifiedHuman(actor,"values_write_requires_human")`；body 自证字段不采信。请求 `{action:"save",items}` 或 `{action:"reset"}` → 200 `{ok:true,values}`；非法六卡 422 `{ok:false,code:"invalid_values",error,errors[]}`；未知 action 400 `values_action_invalid`；只读/隔离 503 `state_read_only`；engine 无方法 503 `values_unavailable`；无运行期目录或落盘失败分别 503 `values_dir_unavailable` / `values_write_failed`。错误不回传路径。完整字段与校验见 `rest-api.md` §5.15、`state-files.md` 文末补充。
-- **边界**：只写/删运行期共享 `values.json`（legacy 路径见状态契约），不改 campaign、`state.json`、证据或账本；无新 SSE 事件、无新 revision、无 agent 工具；**目前未新增账本事件**。
-
-## 常驻红线覆盖层补充（2026-12-21，W89）
-
-- **`GET {base}/api/state`（additive）**：顶层追加 `standingRules:{source:"builtin"|"custom",items:[{id,title,text}],corrupt:boolean}`（恰好一条，固定 id `feishu-human-outreach-consent`）。缺覆盖 → `builtin/corrupt:false`；坏文件或非法内容 → `builtin/corrupt:true`；旧引擎缺 `standingRulesState` 或投影抛错 → `standingRules:null`，不拖垮状态加载。每次 GET 现读共享 `standing-rules.json`（路径见状态契约）；不影响 `values`、campaign 投影、`attention`、`counts` 或 `usage`。
-- **`POST {base}/api/standing-rules`（新增人类面板写路由）**：外层回环 + 同源 + 有效 token，另过 `requireVerifiedHuman(actor,"standing_rules_write_requires_human")`；body 自证字段不采信。请求 `{action:"save",items:[{title,text}]}` 或 `{action:"reset"}` → 200 `{ok:true,standingRules}`；非法输入 422 `{ok:false,code:"invalid_standing_rules",error,errors[]}`；未知 action 400 `standing_rules_action_invalid`；只读/隔离 503 `state_read_only`；engine 无写方法 503 `standing_rules_unavailable`；无运行期目录/落盘失败分别 503 `standing_rules_dir_unavailable` / `standing_rules_write_failed`。完整字段与校验见 `rest-api.md` §5.16、`state-files.md` 文末 W89 补充；错误不回传路径。
-- **生效面与边界**：保存/恢复只写或删运行期 `standing-rules.json`，不改 `standing-rules.js` 内置常量、`values.json`、campaign、`state.json`、证据或账本；无新 SSE 事件、无新 revision、无 agent 工具、目前未新增账本事件。下一次 `promptFor`、新 `buildPlan` 节点/规划请求和 `cluster_observe`/`cluster_status` 输出立即使用当前覆盖（**未生成过的新 prompt** 才生效）；历史/已冻结 prompt 不追溯。W74 的默认红线块逐字保持，PLANNER/工具输出使用同一有效规则源。
-
-
-## 项目默认并行度限额补充（2026-12-22，0045）
-
-- **新路由 `POST {base}/api/projects/parallelism`**：外层回环 + 同源 Origin + 有效 token（不过 403 `forbidden`），随后 `requireVerifiedHuman(actor,"project_parallelism_requires_human")`；body 的 `by`/`actor` 等自证字段不采信。不是 agent 工具，也不复制到工具面。
-- **请求/响应**：只接受 `{workspaceId, limit}`；`workspaceId` 须为原生工作区注册表的稳定非路径 id（引擎再核对），`limit` 须为 ≥1 的安全整数。成功 200 `{ok:true, changed, workspaceId, limit, previousLimit, previousConfigured, configured:true, updatedAt, updatedBy, projectCapacity, ledgerRecorded?, ledgerError?}`；`projectCapacity` 与 `GET /api/state` 的 `workbench.projects[].projectCapacity` 同形（仅已注册项目附，含 `workspaceId/editable`；损坏时 `limit:null/status:"state_invalid"/readOnly:true/editable:false`）。保存成功且实际变化时原子写 0600 的 `project-parallelism.json`，再追加账本 `project.parallelism.updated`；`ledgerRecorded` 如实反映 append 成败，append 失败不回滚已写配置；同值 `changed:false` 不写盘不记账、也没有 `ledgerRecorded`。
-- **错误**：403 `project_parallelism_requires_human`；422 `project_parallelism_invalid_argument` / `project_parallelism_invalid_workspace` / `project_parallelism_invalid_limit` / `project_parallelism_unknown_workspace` / `project_parallelism_invalid_table`；409 `project_parallelism_state_invalid`（配置损坏，不修改/不删除原文件）；503 `state_read_only` / `state_dir_unavailable` / `project_parallelism_unavailable` / `project_parallelism_workspace_unavailable` / `project_parallelism_workspace_check_failed` / `project_parallelism_write_failed`。坏 JSON 请求体沿用 400 `invalid_json`。
-- **口径/边界**：默认限额 5，只约束本项目之后**新增** active/draining 常驻团队（每队 1 个独立 Leader 会话）；项目之间按稳定 workspaceId 隔离；draining 仍计数，retired、临时会话与 Session 内 DSH 原生 subagent 不占名额；调低不杀既有团队/在飞工作，只在达到或超过当前限额时拒绝新增，回落到限额内即恢复。完整读写与损坏规则见 `state-files.md` §4.6，错误细节见 `rest-api.md` §5.17。`/api/state` 不因保存操作改变 campaign/任务投影，也没有新 SSE 事件或 revision。
-
-## 0045 补充（2026-12-23，候选实现；隔离实测与真机复验已做）：首屏瘦身端点（只读，additive）
-
-- **新增只读 GET**：`GET /api/workbench`（工作台首屏摘要）、`GET /api/workbench/project?id=<projectId>`（单项目完整详情）、`GET /api/workbench/seat`（角标 `attention/running/campaigns`）。鉴权沿用本契约 §2（回环 + 同源 + token），无新写路由/新 SSE/新 revision；旧 `/api/state` 完整字段与旧调用方不变。
-- **形状**：`/api/workbench` 只含项目总览与公共只读投影（`projects[]` 仅 `id/workspaceId/workspacePath/name/goal/stage/owner/northStar/outcomeMetrics/funnel/summary:true`，无 `workCards/tasks` 与工作/团队字段）；`/api/workbench/project` 成功返回完整 `project`；缺/非法 id → 422 `invalid_project_id`，不存在或已隐藏 → 404 `project_not_found`「项目不存在或已隐藏」（同响应不泄漏）。字段/边界以 `rest-api.md` 0045 补充为唯一权威，本文不重复定义。
-- **验证状态（候选实现，未验收）**：生产状态副本实测（648 campaigns）：旧 `/api/workbench` 5.4–7.6s / 21KB，新端点冷启约 0.7s、热态约 40–45ms / 20.6KB，seat 约 40–45ms；旧 `/api/state?scope=all` 约 5.4–6.8s / 33.5MB。真实页面（隔离实例，端口 5831）打开项目总览：3 张项目卡、北极星/漏斗/状态正确，浏览器资源计时 `/api/workbench` 43–62ms，0 次 `/api/state`。旧版项目卡中的 4 个历史 UUID/无主项目不再进入项目级总览，属预期收敛。旧服务端真实回退、详情加载中/失败、负责人保存/撤销/更任、并行度保存、深链与窄视口仍只在自动化覆盖或未验。当前改动未热载、未最终人类验收。
+- **`/api/state.decisionDesk`**：`version:1`、`ready`、`generatedAt`、`scope`、`pending:{sign,ack,decide,accept}`、`counts`、`recentDecisions`、`recentLimit:30`、`recentHasMore`、`scannedSeq`、`totalScanned`；`ready:false` 是合法中间/降级态，不表示 0 待办；`recentDecisions` 仅人类既有账本事件白名单（`approval.granted`/`question.answered`/`campaign.report.acked`/`campaign.accepted`/`campaign.rejected`），不新增账本 kind、不写状态文件。字段/净化/缓存与降级语义见 `rest-api.md` §7.1。
+- **只读写边界**：只读投影不新增/改写任何写型 POST；面板复制模板只用于 report/ack 确认回复，不自动 ack、不发 `/api/control`；过期 P0 仍可补确认/仍有模板（到期不是隐藏理由）。
+- **归档/放弃/预算/项目并行度/价值观/红线路由**：`POST /api/campaign/archive|unarchive|abandon`、`POST /api/campaign/budget/adjust`、`POST /api/projects/parallelism`、`POST /api/values`、`POST /api/standing-rules` 均仅同源 + 已验证人类（`actor.kind==="human"`），body 自证字段不采信；`/api/control` 对 archive/abandon/unarchive 返回 403 `human_only`，对预算动作返回 403 `budget_adjust_requires_human`。请求/响应/错误与边界详见 `rest-api.md` §7.2 与 `state-files.md` §6.4。
+- **`/api/state` 行与 `/api/campaign` 详情**：追加状态投影 `schemaVersion,effectiveSchemaVersion,blocked,blockedReason,blockSeq,blockedHistoryCount,lastBlockedAt,category,nextAction,nextActions,retryable,acceptance,deliveryGate,canary,currentError,fixRounds,plan` 与归档字段 `archived,archivedAt,archivedBy,archivedReason`；`nodeView` 追加 `currentError/lastError/retryHistory/derivedAcceptance/verdict`；`duty` 追加只读 `closed/closedCount/closedLimit:50/closedTruncated`（`payload:null`，不进 `items`）；派生基于完整快照。归档 campaign 对 pause/resume 409 `campaign_archived`，排除 duty/tick，`/api/state` 默认排除、`includeArchived=1` 附带。
+- **运行时自检**：`GET /api/state.runtime` 只读投影 `{version,defaultsVersion,skillVersion,capabilities{...},skill:{status,installedVersion}}`；`inspectSkill` 只读安装副本/marker，不写文件、不刷新；`skill.status` 为 `current|stale|locally_modified|other_instance|missing`。
+- **交付/验收闸门**：`engine.deliver`/`engine.accept` 先过 `deliveryGate`，未通过 409 不写状态/账本；`lead-self` 仅非独立放行、永不 passed；v3 路由清单不变，无新写路由。
+- **共享覆盖层**：`GET /api/state` 顶层追加 `values`（六卡 `{source,items,corrupt}`）与 `standingRules`（单条 `{source,items,corrupt}`）；缺覆盖 `builtin/corrupt:false`，坏文件 `builtin/corrupt:true`，旧引擎/投影异常为 `null` 不拖垮状态加载。`POST /api/values` 与 `POST /api/standing-rules` 只写/删运行期共享覆盖层，不改 campaign/`state.json`/证据/账本；下一次新组装 prompt 与规划/状态输出生效，不追溯已冻结 prompt；无新 SSE/新 revision/无 agent 工具。
+- **项目并行度限额**：`POST /api/projects/parallelism` 只接受 `{workspaceId,limit≥1 安全整数}`；成功返回 `changed/workspaceId/limit/previousLimit/previousConfigured/configured/updatedAt/updatedBy/projectCapacity/ledgerRecorded?/ledgerError?`；同值幂等；错误 403/422/409/503 按当前实现；默认限额 5，只约束此后新增 active/draining 常驻团队，调低不杀既有团队/在飞，draining 仍计数，retired/临时会话/原生 subagent 不占。规则见 `state-files.md` 与 `rest-api.md` §7.2。
+- **项目总览只读端点**：`GET /api/workbench`、`GET /api/workbench/project?id=`、`GET /api/workbench/seat` 沿用本契约 §2 鉴权，无新写路由/SSE/revision；旧 `/api/state` 完整字段与旧调用方不变。字段与回退语义见 `rest-api.md` §7.4 与 `panel-v3.md`。
+- **兼容**：新增/修改只读字段均为 additive；旧快照缺字段按安全缺省/null 处理，不伪造默认；新增/未验证能力以当前测试与独立验收为准，不因本文视为已验收。

@@ -111,7 +111,7 @@ export const CAPABILITIES = [
   "reasoning", "coding", "research", "vision", "formal", "longContext", "toolUse",
 ];
 /** 自动选型遇到「强度未标记」时的统一口径：面板、账本、工具回执共用这一句。 */
-export const TIER_UNMARKED_REASON = "强度未标记（请在面板手动标记）";
+export const TIER_UNMARKED_REASON = "强度未标记（请在「集群治理」面板的「资源 → 模型强度」手动标记）";
 export const TOPOLOGIES = [
   "deterministic", "single", "serialWorkflow", "mapReduce",
   "dynamicDAG", "smallCell", "eventDriven",

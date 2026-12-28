@@ -1,6 +1,6 @@
 # 插件安装 / 升级 / 回滚 Runbook
 
-> 适用：agent-cluster 0.1.x，DSH 0.2.x（`plugin_manager` 可用的 Web GUI 宿主）。
+> 适用：agent-cluster 0.2.0（未发布 / 开发中），DSH `0.4.0-rc.1+`（`plugin_manager` 可用的 Web GUI 宿主；旧 0.2.x 不在支持范围、未验证）。
 > 实现依据：`dsh-plugin/package.json`（`dsh.manifestVersion`/`bundle.patch`/`client`）、`dsh-plugin/scripts/gate.sh`、`plugin_manager` 的 bundle 安装语义。
 > 一句话原则：**只走 `plugin_manager`、绝对路径安装、`application` 字段为准、升级前备份状态、回滚必须可验证。**
 
@@ -58,7 +58,7 @@ plugin_manager action=set_plugin target=<list_plugins 返回的 id> enabled=true
 预期：即使原本已启用，也会强制重组 bundle；返回 `application` 与 `nextStep`。`nextStep` 要求重启时，关闭并重启宿主（`dsh --profile <profile> web ...`）。
 
 3. 按上一步 `application`/`nextStep` 决定是否重启；需要时关闭并重启宿主（`dsh --profile <profile> web ...`）。
-4. 刷新 Web GUI（重启后浏览器地址保持原 URL；若只重组未重启，刷新页面）。右栏应出现「集群治理」页签；资源区实例信息可读。
+4. 刷新 Web GUI（重启后浏览器地址保持原 URL；若只重组未重启，刷新页面）。Web GUI 左侧导航应出现「集群治理」入口（具体以当前客户端为准）；实例信息可读。
 5. 冒烟（最小闭环）：
 
 - 面板 → 「任务」→「在监工会话中创建」→ 发一条 S1 只读任务；
@@ -80,7 +80,7 @@ plugin_manager action=set_plugin target=<list_plugins 返回的 id> enabled=true
 
 ## 4. 回滚
 
-回滚目标二选一，优先 A；两者都要先导出运行期数据（Runbook 4 第 6 节；`cluster_export` 返回 501 时停宿主后 `cp -a` 实例目录）。
+回滚目标二选一，优先 A；两者都要先导出/备份运行期数据（见 `quarantine-recovery.md` 的导出步骤；当前公开面不提供导出工具时，停宿主后 `cp -a` 实例目录）。
 
 ### A. 回退到上一 commit（本机 link 安装，最常用）
 
@@ -113,7 +113,7 @@ plugin_manager action=install_bundle target=<上一版本目录>/dsh-plugin
 ## 5. v1/v3 状态兼容
 
 - 新插件首次启动会把 v1 根目录自动迁移到 `instances/default/`（Runbook 1）。迁移成功后，旧版插件**只读旧根**，看不到 `instances/` 内的新数据；因此**不要在已迁移的同一 `stateDir` 上直接降级**。
-- 若必须回到旧版：先用 `cluster_export` 导出需要的 campaign（返回 501 `export_unimplemented` 时停宿主后 `cp -a` 实例目录）；在**独立 `DSH_HOME`** 中用旧版 + 备份的 v1 目录跑（不要动生产 `stateDir`）；确认后再由人类决定是否切换。
+- 若必须回到旧版：先导出/备份需要的任务数据（当前公开面不提供导出工具时，停宿主后 `cp -a` 实例目录）；在**独立 `DSH_HOME`** 中用旧版 + 备份的 v1 目录跑（不要动生产 `stateDir`）；确认后再由人类决定是否切换。
 - 迁移失败时插件 `init()` 以 `migration_blocked`（status 409）失败（面板未就绪、写接口 503/`instance_not_ready`）；这是 fail-closed，不是回滚理由。按 Runbook 1 第 6 节处置。
 - 升级不会自动删除旧根、备份或 `migrations/` 标记；不要以“清理”为名删除。
 

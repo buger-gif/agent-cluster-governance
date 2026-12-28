@@ -1,6 +1,6 @@
 # 只读 Quarantine 诊断与恢复 Runbook
 
-> 适用：agent-cluster 0.1.x，存储契约 v3（`docs/specs/contracts/storage-v3.md` §8–§9）、`dsh-plugin/lib/commit-writer.js`。
+> 适用：当前版本（0.2.0 开发中），存储契约 v3（`docs/specs/contracts/storage-v3.md` §8–§9）、`dsh-plugin/lib/commit-writer.js`。
 > 症状：面板实例信息只读；写操作返回 423；启动日志出现 `read-only（<code>）`；`instances/<id>/quarantine.json` 存在。
 > 一句话原则：**先只读诊断、再决定修或新建；绝不 append / 手改 / 删除账本，绝不删 `stateDir`。**
 
@@ -23,7 +23,7 @@ grep -nE 'read-only|quarantine|ledger_(unreadable|corrupt|chain_invalid)|missing
   ~/.dsh/logs/startup-*.log | tail -40
 ```
 
-预期至少一行：`instance <id> read-only（<code>）：写操作已禁用` 或 `instance <id> read-only：<code>（写接口已拒绝）`。把 `<code>` 记入工单。
+预期至少一行：`instance <id> read-only（<code>）：写操作已禁用` 或 `instance <id> read-only：<code>（写接口已拒绝）`。把 `<code>` 记入记录。
 
 ## 2. 只读诊断（不取锁、不改文件）
 
@@ -137,20 +137,12 @@ cp "<备份目录>/<实例 id>/$OBJ" "$INST/$OBJ"
 [commit-writer] <实例 id> 账本已恢复，旧 quarantine marker 归档到 <instanceDir>/quarantine.resolved-<ms>.json
 ```
 
-并出现 `quarantine.resolved-*.json`、`quarantine.json` 消失。写操作恢复（面板可开一个 S1 冒烟 campaign）。
+并出现 `quarantine.resolved-*.json`、`quarantine.json` 消失。写操作恢复（面板可建一个只读小任务冒烟）。
 
 若启动后仍是只读：读新的 `quarantine.json`（可能是另一条损坏），**不要**反复重启或手工改名 marker；按本表重新判定。
 ## 6. 导出证据（修复前/新建实例前）
 
-优先用监工会话工具（只读；quarantine 下通常仍可用）：
-
-```text
-cluster_export id=<campaign id> dir=<绝对目录> includeContent=<true|false>
-```
-
-预期：返回「已导出 campaign <id> → <dir>」与计数；默认不含节点正文，需要正文才置 `includeContent=true`。
-
-- 若返回 `501 export_unimplemented`：说明当前版本引擎未实现导出（**不要伪造成功**）。停宿主后做文件级只读复制：
+公开面不提供导出工具（历史上的 `cluster_export` 已退出公开面）。**不要伪造导出成功**。停宿主后做文件级只读复制：
 
 ```bash
 cp -a "$INST" "<证据目录>/instance-<实例 id>-$(date +%Y%m%d-%H%M%S)"

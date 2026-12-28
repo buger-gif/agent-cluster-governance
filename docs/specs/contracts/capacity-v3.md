@@ -2,7 +2,7 @@
 
 来源：`dsh-plugin/lib/capacity.js`（实现）、`dsh-plugin/tests/capacity.test.js`（19 条单测）。
 依据：spec 0003 §7.1 P0-6（全局容量不全局）、§8.1 模块表（`lib/capacity.js`）、§8.4 账本事件（`capacity.acquired / released / queued / cancelled`）；`AGENTS.md` 铁律 7（`Σ concurrency ≤ effectiveK`）。
-状态：v3 实施单元 A5 冻结接口（2026-12-14）。本文件只描述**已实现的内存调度层**；runner / engine / 账本接线属于后续单元，不在本契约的"已完成"范围内。
+状态：v3 冻结接口（现行实现见下）。本文件只描述**已实现的内存调度层**；runner / engine / 账本接线属于后续单元，不在本契约的"已完成"范围内。
 
 ## 1. 为什么需要这一层
 
@@ -235,9 +235,10 @@ try {
 | 跳过不可行队头是否破坏公平？ | 接受"超车"，但不可行项保留原位，重新可行即授予 | 避免一个饱和 campaign 把全局空闲槽位锁死；不存在永久饥饿 |
 | `dispose()` 要不要异步通知已授予者？ | 不同步通知；`release` 变 no-op | 调用方通常已在 teardown，重复通知会让完成回调与关闭流程竞争 |
 
-## 9. W67/W68 补充（2026-12-18，0021）：权重预留约定，不改调度器算法
+## 9. 权重预留约定（不改调度器算法）
 
-- **W67**：自动修复轮不新增调度器参数/配额。重开的 producer 与全新 verifier 走既有节点派发、`reserve`/`release`；父 campaign 仍占原有全局槽位，修复轮不额外超卖。`maxFixRounds` 是引擎轮次额度，不是容量配额。
-- **W68 整块权重**：调度器 `reserve({campaignId,role,modelKey,count,signal})` 的 `count` 对 `teamRole==="lead"` 传 `weight=1+teamSize`（普通节点 1）。`effectiveK` 与四项 limits 语义不变；计划期另加 `effectiveK≥1+max(teamSize)` 硬门（见 `plan-v3.md §15`），保证整组可一次获批。整组在同一 `reserve` 中一次性占用 N+1 个槽位，**不拆成 lead+成员多次申请**；释放沿同一 reservation 整块归还。并发计数/perModel/campaign 维度口径不变。
+- **修复轮**：自动修复轮不新增调度器参数/配额。重开的 producer 与全新 verifier 走既有节点派发、`reserve`/`release`；父 campaign 仍占原有全局槽位，修复轮不额外超卖。`maxFixRounds` 是引擎轮次额度，不是容量配额。
+- **整块权重**：调度器 `reserve({campaignId,role,modelKey,count,signal})` 的 `count` 对 `teamRole==="lead"` 传 `weight=1+teamSize`（普通节点 1）。`effectiveK` 与四项 limits 语义不变；计划期另加 `effectiveK≥1+max(teamSize)` 硬门（见 `plan-v3.md`），保证整组可一次获批。整组在同一 `reserve` 中一次性占用 N+1 个槽位，**不拆成 lead+成员多次申请**；释放沿同一 reservation 整块归还。并发计数/perModel/campaign 维度口径不变。
 - **资源保护**：受管成员未被调度器单独放行，不允许成员再派生（deny 含 `subagent`）；团队成员不另计 `unit/count`，不扩大真实分母。容量不足时 lead 不先开工（避免先跑 lead 再等不到成员）。无新 API、无配置项。
-- **第二轮红队交叉说明（最终）**：P1-3 受管 lead 强制 `session` 不改变 `weight=1+teamSize` 整块预留；被拒绝的 `subagent` 执行体在 plan 期/runner 启动前即挡下，不占容量。P1-4 异常路径经 `finalizeTeamAttempt` 后仍走既有统一释放，容量不泄漏、不重复归还。P2-6 `TeamRegistry` 只增不删是进程内存风险，不属于容量配额/调度器限制，本契约不声称已解决。 **（2026-12-18 后续修复，未发版：TeamRegistry 已按 TEAM_RETENTION_LIMIT=64 有界，仅淘汰最早 finalize 的团队，活跃/closed 未 finalize 团队不淘汰，并清理 memberToLead 与 childParents；projectTeam/projectTeams 已改为 ref-<12hex> 脱敏短引用（同投影内稳定可关联），label/reason/message/error 复用深度净化+截断（≤300/≤120），teamView 第二层保留；回归见 tests/team.test.js、tests/w68-backend.test.js。）**
+- **释放与边界**：受管 lead 强制 `session` 不改变 `weight=1+teamSize` 整块预留；被拒绝的 `subagent` 执行体在计划期/runner 启动前即挡下，不占容量。异常路径经 `finalizeTeamAttempt` 后仍走既有统一释放，容量不泄漏、不重复归还。
+- **进程内存上限**：`TeamRegistry` 按 `TEAM_RETENTION_LIMIT=64` 有界，仅淘汰最早 finalize 的团队，活跃/closed 未 finalize 团队不淘汰，并清理 `memberToLead` 与 `childParents`；`projectTeam/projectTeams` 用 `ref-<12hex>` 脱敏短引用（同投影内稳定可关联），`label/reason/message/error` 复用深度净化+截断（≤300/≤120）。回归见 `tests/team.test.js`、`tests/w68-backend.test.js`。

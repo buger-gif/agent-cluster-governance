@@ -1,6 +1,6 @@
 # 存储迁移 Runbook：v1 根目录 → v3 实例目录
 
-> 适用：agent-cluster 0.1.x，存储契约 v3（`docs/specs/contracts/storage-v3.md`、`docs/specs/contracts/engine-runtime-v3.md`）。
+> 适用：agent-cluster 0.2.0（未发布 / 开发中），存储契约 v3（`docs/specs/contracts/storage-v3.md`、`docs/specs/contracts/engine-runtime-v3.md`）。
 > 实现：`dsh-plugin/lib/migrations.js`（`migrateLegacyState`）、`dsh-plugin/lib/commit-writer.js`（单写者、链校验、quarantine）、`dsh-plugin/lib/engine.js`（`init()` 内自动迁移）。
 > 一句话原则：**复制不搬移、先校验后切换、失败只读、禁止删 `stateDir` / 手改 `ledger.jsonl`。**
 
@@ -32,7 +32,7 @@
 
 ## 2. 迁移前（全满足才继续）
 
-1. 关闭所有加载该插件的 DSH 宿主（Web GUI / `dsh web` 进程）。右栏面板打不开即已停。
+1. 关闭所有加载该插件的 DSH 宿主（Web GUI / `dsh web` 进程）。面板打不开即已停。
 2. 确认没有活动写者（有锁时不要手工删锁，先正常启停一次）：
 
 ```bash
@@ -151,7 +151,7 @@ jq '{ok,seq,head,counts}' "$STATE_DIR/migrations/legacy-v1.done.json"
 - `version` 为 3、`instanceId` 为 `default`；`seq`/`campaigns` 与基线一致，`ledger.jsonl` 行数 = `seq`，campaign 快照数 = `campaigns`。
 - `done.json.head` = 新 `state.head` = 诊断 `chain.head`；`done.json.counts` 与 `state`/目录计数逐项相等。
 - 抽查一条证据：打开一个 campaign 的 `campaigns/<id>/revisions/` 与 `results/`，条目数与 `done.json.counts.revisions/results` 同量级；节点结果 hash 与账本 `payload.objects` 可对上。
-- 面板验收：重新打开宿主 → 右栏「集群治理」→ 资源区实例信息可读（绑定实例行显示同源路由，实例 id 以诊断脚本为准）；历史 campaign 数量与迁移前一致；`cluster_observe` 能看到旧 campaign。**只读查看，不要此时开新任务。**
+- 面板验收：重新打开宿主 → 左侧导航「集群治理」→ 实例信息可读（绑定实例行显示同源路由，实例 id 以诊断脚本为准）；历史 campaign 数量与迁移前一致、旧数据可读。**只读查看，不要此时开新任务。**
 - 再跑一次第 2.4 节诊断，输出 `ok:true`、`headMatches:true`。
 
 任一项不一致 → **STOP**，保留现场，按第 6/7 节处置；不要开始新 campaign 掩盖差异。
@@ -186,7 +186,7 @@ jq '{ok,seq,head,counts}' "$STATE_DIR/migrations/legacy-v1.done.json"
    `mv "$STATE_DIR/migrations/legacy-v1.done.json" "$STATE_DIR/migrations/legacy-v1.done.$(date +%Y%m%d-%H%M%S).json"`
 4. 重启宿主，走第 3 节迁移；对账通过后恢复使用。
 5. 若要回退到旧版插件，按 Runbook 2 回退 bundle/commit；旧版只读旧根，**看不到** `instances/` 内的新数据，回退前先导出。
-注意：回滚会丢弃“迁移后新写入但未导出”的数据；先导出（`cluster_export`；若返回 501 则停宿主后 `cp -a` 实例目录，见 Runbook 4 第 6 节）再回滚。
+注意：回滚会丢弃“迁移后新写入但未备份”的数据；先导出/备份（当前公开面不提供导出工具时，停宿主后 `cp -a` 实例目录，见 `quarantine-recovery.md`）再回滚。
 ## 8. 验收清单（全部打勾才关单）
 
 - [ ] 迁移前基线与备份路径已记录

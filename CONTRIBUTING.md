@@ -15,15 +15,24 @@ docs/INDEX.md               authoritative document navigation
 
 ```bash
 cd dsh-plugin
+npm install                 # 仅装开发依赖 acorn，供 gate 的复杂度检查用；不改 profile
 npm test                    # node --test tests/
 bash scripts/gate.sh --quick
 ```
 
-Requirements: Node 22+, a DSH installation for manual verification.
+`npm test` does not need devDependencies; `scripts/gate.sh --quick` needs `acorn`
+(a devDependency), so run `npm install` once after a clean clone. The plugin has
+zero runtime third-party dependencies and this does not touch your DSH profile.
+
+Requirements: Node `>=22.5` for development/testing, a DSH installation
+(`0.4.0-rc.1+`) for manual verification. DSH `0.4.0-rc.1` itself requires Node
+`^24.22.3` or `>=26.13.1`.
 
 ## Rules
 
-- Behaviour changes start as a spec in `docs/specs/active/`; finish by archiving it.
+- Behaviour changes start as a spec in `docs/specs/active/`; stable clauses finish by
+  syncing `docs/specs/contracts/` (historical proposals/archived specs are not
+  exported in this public snapshot).
 - Contract changes (REST, tool schemas, state files, ledger events) sync `docs/specs/contracts/`.
 - Prompt/SKILL changes follow `docs/implementation/runbooks/skill-hygiene.md` and
   `skill-prompt-lean-bench.md`; skill authoring follows `skill-authoring-methodology.md`.

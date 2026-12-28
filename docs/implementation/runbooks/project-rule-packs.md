@@ -1,4 +1,4 @@
-# Runbook：项目自维护规则包（W81，零代码基座）
+# Runbook：项目自维护规则包
 > 安装后按需版：`dsh-plugin/skill/agent-cluster/reference/project-owner-ops.md`（随 skill 安装，已装 Agent 可按需读取）；本文件为完整/维护者版。
 
 > 定位：集群治理（CAP）只维护通用方法论/价值观/角色手册/组织与任务构型，并发布本约定与骨架；各项目（PROP）在自己的仓库里维护领域规则。本约定不写任何项目业务内容，不新增插件代码、工具、存储或权限。
@@ -13,11 +13,11 @@
 
 1. **首选：项目仓库根 `AGENTS.md`**。DSH 宿主按 workspace 加载 AGENTS.md；规则多了可拆子目录 `AGENTS.md`，保持每个文件短而可执行。
 2. **按需长流程**：`.agents/skills/<name>/SKILL.md`。DSH 识别项目技能，按需加载（不是自动全文注入）；适合长清单/复用手法，入口仍在 AGENTS.md 里指一下。
-3. **单次任务特化**：campaign 约束（见 §3），只引用项目规则并写本次差异，不复制正文。
-4. **不要这样放**：不要用 `cluster_manual save` 写项目规则。手册存储是**实例级全局**的（`<stateDir>/shared/manuals`），同名用户手册会覆盖内置手册（包括 lead/verifier 等高层角色），未指定 ids 时默认把全部 active 手册按角色注入每个 campaign 的节点——一个项目写进去会污染所有其他项目。也不要为此新增 `workspaceProfile`/`projectConventions` 之类字段、新存储或新工具：现有 `AGENTS.md` 已够用。
-5. **必须影响拆解的规则**：插件 planner 只拿常驻红线，**不读** values-core/manual/constraints；凡必须影响拆解/规划的规则，落 `AGENTS.md` 或首轮任务简报 / `node.taskText`（在文本里写 `AGENTS.md@<short-sha>`），不能只写在约束或手册里。
+3. **单次任务特化**：随任务交办（`cluster_task action=start` 的 `boundary` / 任务简报 / `items` 说明，见 §3），只引用项目规则并写本次差异，不复制正文。
+4. **不要这样放**：不要用内置手册写项目规则。手册存储是**实例级全局**的（`<stateDir>/shared/manuals`），同名用户手册会覆盖内置手册（包括 lead/verifier 等高层角色），未指定 ids 时默认把全部 active 手册按角色注入每个任务节点——一个项目写进去会污染所有其他项目。也不要为此新增 `workspaceProfile`/`projectConventions` 之类字段、新存储或新工具：现有 `AGENTS.md` 已够用。
+5. **必须影响拆解的规则**：插件 planner 只拿常驻红线，**不读** values-core/manual；凡必须影响拆解/规划的规则，落 `AGENTS.md` 或首轮任务简报 / `node.taskText`（在文本里写 `AGENTS.md@<short-sha>`），不能只写在手册里。
 
-## 3. 临时/任务特化：只用 campaign 约束
+## 3. 临时/任务特化：随任务 boundary/简报
 
 - 临时/任务特化差异只写在任务交办（`cluster_task action=start` 的 `boundary`/任务简报；分片差异用 `items`/项目 skill 说明），只引用项目规则并写本次差异，不复制正文；只随本任务生效，不跨任务/项目，收口即失效，不提供独立约束工具。
 - **无独立约束存储**：差异随任务 boundary/简报生效，任务收口即失效；规则变更走项目 git/AGENTS.md 版本管理。
@@ -26,7 +26,7 @@
 
 ## 4. 生效范围与现状边界（如实看）
 
-- **宿主能力，不是插件代码**：DSH 按 workspace 自动加载 AGENTS.md、按需加载 `.agents/skills/<name>/SKILL.md`。**该加载路径尚未由集群治理在隔离实例做真机探针复跑**，本页不声称已验证；项目接入时把它列为验收项——起真实节点/规划会话，确认它读到本 workspace 的 AGENTS.md（引用规则出处与 sha）才算接入通过。
+- **宿主能力，不是插件代码**：DSH 按 workspace 自动加载 AGENTS.md、按需加载 `.agents/skills/<name>/SKILL.md`。**该加载路径尚未由集群治理在隔离实例做过真机验证**，本页不声称已验证；项目接入时把它列为验收项——起真实节点/规划会话，确认它读到本 workspace 的 AGENTS.md（引用规则出处与 sha）才算接入通过。
 - **planner 与主会话**：planner 不读 values-core/manual/constraints；项目负责人主会话与原生子代理也不自动获得 values-core/手册注入。原生成员是否看到项目规则取决于 lead 转达；lead 必须明确转达适用规则引用与约束。
 - **不是硬闸门**：文档规则只影响提示。权限/审批（r2/r3 仍须真实人类签字）、独立验收、真实分母、预算与红线由引擎与人类照旧执行；写进 AGENTS.md 不放宽任何限制。涉及授权边界或红线的变更仍按项目程序报人类委托人确认。
 - **粒度**：AGENTS.md 按 workspace/目录链生效，不按 campaign。同一 workspace 下的多个项目应各自放子目录规则；若一个 campaign 横跨多个项目，用首轮简报/约束明确引用哪份规则。
@@ -64,7 +64,7 @@
 - 报告模板：<占位>；证据留存：<占位>；验收口径：<占位>
 
 ## 5. 临时特化
-- 单任务特化走 `任务交办.constraints` / `任务特化约束`，写 `AGENTS.md@<short-sha>` 引用；到期显式 withdraw，不改本文件视为永久授权。
+- 单任务特化走 `cluster_task action=start` 的 `boundary` / 任务简报，写 `AGENTS.md@<short-sha>` 引用；只随本任务生效、收口即失效，不改本文件视为永久授权。
 
 ## 6. 变更记录
 | 日期 | commit | 变更 | owner |

@@ -1,11 +1,11 @@
 # 0045 — 原生项目工作台与简单任务流
 
-- 状态：**active — 唯一终局规格（合并 0045/0046/0047 的现行条款）**
+- 状态：**active — 唯一终局规格（合并历史过渡规格的现行条款）；尚未完成最终人类验收，不宣称生产可用**
 - 负责人：集群治理项目负责人
-- 合并来源：0046 角色能力白名单与分层价值观上下文、0047 负责人工具面与第0批加固（均已归档为历史依据，未随公开快照导出；现行以本文件与 `docs/specs/contracts/` 为准）。
+- 合并来源：角色能力白名单与分层价值观上下文、负责人工具面与第 0 批加固等历史条款（均已并入本文件；历史规格未随公开快照导出；现行以本文件与 `docs/specs/contracts/` 为准）。
 - 取代：0001/0013 及 v1/v3 工具与运行时契约（均已归档；开源不导出历史契约）。
 - 现行关联契约：[tool-schemas-v4.md](../contracts/tool-schemas-v4.md)、[state-files.md](../contracts/state-files.md)、[ledger-events.md](../contracts/ledger-events.md)。
-- 发布/热载/复验流水只留 implementation log 与发布记录，不写入本规格。
+- 发布/复验流水不写入本规格；本规格只保留现行条款与验收口径。
 
 - 关联代码：`dsh-plugin/lib/{tools,engine,work-queue,work-projection,persistent-teams,native-sessions,public-surface,node-surface,project-owner-goal-surface}.js`、`dsh-plugin/web/*`、`dsh-plugin/skill/*`
 - 取代：0041–0043 的旧 campaign/工具/组织页/固定 Leader/报告入口及本文件此前所有过渡性复杂设计。保留工作区隔离、证据、独立复核、共享写单写者、真人红线和账本。
@@ -121,16 +121,16 @@ open → running → delivered → verified
 
 - 每项目默认并行度限额为 **5 个 active/draining 常驻团队**（每队 1 个独立 Leader 会话）；默认第 6 个拒绝。人类可在项目工作台按项目调高或调低该限额（`project-parallelism.json` 按稳定 workspaceId 保存；调低不终止既有团队/在飞工作，draining 仍计数，retired 不占名额；限额达到/超过时只拒绝新增）。配置损坏 fail-closed：停止新增并在面板标只读，不静默回默认。
 - 限额只约束新增常驻团队，项目之间隔离；Session 内 DSH 原生 subagent、临时会话不占这个额度，其并发由 DSH 原生容量控制。
-- 并发实现边界（2026-12-22）：单 engine 实例内同一 workspace 的 `teamHire` 准入与 `setProjectParallelism` 串行；不同 workspace 的 `teamHire` 不互阻，但 setter 因共享 `project-parallelism.json` 整表文件锁会跨 workspace 短暂串行（必要）。锁只覆盖 `teamHire`/`setProjectParallelism`，`teamAssign`/`teamFire`/`teamResize` 未并入（残留风险）；不跨进程/多实例，无超时。
-- 原生工作区解析（2026-12-22 修复）：真实 DSH `WorkspaceEntity` 自带 enumerable `record`（无 `id`）且带 `id`/`path` getter。解析须优先直接 `id` 与绝对 `path`，仅在直接形状无效时才解包 `workspace`/`record`；随后 `resolveByPath` 优先、`list` 精确匹配兜底，仍失败则 fail-closed。回归见 `dsh-plugin/tests/engine-persistent-team-hire.test.js` 的原生实体形状用例。
+- 并发实现边界：单 engine 实例内同一 workspace 的 `teamHire` 准入与 `setProjectParallelism` 串行；不同 workspace 的 `teamHire` 不互阻，但 setter 因共享 `project-parallelism.json` 整表文件锁会跨 workspace 短暂串行（必要）。锁只覆盖 `teamHire`/`setProjectParallelism`，`teamAssign`/`teamFire`/`teamResize` 未并入（残留风险）；不跨进程/多实例，无超时。
+- 原生工作区解析：真实 DSH `WorkspaceEntity` 自带 enumerable `record`（无 `id`）且带 `id`/`path` getter。解析须优先直接 `id` 与绝对 `path`，仅在直接形状无效时才解包 `workspace`/`record`；随后 `resolveByPath` 优先、`list` 精确匹配兜底，仍失败则 fail-closed。回归见 `dsh-plugin/tests/engine-persistent-team-hire.test.js` 的原生实体形状用例。
 - 每队 `maxWorkers` 与本轮 `workerLimit` 的**结构安全上限为 64**；`maxWorkers` 不含 Leader，`workerLimit:0` 表示本轮 Leader 自己执行。64 是结构上限，不是并行配额；实际并行仍受 DSH 原生容量、权限与证据约束。
 - 同构连续任务保留 Leader session，复用方法与上下文；任务族变化、漂移、违规、持续失败或长期无事时才轮换。
 - 项目负责人 可在上限内自主 `hire/resize/fire`，记录理由和证据；resize 不打断在飞，fire 在飞时 draining 后退役。
 - 超限旧项目由 项目负责人 规划合并、交接和撤岗，不自动杀任务或删会话。
 - 责任与账本持续，session 可恢复和替换；新 项目负责人/Leader 从项目卡、WorkPlan、claim 与证据接续。
-- **交办终局（2026-12-22 候选补充；2026-12-23 独立代码复审 PASS（无 P0/P1）、隔离真机 UI 走查 PASS（无新 P0/P1；范围与局限见 `/tmp/ac-combined-ui-20261223-004212/REPORT.md`）；已热载：2026-12-23 08:53 短窗，未发版/未 commit、非最终人类验收）**：常驻 Leader 的最终交付走 `cluster_task action=report` 的 `kind=completed`，正文须给出结果摘要并附至少一条非空 `evidence` 引用/指针；这只是最低语法门槛，插件不核验路径存在或内容可读，也不称已核对/可回读。未完成项与残留须据实说明。插件在报告所在回合格正常结束、成员收口后回读当前交办的最新合格 completed 报告；缺合格报告不得 `completed`，落 `failed/final_report_missing`。报告不等于关闭或验收：收到报告而尚未收口时交办保持 `running`，工作台显示「已报待收口」；报告所在回合未正常结束仍按等待超时失败，报告本身不能代替回合结束。已收合格报告且该回合格正常结束后，仅纯 Leader 的后续待输入/空闲回合（`lead_pending_input`/`lead_turn_running`）不拖延收口；确有成员仍在运行（`members_running`）才继续有界追等。
-- **等待有界（2026-12-22 候选补充；2026-12-23 独立代码复审 PASS（无 P0/P1）、隔离真机 UI 走查 PASS（无新 P0/P1；范围与局限见同 UI 走查报告）；已热载：2026-12-23 08:53 短窗，未发版/未 commit、非最终人类验收）**：首次等待默认上限 60 分钟；追等总时限只在第一轮设置一次，默认上限 10 分钟并受初始总等待剩余约束，后续轮次不刷新；最多 8 轮只是轮次上限，不是 8 倍时限。追等自身总预算先到期记 `follow_up_wait_timeout`；被总等待剩余截短、到点由总等待到期记 `watch_timeout`；轮次耗尽记 `turn_follow_up_limit`。两项时长由插件配置项调整；超时或轮次耗尽按 failed 收口并保留原因，不无限保持 `running`。
-- **终态回执（2026-12-22 候选补充；2026-12-23 独立代码复审 PASS（无 P0/P1）、隔离真机 UI 走查 PASS（无新 P0/P1；范围与局限见同 UI 走查报告）；已热载：2026-12-23 08:53 短窗，未发版/未 commit、非最终人类验收）**：每次交办进入终态，插件自动生成并持久化终态回执，经既有 sponsor 通道投递；只有观测到送达才记 `delivered`，失败有界重试，无 sponsor 或停机闸门命中时记 `suppressed`。至少一次、非 exactly-once；回执只是收口通知，不是验收或人类授权。旧终态不回填；重启时仍 `running` 的交办按 `failed/runtime_restarted` 收口并补投回执。`prompt_failed` 同样先落盘终态，持久化成功后才记事件、清理运行周期或 finalize 退役 runtime，最后投递回执。
+- **交办终局（现行实现；未最终人类验收）**：常驻 Leader 的最终交付走 `cluster_task action=report` 的 `kind=completed`，正文须给出结果摘要并附至少一条非空 `evidence` 引用/指针；这只是最低语法门槛，插件不核验路径存在或内容可读，也不称已核对/可回读。未完成项与残留须据实说明。插件在报告所在回合格正常结束、成员收口后回读当前交办的最新合格 completed 报告；缺合格报告不得 `completed`，落 `failed/final_report_missing`。报告不等于关闭或验收：收到报告而尚未收口时交办保持 `running`，工作台显示「已报待收口」；报告所在回合未正常结束仍按等待超时失败，报告本身不能代替回合结束。已收合格报告且该回合格正常结束后，仅纯 Leader 的后续待输入/空闲回合（`lead_pending_input`/`lead_turn_running`）不拖延收口；确有成员仍在运行（`members_running`）才继续有界追等。
+- **等待有界（现行实现；未最终人类验收）**：首次等待默认上限 60 分钟；追等总时限只在第一轮设置一次，默认上限 10 分钟并受初始总等待剩余约束，后续轮次不刷新；最多 8 轮只是轮次上限，不是 8 倍时限。追等自身总预算先到期记 `follow_up_wait_timeout`；被总等待剩余截短、到点由总等待到期记 `watch_timeout`；轮次耗尽记 `turn_follow_up_limit`。两项时长由插件配置项调整；超时或轮次耗尽按 failed 收口并保留原因，不无限保持 `running`。
+- **终态回执（现行实现；未最终人类验收）**：每次交办进入终态，插件自动生成并持久化终态回执，经既有 sponsor 通道投递；只有观测到送达才记 `delivered`，失败有界重试，无 sponsor 或停机闸门命中时记 `suppressed`。至少一次、非 exactly-once；回执只是收口通知，不是验收或人类授权。旧终态不回填；重启时仍 `running` 的交办按 `failed/runtime_restarted` 收口并补投回执。`prompt_failed` 同样先落盘终态，持久化成功后才记事件、清理运行周期或 finalize 退役 runtime，最后投递回执。
 - **角色先读、不包揽与价值观转交（现行）**：项目负责人开始项目/任务管理前加载配套的 `agent-cluster` skill；常驻 Leader 与非 Owner 角色没有 `skill` 工具，按插件注入的手册、交办提示与任务书给出的规则文本/工作区规则文件路径推进（规则文件路径由项目负责人下发）；负责人负责目标、边界、拆解、交办、复核、收口，不绕过团队自己埋头执行，也不替代团队完成可交办工作（简单只读快查可直接完成）；Leader 接办后按手册组织 worker、复核与收口，不绕过团队自己埋头执行，也不亲自包揽可交办执行的工作。价值观按角色由插件以短句注入 prompt.context；派工与成员 prompt 不手抄六条价值观；已发出的提示词、历史证据与账本不追改。
 
 ## 6. 工作区与特殊临时会话
@@ -215,7 +215,7 @@ open → running → delivered → verified
 | 高风险/不可逆 | 顺序执行 + 明确真人 gates |
 | 分类不明 | 单主责只读核查后再规划 |
 
-## 7.1 角色工具面与价值观上下文（并入 0046 的现行条款）
+## 7.1 角色工具面与价值观上下文（已并入本文件）
 
 - 角色动作集唯一权威：`lib/role-rules.js` 的 `ROLE_RULES`；工具白名单与窄 schema 由 `lib/role-tool-profile.js` + `lib/role-surface.js` 实施，公开契约为 `tool-schemas-v4.md`。
 - 项目负责人：`cluster_task`（窄 schema：`plan/start/list/view/report/stop/resume`）、`cluster_team`、`cluster_peers`、`cluster_peer_send`，以及原生干活/协作工具（基础读写检索、`subagent`、`subagent_fork`、`plugin_manager`（仅本插件 set/list）、`schedule_*`、`skill`、`job_*`、`todo_write`、`read_image`、`list_agents`、`send_message`（限本人子代理树）、`session_send/list`、`workspace_list`、`present`、`web_fetch/search`）；以 `role-tool-profile.js` 为唯一权威。
@@ -227,7 +227,7 @@ open → running → delivered → verified
 - 价值观按角色由 `lib/values-core.js` 的 `VALUES_FOR_ROLE` 选条并以短句注入 `prompt.context`（Owner 4 条 ≤230 字、Leader 3 条 ≤200 字、planner 3 条 ≤200 字、worker/verifier 2 条 ≤140 字、reduce/supervisor/auditor 各 ≤140 字）；不注入长卡/behaviors，派工与成员 prompt 不手抄价值观。
 - 手册全文不再自动拼进节点 prompt；唯一保留项目内价值观页（`/api/values`，查看/编辑/自检），旧重复价值观页与标签删除；项目领域规则归项目自己的 `AGENTS.md`/skill。
 
-## 8.1 项目负责人工具面与第 0 批加固（并入 0047 的现行条款）
+## 8.1 项目负责人工具面与第 0 批加固（已并入本文件）
 
 - Owner 工具面恢复：`skill`、`job_output/job_kill/job_list`、`todo_write`、`read_image`、`list_agents`、受控 `send_message`（仅本人子代理树目标）等，以 `role-tool-profile.js` + `role-surface.js` 为准；早先被裁掉的原生工具由受控恢复替代旧无保护放行。
 - Owner 原生子代理（工作/核查）统一为 `workspace-write` 沙箱 + 保留会话默认 approval 策略（不再强制 `read-only`/`approval=never`）；只读取证子代理若显式只读则按其自身角色沙箱与工具面约束；调用期 guard 继续防止工具面泄漏。
@@ -242,7 +242,7 @@ open → running → delivered → verified
 - 删除过渡实现：重复原生标题硬门、readyWhen/eligibleTeamIds/priority/leaseMs/contextManifest/capabilityHash、Agent 自填 ActionKey/revision、重复计划复核层。
 - 默认 SKILL、角色手册、工具 description、任务 prompt、nextAction 只写当前真实能力；旧固定 Leader、Leader 禁用 cluster_task、旧 campaign/拓扑/审批话术全部清除。
 - 主链仍复用的内部实现合并为语义清晰模块；旧证据和账本保留可读。
-- 热加载前必须完成真实渲染/注入检查、全量门禁、独立只读审阅、隔离真实 UI/队列/重载验收。
+- 发布/更新已装插件前必须完成真实渲染/注入检查、全量门禁、独立只读审阅、隔离真实 UI/队列/重载验收。
 
 ## 11. 终局验收：F1–F12（取代悬空 G1–G8）
 
@@ -259,7 +259,7 @@ open → running → delivered → verified
 | **F9** | 原生会话与工作区隔离 | 所有独立 session 在 DSH 原生侧边栏按项目/任务可找到并可点开；标题服务失败不影响执行；临时会话字段完整且到期停止；workspaceId/path 解析 fail-closed |
 | **F10** | 薄工作台 UI 真机人类视角走查 | 在隔离实例逐页截图人工走查：首屏只有工作台与明显价值观入口；无旧组织抬头/旧组织页/资源容量/模型/手册/常驻决策 tab；窄屏与宽屏布局正常；0 前端 console 报错；已删旧视图无残留入口与死代码 |
 | **F11** | 双 Node 全量门禁、复杂度棘轮与 CI | Node `22.23.x` 与 `24.22.x` 各连续 2 次全量 `gate.sh --quick` exit 0（0 fail / 0 cancelled）；复杂度检查通过（新函数 CC≤25、存量不超 baseline）；`build_client.js --check` 通过；死链 0；CI 绿 |
-| **F12** | 发布包闭环与最终人类签收 | tarball 含 `LICENSE`、MIT README、1.0.0 CHANGELOG，不含清理/探针/bench 脚本；干净临时环境按 README 唯一安装路径装通并打开面板冒烟；独立只读复审 PASS（无 P0/P1）；**人类委托人亲自验收签字**（agent 不代签，人类不回复不视为同意） |
+| **F12** | 发布包闭环与最终人类签收 | tarball 含 `LICENSE`、MIT README、当前版本 CHANGELOG，不含清理/探针/bench 脚本；干净临时环境按 README 唯一安装路径装通并打开面板冒烟；独立只读复审 PASS（无 P0/P1）；**人类委托人亲自验收签字**（agent 不代签，人类不回复不视为同意） |
 
 - 局部切片、单测绿、`delivered`、`verified` 或 `applied` 均不代表终局完成；**F1–F12 全部证据齐全 + 人类委托人亲自签收 = 最终版**，少一条都不叫最终版。
 - 每条证据须可回读（命令输出/测试文件、隔离实例截图或会话 ID、账本指针、报告链接），并归档在对应发布记录/验收报告中。

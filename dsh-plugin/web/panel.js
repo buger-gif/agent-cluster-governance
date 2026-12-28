@@ -7293,6 +7293,10 @@
     return "revoke|" + String(workspaceId || "") + "|" + String(role || "primary") + "|" + String((entry && (entry.projectOwnerId || entry.sessionId)) || "");
   }
 
+  function projectOwnerRevokeNextStepsText() {
+    return "新项目负责人请在目标工作区的新会话里发起合法的 cluster_task action=plan/start（该工作区无 active primary 时自动认领 primary）。已有未终态任务的 supervisor 绑定不会自动转移；如需继续/换绑，请走当前交接流程或由人类按现行流程处理（当前公开工具面不提供逐单换绑动作）。";
+  }
+
   function requestProjectOwnerRevoke(workspaceId, role, entry) {
     if (!workspaceId || !entry || dock.projectOwnerRevokeBusy) return;
     dock.projectOwnerRevokeConfirm = projectOwnerRevokeKey(workspaceId, role, entry);
@@ -7335,10 +7339,10 @@
       }
       dock.projectOwnerRevokeReason = "";
       if (data.ledgerRecorded === false) {
-        notify("项目负责人名册身份已撤销并落盘，但账本 project_owner.revoked 未写入" + (data.ledgerError ? "（" + data.ledgerError + "）" : "") + "；请人工核查/补记。被撤销会话已写入名册墓碑，在本工作区永久不能再认领 primary/temp（重启后仍有效）；它未被删除或停用，其它工具执行权不在本入口强制拦截，请先交清 HANDOVER 并停止旧会话。新项目负责人需在接管会话执行 cluster_projectOwner_ensure primary；需要换绑时由已验证人类（面板控制接口）或接管后的新在任 primary 逐单发起 cluster_control action=reassign（新 primary 权限见 0013）。", "warn");
+        notify("项目负责人名册身份已撤销并落盘，但账本 project_owner.revoked 未写入" + (data.ledgerError ? "（" + data.ledgerError + "）" : "") + "；请人工核查/补记。被撤销会话已写入名册墓碑，在本工作区永久不能再认领 primary/temp（重启后仍有效）；它未被删除或停用，其它工具执行权不在本入口强制拦截，请先交清 HANDOVER 并停止旧会话。" + projectOwnerRevokeNextStepsText(), "warn");
         return;
       }
-      notify("已撤销该在岗项目负责人的名册身份（账本已记 project_owner.revoked；DSH 会话、任务与工作区未动，但旧会话在本工作区永久不能再认领 primary/temp，重启后仍有效；它未被删除或停用，其它工具执行权不在本入口强制拦截，请先交清 HANDOVER 并停止旧会话）。请在新项目负责人接管会话执行 cluster_projectOwner_ensure primary；需要换绑时由已验证人类（面板控制接口）或接管后的新在任 primary 逐单发起 cluster_control action=reassign（新 primary 权限见 0013）。", "ok");
+      notify("已撤销该在岗项目负责人的名册身份（账本已记 project_owner.revoked；DSH 会话、任务与工作区未动，但旧会话在本工作区永久不能再认领 primary/temp，重启后仍有效；它未被删除或停用，其它工具执行权不在本入口强制拦截，请先交清 HANDOVER 并停止旧会话）。" + projectOwnerRevokeNextStepsText(), "ok");
     }).catch(function (error) {
       dock.projectOwnerRevokeBusy = null;
       notify("撤销项目负责人名册身份失败：" + errorMessage(error) + "（已从服务端重新拉取状态）", "warn");
@@ -7361,7 +7365,7 @@
     section.setAttribute("data-field", "project-owner-roster-management");
     section.appendChild(h("div", "ac-project-owner-name", "项目负责人名册身份管理（只释放项目负责人名册身份）"));
     section.appendChild(h("div", "ac-inline-note",
-      "请先交清 HANDOVER 并停止旧会话。这里只释放项目负责人名册身份，不删除 DSH 会话、任务或工作区；被撤销的会话会在本工作区永久被拒绝再次认领 primary/temp（重启后仍有效），但不等于停用或删除，其它工具执行权不在本入口强制拦截。新项目负责人需在接管会话执行 cluster_projectOwner_ensure primary；已有任务的 supervisor 绑定不会自动转移，需要换绑时由已验证人类（面板控制接口）或接管后的新在任 primary 逐单 cluster_control action=reassign（新 primary 权限见 0013）。"));
+      "请先交清 HANDOVER 并停止旧会话。这里只释放项目负责人名册身份，不删除 DSH 会话、任务或工作区；被撤销的会话会在本工作区永久被拒绝再次认领 primary/temp（重启后仍有效），但不等于停用或删除，其它工具执行权不在本入口强制拦截。" + projectOwnerRevokeNextStepsText()));
     rows.forEach(function (rowInfo) {
       var role = rowInfo.role;
       var entry = rowInfo.entry;
@@ -7380,14 +7384,14 @@
       });
       action.setAttribute("data-field", "project-owner-revoke");
       action.setAttribute("data-role", role);
-      action.title = "先交清 HANDOVER；只释放项目负责人名册身份，不删除会话/任务；新项目负责人需在接管会话执行 cluster_projectOwner_ensure primary";
+      action.title = "先交清 HANDOVER；只释放项目负责人名册身份，不删除会话/任务；新项目负责人请在目标工作区的新会话里发起合法的 cluster_task action=plan/start（无 active primary 时自动认领 primary）";
       if (busy) action.disabled = true;
       row.appendChild(action);
       if (open) {
         var confirm = h("div", "ac-project-owner-revoke-confirm");
         confirm.setAttribute("data-field", "project-owner-revoke-confirm");
         confirm.appendChild(h("span", "ac-project-owner-revoke-confirm-text",
-          "只释放项目负责人名册身份，不删除会话/任务；新项目负责人需在接管会话执行 cluster_projectOwner_ensure primary。请先交清 HANDOVER 并停止旧会话；被撤销会话在本工作区永久不能再认领 primary/temp（重启后仍有效），但不等于停用或删除，其它工具执行权不在本入口强制拦截。已有任务的 supervisor 绑定不会自动转移，需要换绑时由已验证人类（面板控制接口）或接管后的新在任 primary 逐单 cluster_control action=reassign（新 primary 权限见 0013）。"));
+          "只释放项目负责人名册身份，不删除会话/任务；请先交清 HANDOVER 并停止旧会话；被撤销会话在本工作区永久不能再认领 primary/temp（重启后仍有效），但不等于停用或删除，其它工具执行权不在本入口强制拦截。" + projectOwnerRevokeNextStepsText()));
         var input = h("input", "ac-input");
         input.type = "text";
         input.placeholder = "撤销原因（必填），例如：已交清 HANDOVER，由新项目负责人接管";
@@ -9359,13 +9363,13 @@
       var softBits = ["soft_exceeded：软超预算 · 继续中"];
       softBits.push("token 软上限 " + budgetNumText(softLimit) + " · 当前实时累计毛耗（含 cacheRead）tokens " + budgetNumText(softLive) + "（超出 " + budgetNumText(softOver) + "）");
       if (soft && soft.spentAtTrip && soft.spentAtTrip.tokens !== undefined) softBits.push("超限时点快照 tokens " + budgetNumText(soft.spentAtTrip.tokens) + "（非当前累计，仅历史留证）");
-      softBits.push("不阻断派发/claim、不置 blocked/paused、不产生 awaiting_human/P0、不等待用户；本项目负责人可用 cluster_budget action=set 提高/clear 取消/cancel 停止");
+      softBits.push("不阻断派发/claim、不置 blocked/paused、不产生 awaiting_human/P0、不等待用户；token 软上限在交办时通过 boundary.maxTokens 声明（如需调整请由人类在面板复核，或按当前任务边界与项目规则处理）");
       var softEl = h("div", "ac-warn-note", softBits.join(" · "));
       softEl.setAttribute("data-field", "budget-soft-exceeded");
       grid.appendChild(softEl);
     }
     if (status === "legacy_blocked") {
-      var legEl = h("div", "ac-node-err", "legacy_blocked：历史 blocked(budget_exceeded) 仍阻断，未自动恢复；仅本项目负责人可自决解除：cluster_budget action=resume 恢复（重新调度 pending，不重试 failed/不重启被打断 attempt、不清其他 pause/block/P0），或 action=set/clear 调整/取消 token 软预算、action=cancel 停止；无需人类签字。墙钟硬阻断不可由 agent 恢复。");
+      var legEl = h("div", "ac-node-err", "legacy_blocked：历史 blocked(budget_exceeded) 仍阻断，未自动恢复；当前公开工具不提供预算恢复/调整动作，该状态需人类复核/决定或按当前任务边界与项目规则处理。墙钟硬阻断不可由 agent 恢复。");
       legEl.setAttribute("data-field", "budget-legacy-blocked");
       grid.appendChild(legEl);
     }
@@ -9373,7 +9377,7 @@
       var sugText = "";
       try { sugText = typeof b.suggestions === "string" ? b.suggestions : JSON.stringify(b.suggestions); } catch (error) { sugText = ""; }
       if (sugText) {
-        var sEl = h("div", "ac-inline-note", "服务端建议档位（只读，不自动放行；token 软上限由本项目负责人用 cluster_budget 自设，墙钟硬上限仍须人类）：" + (sugText.length > 200 ? sugText.slice(0, 200) + "…" : sugText));
+        var sEl = h("div", "ac-inline-note", "服务端建议档位（只读，不自动放行；token 软上限在交办时通过 boundary.maxTokens 声明，墙钟硬上限仍须人类）：" + (sugText.length > 200 ? sugText.slice(0, 200) + "…" : sugText));
         sEl.setAttribute("data-field", "budget-suggestions");
         grid.appendChild(sEl);
       }
@@ -9409,8 +9413,8 @@
     if (!form || form.campaignId !== campaign.id) return null;
     var wrap = h("div", "ac-preview ac-budget-form");
     wrap.setAttribute("data-field", "budget-form");
-    wrap.appendChild(h("div", "ac-section-title", "人类可选调整（token 软预算优先由本项目负责人用 cluster_budget 自管）"));
-    wrap.appendChild(h("div", "ac-inline-note", "本项目负责人自调 token 软上限/取消软预算/恢复历史预算阻断/停止均无需人类点击或签名。此处仅保留人类同源 POST /api/campaign/budget/adjust 的可选复核入口：通常只需在确实要调整 maxWallMs 硬墙时使用；绝对新上限+理由，墙钟降低到已耗时以下需勾选 confirmLower（token 降低不再需确认）。"));
+    wrap.appendChild(h("div", "ac-section-title", "人类可选调整（token 软上限在交办时通过 boundary.maxTokens 声明）"));
+    wrap.appendChild(h("div", "ac-inline-note", "此处保留人类同源 POST /api/campaign/budget/adjust 的可选复核入口：历史预算阻断与 token 软上限调整由人类在此复核，通常只需在确实要调整 maxWallMs 硬墙时使用；绝对新上限+理由，墙钟降低到已耗时以下需勾选 confirmLower（token 降低不再需确认）。"));
     var grid = h("div", "ac-form-grid");
     function numberField(fieldKey, label, value, placeholder, testField) {
       var f = h("label", "ac-field");
@@ -14365,7 +14369,7 @@
       return;
     }
     if (result === "unavailable") {
-      flashSeatHint(seat, "右栏不可用", "当前布局没有挂载右栏面板：用对话 /cluster 或切到带右栏的布局。");
+      flashSeatHint(seat, "右栏不可用", "当前布局没有挂载右栏面板：请从左侧「集群治理」入口打开面板，或切到带该入口的布局。");
       return;
     }
     flashSeatHint(seat, "打开失败", "打开右栏面板失败（" + String(result) + "）。");
@@ -14374,7 +14378,7 @@
   function clickSeat(seat) {
     if (seat.destroyed) return;
     if (typeof seat.open !== "function") {
-      flashSeatHint(seat, "需右栏入口", "当前宿主未提供打开回调：请从右栏页签进入，或在对话里用 /cluster。");
+      flashSeatHint(seat, "需右栏入口", "当前宿主未提供打开回调：请从左侧「集群治理」入口打开面板（或切到带该入口的布局）。");
       return;
     }
     var result = null;
@@ -15252,7 +15256,7 @@
     } catch (err) { acceptText = null; rejectText = null; }
     if (!acceptText && !rejectText) return frag;
     frag.appendChild(h("div", "ac-desk-delivery-label",
-      "带前提草稿 · 需在该任务项目负责人会话回复并由其携本条消息 id 调用 cluster_accept/cluster_reject；面板暂无验收按钮。"));
+      "带前提草稿 · 面板暂无验收按钮；草稿不会自动提交，请按当前公开流程处理。"));
     if (acceptText) {
       var acceptBox = h("div", "ac-desk-draft");
       acceptBox.appendChild(h("div", "ac-desk-draft-title", "验收通过草稿"));
@@ -16692,14 +16696,7 @@
     title.setAttribute("data-focus-key", "page-title");
     titles.appendChild(title);
     head.appendChild(titles);
-    var headActions = h("div", "ac-wb-head-actions");
-    var valuesEntry = btn("价值观", "ac-btn-sm ac-btn-primary", function () { navigate("#/values"); });
-    valuesEntry.setAttribute("data-field", "workbench-values-link");
-    valuesEntry.setAttribute("data-focus-key", "workbench-values-link");
-    valuesEntry.setAttribute("title", "查看六条价值观、编辑与自检");
-    headActions.appendChild(valuesEntry);
-    headActions.appendChild(btn("刷新", "ac-btn-sm", function () { refreshWorkbench({ quiet: false }); }));
-    head.appendChild(headActions);
+    head.appendChild(wbHeadActionsDom());
     wrap.appendChild(head);
 
     if (dock.listLoading && !dock.list) {
@@ -16802,10 +16799,27 @@
     return wrap;
   }
 
+  function wbHeadActionsDom() {
+    var headActions = h("div", "ac-wb-head-actions");
+    var resourcesEntry = btn("资源", "ac-btn-sm", function () { navigate("#/resources"); });
+    resourcesEntry.setAttribute("data-field", "workbench-resources-link");
+    resourcesEntry.setAttribute("data-focus-key", "workbench-resources-link");
+    resourcesEntry.setAttribute("title", "模型强度、角色手册、并行度、实例信息与诊断");
+    resourcesEntry.setAttribute("aria-label", "资源：模型强度、角色手册、并行度、实例信息与诊断");
+    headActions.appendChild(resourcesEntry);
+    var valuesEntry = btn("价值观", "ac-btn-sm ac-btn-primary", function () { navigate("#/values"); });
+    valuesEntry.setAttribute("data-field", "workbench-values-link");
+    valuesEntry.setAttribute("data-focus-key", "workbench-values-link");
+    valuesEntry.setAttribute("title", "查看六条价值观、编辑与自检");
+    headActions.appendChild(valuesEntry);
+    headActions.appendChild(btn("刷新", "ac-btn-sm", function () { refreshWorkbench({ quiet: false }); }));
+    return headActions;
+  }
+
   win.AgentClusterPanel = {
     mountSeat: mountSeat,
     mountDock: mountDock,
     revealSessionRow: revealSessionRow,
-    version: "0.1.0"
+    version: "0.2.0"
   };
 })(typeof window !== "undefined" ? window : undefined);

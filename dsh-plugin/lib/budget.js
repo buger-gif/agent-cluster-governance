@@ -870,7 +870,7 @@ export function budgetTripReport(campaign, nowMs) {
       "【软超预算·继续中｜不阻断】token 软预算超限只提醒本项目负责人；不阻断派发/claim、不置 blocked/paused、不产生 awaiting_human/P0、不等待用户。maxWallMs 硬墙仍有效。",
       `实时累计毛耗：tokens=${totals.grossTokens}（四桶合计 uncachedInput+cacheRead+cacheWrite+output，含 cacheRead；known 收据 ${totals.known} 笔；unknown ${totals.unknown} 笔，lower bound）；active 墙钟=${wallMs}ms`,
       `token 软上限=${tokenLimitNow === null ? "已取消" : tokenLimitNow}（软信号，不参与停批）；超限时点快照（非当前累计）tokens=${soft.spentAtTrip?.tokens ?? "未记录"}；当前超出=${Math.max(0, totals.grossTokens - (tokenLimitNow ?? totals.grossTokens))}`,
-      "本项目负责人自决入口：cluster_budget action=set 提高 / clear 取消 token 软预算 / cancel 停止；无需人类点击或签字。",
+      "token 软上限在交办时通过 boundary.maxTokens 声明；如需调整或解除历史预算阻断，请由人类在面板复核决定（当前公开工具不提供预算调整/恢复动作）。",
     ].join("\n");
   }
   const dims = b.trigger?.dims || [];
@@ -887,7 +887,7 @@ export function budgetTripReport(campaign, nowMs) {
     + `token 软超限时点快照另见 softExceeded.spentAtTrip`);
   const tiers = suggestionTiers({ maxTotalTokens: tokenLimit, maxWallMs: b.maxWallMs });
   if (tokenLimit === null) tiers.tokens = [];
-  lines.push(`建议档位（仅建议）：token 软预算可由本项目负责人用 cluster_budget set/clear 自决，无需人类点击；`
+  lines.push(`建议档位（仅建议）：token 软上限在交办时通过 boundary.maxTokens 声明，调整由人类在面板复核决定；`
     + `wall 硬上限须人类在面板提交绝对新上限：${tiers.wall.map((t) => `${t.label}→${t.maxWallMs}`).join(" / ")}`
     + (tiers.tokens.length ? `；token ${tiers.tokens.map((t) => `${t.label}→${t.maxTotalTokens}`).join(" / ")}` : ""));
   return lines.join("\n");

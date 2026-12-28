@@ -145,7 +145,7 @@ function budgetEventLines(budgetView) {
     lines.push(`预算软超限：软超预算·继续中（不阻断/不等待人类）；软上限=${soft.limit ?? "-"}；超限时点快照 tokens=${soft.spentAtTrip?.tokens ?? "未记录"}（非当前累计）；token 软预算可由项目负责人提高或取消；墙钟硬上限仍会停批`);
   }
   if (budgetView.status === "legacy_blocked") {
-    lines.push("历史预算阻断：blocked(budget_exceeded) 未自动恢复；本项目负责人可自决恢复，或调整/取消 token 软预算、停止（墙钟硬阻断不可由 agent 恢复）");
+    lines.push("历史预算阻断：blocked(budget_exceeded) 未自动恢复；当前公开工具不提供预算恢复/调整动作，需人类复核/决定（墙钟硬阻断不可由 agent 恢复）");
   }
   return lines;
 }

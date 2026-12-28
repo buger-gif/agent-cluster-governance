@@ -16,6 +16,8 @@
 
 当前实施状态、未完成项与验收口径以 [`dsh-plugin/README.md`](dsh-plugin/README.md) 与 [`docs/INDEX.md`](docs/INDEX.md) 为准；不宣称未经验收的生产可用。
 
+> **公开工具面只有四个**：`cluster_task`、`cluster_team`、`cluster_peers`、`cluster_peer_send`。仓库 `docs/specs/contracts/` 的 v3/旧契约与部分历史 runbook 中出现的其他 `cluster_*` 是历史内部工具名，不再是可调用公开面，仅作历史设计依据；现行契约以 `tool-schemas-v4.md` 与 `0045` 为准。
+
 ## 目录
 
 ```
@@ -23,7 +25,7 @@ dsh-plugin/                          插件源码、测试、SKILL、脚本与�
 docs/architecture/                   架构与通信概览
 docs/specs/contracts/                稳定接口契约（工具/状态/账本/执行）
 docs/specs/active/                   当前实施规格
-docs/implementation/runbooks/        开发、提示词卫生、SKILL 编写、发布会话等 runbook
+docs/implementation/runbooks/        开发、提示词卫生、SKILL 编写、升级回滚等 runbook
 docs/methodology/                    最终方案与长跑治理方法论
 ```
 
@@ -31,11 +33,39 @@ docs/methodology/                    最终方案与长跑治理方法论
 
 ```bash
 cd dsh-plugin
+npm install        # 仅装开发依赖 acorn，供 gate 的复杂度检查用；不改 profile
 npm test
 bash scripts/gate.sh --quick
 ```
 
-要求 Node 22+；真实宿主联调需安装 DSH。安装/升级通过 DSH 插件管理完成，不手改 profile。安装后在 Web GUI 右侧栏出现「集群治理」页签。
+`npm test` 本身不依赖开发依赖（只跑内置测试）；`scripts/gate.sh --quick` 的复杂度检查需要 `acorn`，因此干净克隆后先 `npm install`。插件运行期零第三方依赖，`npm install` 只影响 `dsh-plugin/node_modules`，不改 DSH profile。
+
+要求 Node `>=22.5`（开发/测试）；真实宿主联调需安装 DSH `0.4.0-rc.1+`（见 `dsh-plugin/package.json` 的 `engines.dsh`；旧 0.2.x 不在支持范围、未验证）。DSH `0.4.0-rc.1` 自身要求 Node `^24.22.3` 或 `>=26.13.1`。
+
+## 安装
+
+插件目前**未发布到 npm 或插件市场**，需要先 clone 本仓库，再从本地目录安装：
+
+```bash
+git clone https://github.com/buger-gif/agent-cluster-governance.git
+cd agent-cluster-governance
+```
+
+1. 准备：git、pnpm；按上面的 Node 版本要求准备 DSH `0.4.0-rc.1+`。
+2. 任选一种安装入口：
+   - **桌面端**：打开 **Plugins → Add plugin**，选择本地 `dsh-plugin/` 目录的绝对路径（例如 `<仓库绝对路径>/dsh-plugin`）。
+   - **在 DSH 里让 agent 调插件管理**：`plugin_manager action=install_bundle target=<仓库绝对路径>/dsh-plugin`。
+   - **非 Desktop 的 CLI profile**：`dsh plugin --profile <name> add <仓库绝对路径>/dsh-plugin`。
+   
+   注意：`dsh plugin --profile <name> install` 不是安装插件的命令（`install` 会透传给 pnpm install，不会新增插件依赖）；Desktop profile 也不能这样安装。不要手改 profile 文件。
+3. 安装后刷新 Web GUI，在左侧导航找到「集群治理」入口（具体位置以当前客户端为准）。
+
+升级/回滚走插件管理通道；未上架前没有自动更新。
+
+### 首次使用
+
+- **先人工标记模型强度**：至少一个模型需由人类在「集群治理」面板的「资源 → 模型强度」手动标记 tier（面板右上「资源」按钮 → 模型强度；路径以当前客户端为准）。插件不会按模型名自动推断能力；未标记时自动选型 fail-closed，任务会 `blocked`（强度未标记）。
+- 其余可选配置以当前面板与 `docs/specs/contracts/` 为准；模型强度与角色手册是实例级共享配置。
 
 ## 方法论（核心文档）
 
@@ -44,11 +74,11 @@ bash scripts/gate.sh --quick
 - [提示词卫生](docs/implementation/runbooks/skill-hygiene.md) 与 [开发流程](docs/implementation/runbooks/development-workflow.md)。
 - [提醒与催办机制维护](docs/implementation/runbooks/reminder-mechanisms.md)：在岗提醒、负责人自检、压缩后复习、入箱留存与维护检查单。
 - [Agent 集群治理最终方案](docs/methodology/agent-cluster-final-plan.md)。
-- 安装后运行期可达的参考（随 skill 安装，不默认注入）：`reference/full-manual.md` 索引 → `mapreduce.md`、`agent-scheduling.md`、`skill-steward.md`、`project-skill-authoring.md`、`prompt-hygiene-and-bench.md`、`project-owner-ops.md`；仓库 runbook 为完整维护版。
+- 安装后运行期可达的参考（随 skill 安装，不默认注入）：`reference/full-manual.md` 索引 → `mapreduce.md`、`agent-scheduling.md`、`skill-steward.md`、`project-skill-authoring.md`、`prompt-hygiene-and-bench.md`、`project-owner-ops.md`；公开快照的 `docs/implementation/runbooks/` 保留运行/维护 runbook 与契约，但不含内部进度、验收日志、审阅台账与历史规格。
 
 - [Agent-native 故事、排期与估算](docs/implementation/runbooks/agent-native-planning-and-scheduling.md)：人类委托人不估工时，排期/估算由 Agent 用机器时间、预算、并发与依赖负责。
 
 ## 许可与协作
 
-MIT License（见 `LICENSE`）；贡献见 `CONTRIBUTING.md`；漏洞报告见 `SECURITY.md`。
+MIT License（见 `LICENSE`）；部分适配代码来自 cyber-im-avatar，见 `NOTICE`。贡献见 `CONTRIBUTING.md`；漏洞报告见 `SECURITY.md`。
 本仓库为公开快照：不包含内部运行报告、日志、私有工作笔记与真实业务数据；测试中的路径、域名均为示例值。

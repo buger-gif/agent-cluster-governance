@@ -16,6 +16,7 @@ import {
   narrowTaskParameters,
 } from "../lib/role-tool-profile.js";
 import { ROLE_RULES } from "../lib/role-rules.js";
+import { compactTaskDescriptions } from "../lib/role-tool-descriptions.js";
 import {
   EMERGENCY_DENY_BY_PROFILE,
   mustHideProbesFor,
@@ -105,6 +106,47 @@ test("Owner 窄 schema 实测 ≤6500、契约写到同一实测值；projectOwn
 
   assert.ok(CONTRACT_V4.includes(`${measured}/6500`), `契约 v4 应记录当前 Owner 窄 schema ${measured}/6500`);
   assert.doesNotMatch(CONTRACT_V4, /8352|8500/, "契约 v4 不得残留旧预算数字");
+});
+
+test("cluster_task boundary.writeScope 用本地任务写域说明，顶层 writeScope 保留跨区特殊临时会话语义", () => {
+  const hygieneInput = loadRepoHygieneInput(PLUGIN_ROOT);
+  const base = hygieneInput.tools.find((tool) => tool.name === "cluster_task").parameters;
+  const owner = narrowTaskParameters(base, ROLE_RULES.projectOwner.task, "projectOwner");
+  const nested = owner.properties.boundary.properties.writeScope;
+  assert.ok(nested && typeof nested.description === "string", "Owner schema 应含 boundary.writeScope 描述");
+  assert.match(nested.description, /本地|任务/, "boundary.writeScope 应说明本地任务写域");
+  assert.match(nested.description, /只读/, "boundary.writeScope 应保留省略即只读语义");
+  assert.doesNotMatch(nested.description, /仅跨区特殊临时会话/, "普通本地写任务不得被误标为跨区临时会话");
+  assert.match(owner.properties.writeScope.description, /仅跨区特殊临时会话/, "顶层 writeScope 仍是跨区特殊临时会话写域");
+  assert.match(owner.properties.writeScope.description, /只读/);
+  assert.match(owner.properties.boundary.description, /任务边界/);
+  assert.match(owner.properties.boundary.description, /workerLimit/);
+
+  // 递归保持 parentKey：properties 子项继承父键，oneOf/allOf/anyOf/items 保持当前字段上下文。
+  const nestedBranches = compactTaskDescriptions({
+    type: "object",
+    properties: {
+      boundary: {
+        type: "object",
+        properties: {
+          writeScope: {
+            description: "旧说明",
+            oneOf: [{ type: "string", description: "旧说明" }],
+            allOf: [{ description: "旧说明" }],
+            anyOf: [{ description: "旧说明" }],
+            items: { description: "旧说明" },
+          },
+        },
+      },
+      writeScope: { description: "旧说明" },
+    },
+  }, "root");
+  const nestedScope = nestedBranches.properties.boundary.properties.writeScope;
+  for (const desc of [nestedScope.description, nestedScope.oneOf[0].description, nestedScope.allOf[0].description, nestedScope.anyOf[0].description, nestedScope.items.description]) {
+    assert.match(desc, /本地任务写域/);
+    assert.doesNotMatch(desc, /仅跨区特殊临时会话/);
+  }
+  assert.match(nestedBranches.properties.writeScope.description, /仅跨区特殊临时会话/);
 });
 
 test("SKILL / mapreduce / lead 的规则引用与 northStar 口径：reduce 只交证据，primary Owner 写 northStar；非 Owner 不加载 skill", () => {

@@ -736,6 +736,19 @@ describe("0044 S1 项目工作台：真实面板源码 + 最小 DOM 的真实渲
     assert.equal(valuesEntry.textContent, "价值观");
     assert.match(valuesEntry.className, /ac-btn-primary/);
     assert.equal(valuesEntry.getAttribute("data-focus-key"), "workbench-values-link");
+    const resourcesEntry = root.querySelector('[data-field="workbench-resources-link"]');
+    assert.ok(resourcesEntry, "项目工作台页头必须有资源入口");
+    assert.equal(resourcesEntry.tagName, "BUTTON", "资源入口用原生按钮，键盘可操作");
+    assert.equal(resourcesEntry.textContent, "资源");
+    assert.match(resourcesEntry.className, /ac-btn-sm/);
+    assert.equal(resourcesEntry.getAttribute("data-focus-key"), "workbench-resources-link");
+    assert.match(resourcesEntry.getAttribute("title"), /模型强度、角色手册、并行度、实例信息与诊断/);
+    assert.match(resourcesEntry.getAttribute("aria-label"), /资源：模型强度/);
+    assert.deepEqual(
+      root.querySelector(".ac-wb-head-actions").querySelectorAll("button").map((el) => el.textContent),
+      ["资源", "价值观", "刷新"],
+      "页头顺序：资源、价值观、刷新，价值观保持主按钮",
+    );
     assert.equal(root.querySelectorAll(".ac-wb-link").some((el) => el.getAttribute("href") === "#/values"), false);
     assert.equal(root.textContent.includes("运行信息与诊断"), false);
     assert.equal(root.querySelector('a[href="#/values"]'), null, "入口是按钮，不恢复旧价值观锚点");
@@ -874,6 +887,27 @@ describe("0044 S1 项目工作台：真实面板源码 + 最小 DOM 的真实渲
     assert.ok(root.querySelector('[data-field="workbench-values-link"]'), "返回后页头价值观入口仍可达");
     assert.equal(root.querySelector('[data-field="values-page"]'), null);
     assert.equal(root.querySelectorAll(".ac-tab[data-zone]").length, 0);
+    dispose();
+  });
+
+  test("页头资源按钮进入现有资源页（模型强度），不复活旧一级页签或旧锚点", async () => {
+    const { win, root, dispose } = mountWorkbench();
+    await flushMicrotasks();
+    assert.equal(win.location.hash, "#/projects");
+    const entry = root.querySelector('[data-field="workbench-resources-link"]');
+    assert.ok(entry, "项目工作台页头必须有资源入口");
+    assert.equal(entry.tagName, "BUTTON");
+    assert.equal(root.querySelector('a[href="#/resources"]'), null, "资源入口用原生按钮，不恢复旧锚点");
+    clickNode(entry);
+    await flushMicrotasks();
+    assert.equal(win.location.hash, "#/resources", "点击资源入口直达现有资源路由");
+    const modelsTab = root.querySelector('[data-sec="models"]');
+    assert.ok(modelsTab, "资源页默认落在模型强度页签");
+    assert.equal(modelsTab.getAttribute("aria-current"), "true");
+    assert.equal(root.querySelector('[data-field="workbench"]'), null, "资源页不与项目工作台叠渲染");
+    assert.equal(root.querySelectorAll(".ac-tab[data-zone]").length, 0, "进入资源页不复活旧三页签");
+    assert.equal(root.querySelector('a[href="#/resources"]'), null, "资源页内不恢复旧锚点");
+    assert.ok(root.textContent.includes("模型强度（按模型覆盖）"), "资源页首屏可见模型强度");
     dispose();
   });
 

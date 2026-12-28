@@ -1,6 +1,6 @@
 # Revisions v3 契约（plan / execution revision 与 grant 覆盖证明）
 
-- 状态：active（阶段1 W1 A3 交付，spec 0003 §5.3 / §6.5）
+- 状态：active（现行实现）
 - 实现：`dsh-plugin/lib/revisions.js`（`planRevisionOf` / `executionRevisionOf` / `policyHash` / `manualSetHash` / `workspaceBindingsHash` / `grantScopeProof` / `invalidationFor`）
 - 测试：`dsh-plugin/tests/revisions.test.js`（16 条）
 - 依赖：零第三方依赖，ESM；只 import `node:crypto` 与 `../lib/ledger.js` 的 `canonicalJson` / `sha256`
@@ -59,7 +59,7 @@ planRevisionOf(plan) =
 
 ## 4. execution revision
 
-严格按 spec 0003 §5.3：
+严格执行以下绑定规则：
 
 ```js
 executionRevisionOf({planRevision, constraintRevision, manualSetHash, policyHash, workspaceBindingsHash}) =
@@ -244,8 +244,9 @@ invalidationFor(onChange, nodeStatus) -> "none" | "stale" | "retry" | "reapprove
 7. **hash 中的数组顺序**：`planRevisionOf` 的 units 顺序与 unit 内数组顺序参与 hash；`manualSetHash` / 数组形态 `workspaceBindingsHash` 则显式排序去重。二者语义不同，不要互相套用。
 8. **未实现**：本模块只做证明与 hash，不生成 grant、不校验签名、不写账本；grant 的签发/存储/审计属于 actor/server 层。
 
-## W69–W71 补充（2026-12-18）：W71 已合 main 的 plan revision 追加可选审计字段（additive）
+## 附：plan revision 可选审计字段（additive）
 
-- **W69/W70（main `628e1ce`）与最终合流**：W71 前本模块未改；最终 main `62eb2cb` 的 `planRevisionOf` 基础 payload 仍为旧字段，另经 `planAuditFields` 追加可选审计字段；`executionRevisionOf` 字段仍严格 5 个（`planRevision,constraintRevision,manualSetHash,policyHash,workspaceBindingsHash`），审计字段经 `planRevision` 传递影响 `executionRevision`，不新增字段；`engine.refreshRevisions` 重算 planRevision 同源展开 `planAuditFields(campaign.plan)`，旧快照无字段哈希不变；W70-1/W70-2 的新状态字段不进入 revision。
-- **W71（已合 main：核心 `c1232f7`、收尾 `7908b8a`；最终 `62eb2cb`）**：plan revision payload 追加**可选**字段 `preset`（`plan.preset` 对象）、`defaultsVersion`、`canary`（`plan.canary` 对象）、`defaultsApplied`、`maxFixRoundsSource`、`budget`（`plan.budget` 对象）；仅当计划存在该字段（新计划/带 preset）才写入 payload，旧计划/旧快照缺字段不补写、哈希与旧语义不变；字段经 `optionalJson`/`optionalString` 校验，类型非法 fail-closed；`planAuditFields(plan)` 返回可选键（缺省/undefined 不产生键）：`schemaVersion`（正整数）、`preset`、`defaultsVersion`、`canary`、`defaultsApplied`、`maxFixRoundsSource`、`budget`（`plan.budget` 审计快照）、`capacity`、`policy`、`verify`（boolean）、`maxFixRounds`（整数）。`plan.defaultsVersion`、`plan.preset`、`plan.canary`、`plan.defaultsApplied`、`plan.maxFixRoundsSource` 由 planner 仅对新计划/带 preset 物化（见 `plan-v3.md`）。**`plan.budget` 最终语义：`planner.freezeBudget` 严格校验冻结到 `campaign.budget` 后，取独立审计快照 `{...budgetResult.budget}` 存 `plan.budget` 并进入 revision（运行期 `campaign.budget.frozenAt` 等推进不污染 revision）；非法输入不落 `plan.budget`；预算分档/收据/latch 以 W70-3 为准**。旧 grant/revision 绑定/严格真子集规则与 §9 设计决定全部不变。
-- **W87**：不改变 plan revision payload/哈希；预算调额/取消/恢复/软超限/硬触顶只写账本事件与 `campaign.budget` 状态（见 `ledger-events.md`、`state-files.md`），`plan.budget` 审计快照保持冻结时值。
+- `planRevisionOf` 基础 payload 保持旧字段，另经 `planAuditFields` 追加可选审计字段；`executionRevisionOf` 字段仍严格 5 个（`planRevision,constraintRevision,manualSetHash,policyHash,workspaceBindingsHash`），审计字段经 `planRevision` 传递影响 `executionRevision`，不新增字段；`engine.refreshRevisions` 重算 planRevision 同源展开 `planAuditFields(campaign.plan)`，旧快照无字段哈希不变；状态类新字段不进入 revision。
+- plan revision payload 追加**可选**字段 `preset`（`plan.preset` 对象）、`defaultsVersion`、`canary`（`plan.canary` 对象）、`defaultsApplied`、`maxFixRoundsSource`、`budget`（`plan.budget` 对象）；仅当计划存在该字段（新计划/带 preset）才写入 payload，旧计划/旧快照缺字段不补写、哈希与旧语义不变；字段经 `optionalJson`/`optionalString` 校验，类型非法 fail-closed；`planAuditFields(plan)` 返回可选键（缺省/undefined 不产生键）：`schemaVersion`（正整数）、`preset`、`defaultsVersion`、`canary`、`defaultsApplied`、`maxFixRoundsSource`、`budget`（`plan.budget` 审计快照）、`capacity`、`policy`、`verify`（boolean）、`maxFixRounds`（整数）。`plan.defaultsVersion`、`plan.preset`、`plan.canary`、`plan.defaultsApplied`、`plan.maxFixRoundsSource` 由 planner 仅对新计划/带 preset 物化（见 `plan-v3.md`）。
+- **`plan.budget` 语义**：`planner.freezeBudget` 严格校验冻结到 `campaign.budget` 后，取独立审计快照 `{...budgetResult.budget}` 存 `plan.budget` 并进入 revision（运行期 `campaign.budget.frozenAt` 等推进不污染 revision）；非法输入不落 `plan.budget`；预算分档/收据/硬上限以 `ledger-events.md` 与 `state-files.md` 为准。旧 grant/revision 绑定/严格真子集规则与 §9 设计决定全部不变。
+- **预算调额/取消/恢复/软超限/硬触顶**：不改变 plan revision payload/哈希，只写账本事件与 `campaign.budget` 状态（见 `ledger-events.md`、`state-files.md`），`plan.budget` 审计快照保持冻结时值。

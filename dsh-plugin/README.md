@@ -2,7 +2,7 @@
 
 《Agent 集群治理最终方案》的 DSH 插件实现：**人类只交代目标和关键边界，项目负责人调度，各角色会话执行，证据与账本留痕**。
 
-当前任务主链路沿用 [0045 — 原生项目工作台与简单任务流](../docs/specs/active/0045-native-project-workbench.md)；角色工具面、上下文与模型/团队入参规则按 0046 与 0047 的覆盖条款（见 `docs/specs/contracts/tool-schemas-v4.md`）。0045/0046 均未完成最终人类验收；未接通或未验收能力不写成已验收，实际行为以当前工具 schema 与实测为准。
+当前任务主链路沿用 [0045 — 原生项目工作台与简单任务流](../docs/specs/active/0045-native-project-workbench.md)；公开工具契约见 `docs/specs/contracts/tool-schemas-v4.md`。0045 未完成最终人类验收；未接通或未验收能力不写成已验收，实际行为以当前工具 schema 与实测为准。
 
 > 对外称谓统一为「项目负责人」；`projectOwner` 等内部标识仅为兼容与审计保留，不是对人类的称谓。
 
@@ -31,13 +31,28 @@
 
 ## 安装
 
+插件**未发布到 npm 或插件市场**；请先 clone 仓库，再从本地 `dsh-plugin/` 目录安装：
+
 ```bash
-# 在 dsh 实例所在的 profile 里（profile 目录内 package.json 声明依赖）
-dsh plugin --profile <name> install
-# 或直接用 plugin_manager 安装绝对目录
+git clone https://github.com/buger-gif/agent-cluster-governance.git
+cd agent-cluster-governance
 ```
 
-安装后在 Web GUI 右侧栏出现「集群治理」页签，侧边栏底部出现入口胶囊；安装/升级/回滚只走 `plugin_manager`，不手改 profile 或产物。常规使用无需额外配置；可选配置键以 `dsh-plugin/lib/index.js` 的 `RUNTIME_CONFIG_KEYS` 为准，`stateDir` 默认 `<DSH_HOME>/storages/agent-cluster`。
+前置要求：
+
+- DSH `0.4.0-rc.1` 及以上（`package.json` 的 `engines.dsh`）。
+- 运行宿主的 Node 版本以 DSH 安装说明为准；插件开发/测试要求 Node `>=22.5`（`engines.node`）。
+- 运行期零第三方依赖（仅使用 Node 内置模块与 DSH 宿主服务）。
+
+从本地目录安装（任选其一）：
+
+- **Desktop**：打开 **Plugins → Add plugin**，选择本地 `dsh-plugin/` 目录。
+- **在 DSH 中**：调用 `plugin_manager action=install_bundle target=<绝对路径>/dsh-plugin`。
+- **非 Desktop 的 CLI**：`dsh plugin --profile <name> add <绝对路径>/dsh-plugin`。Desktop profile 由 Electron 独占，不能使用 CLI 安装。
+
+不要使用 `dsh plugin --profile <name>` 的 `install` 子命令：DSH 会把 `install` 透传给 pnpm install，不会把插件加入 profile 依赖。
+
+安装后 Web GUI 出现「集群治理」入口（当前布局：左侧「全局面板」→「集群治理」；具体以当前客户端为准）。安装/升级/回滚只走上述官方安装通道，不手改 profile 或产物。首次使用需由人类在面板「资源 → 模型强度」手动标记至少一个可用模型的强度；未标记模型不参与自动选型。其余常规使用无需额外配置；可选配置键以 `dsh-plugin/lib/index.js` 的 `RUNTIME_CONFIG_KEYS` 为准，`stateDir` 默认 `<DSH_HOME>/storages/agent-cluster`。
 
 ## 面板与状态
 
@@ -48,12 +63,15 @@ dsh plugin --profile <name> install
 
 ```bash
 cd dsh-plugin
-npm test                    # node --test tests/*.test.js（用例数以当前输出为准）
+npm install                 # 仅安装开发依赖 acorn（供 gate 复杂度检查），不是安装插件到 profile
+npm test                    # node --test tests/*.test.js（用例数以当前输出为准）；不依赖 devDependencies
 npm run build               # 将 web/panel.js 内联进 lib/client.js
-npm run gate                # 语法 + 产物一致性 + 技能卫生体检 + 单测 + 清单
+bash scripts/gate.sh --quick  # 语法 + 产物一致性 + 技能卫生体检 + 复杂度 + 文档链接 + 单测 + 清单
 ```
 
-`gate.sh --quick` 在单测前自动运行 `node scripts/check_skill_hygiene.js`（版本链/术语/关键语义/体量预算），任一项失败即阻断；发布/热加载前还须按 `docs/implementation/runbooks/skill-hygiene.md` 独立审阅并登记台账。本轮文档不固化历史测试计数；测试与门禁是否通过以当前实际输出为准。
+干净克隆后先执行 `npm install` 再跑 gate：复杂度检查需要 devDependency `acorn`；该命令只安装开发依赖，不是把插件安装进 DSH profile（插件安装见上一节）。`npm test` 本身不依赖 devDependencies。
+
+`gate.sh --quick` 在单测前自动运行 `node scripts/check_skill_hygiene.js`（版本链/术语/关键语义/体量预算），任一项失败即阻断；改提示词/SKILL 前按 `docs/implementation/runbooks/skill-hygiene.md` 做独立审阅；本快照不含内部审阅台账。本轮文档不固化历史测试计数；测试与门禁是否通过以当前实际输出为准。
 
 ## 文档入口
 
@@ -75,7 +93,7 @@ npm run gate                # 语法 + 产物一致性 + 技能卫生体检 + �
 
 ## 许可
 
-MIT（见仓库根 `LICENSE`）。
+MIT（见仓库根 `LICENSE`）。代码改编自 cyber-im-avatar 的第三方归属与完整 MIT 许可正文见仓库根 `NOTICE`（同随包 `dsh-plugin/NOTICE`）。
 
 ## 安装后的 skill 参考（按需，不默认注入）
 
@@ -88,7 +106,7 @@ MIT（见仓库根 `LICENSE`）。
 - `prompt-hygiene-and-bench.md`：提示词卫生与 bench
 - `project-owner-ops.md`：负责人交接/经营报告/协作/规则包
 
-仓库 `docs/implementation/runbooks/` 为完整维护版；安装后的 Agent 只依赖已装 SKILL、reference 与按角色注入的手册。
+公开仓库包含运行/维护 runbook（`docs/implementation/runbooks/`）；内部进度、验收记录与审阅台账不随公开快照导出。安装后的 Agent 只依赖已装 SKILL、reference 与按角色注入的手册。
 
 ## 威胁模型与“真人签字”的真实含义
 

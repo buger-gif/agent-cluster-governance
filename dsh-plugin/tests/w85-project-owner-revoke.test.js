@@ -646,6 +646,12 @@ test("W85 panel: 在正常项目负责人详情页与旧名册卡接入二次确
   assert.match(panel, /appendIf\(card, renderProjectOwnerRosterManagement\(workspace\)\);/);
   assert.match(panel, /api\("\/api\/projectOwners\/revoke", \{ method: "POST", body: body \}\)/);
   assert.match(panel, /dock\.projectOwnerRevokeConfirm = null;\s*dock\.projectOwnerRevokeReason = "";/);
+  for (const text of [panel, client]) {
+    assert.ok(text.includes("新项目负责人请在目标工作区的新会话里发起合法的 cluster_task action=plan/start（该工作区无 active primary 时自动认领 primary）"), "应给出当前公开面可执行的接任路径");
+    assert.ok(text.includes("已有未终态任务的 supervisor 绑定不会自动转移；如需继续/换绑，请走当前交接流程或由人类按现行流程处理（当前公开工具面不提供逐单换绑动作）。"), "应如实说明既有任务绑定与换绑边界");
+    assert.equal(text.includes("cluster_projectOwner_ensure"), false, "不得再指向已退出的旧工具");
+    assert.equal(text.includes("cluster_control"), false, "不得再指向已退出的旧工具");
+  }
   assert.equal(panel.includes("如需转移用既有 cluster_control action=reassign"), false, "不得暗示接任新项目负责人可自行 reassign");
   assert.equal(panel.includes("请用既有 cluster_control action=reassign"), false, "不得把 reassign 交给无权的新项目负责人");
 });

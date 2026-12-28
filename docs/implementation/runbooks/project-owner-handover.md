@@ -1,8 +1,8 @@
-# 项目负责人交接与经营仪式 runbook（W86）
+# 项目负责人交接与经营仪式 runbook
 > 安装后按需版：`dsh-plugin/skill/agent-cluster/reference/project-owner-ops.md`（随 skill 安装，已装 Agent 可按需读取）；本文件为完整/维护者版。
 
 > 文档纪律/方法论，**不是**自动扩权、硬闸门、新平台或新定时器。无新工具、DB、环境变量。
-> 配合 SKILL v21 §0.2、§3、§7.1 与 `cluster_projectOwner_ensure` 回执的只读 `operatingChecklist` 使用。
+> 配合 `agent-cluster` SKILL、项目工作台与项目负责人登记流程使用；具体工具动作以当前 `role-tool-profile.js` 与公开工具契约为准。
 
 ## 一、接管前（交班人）
 - 写清交接件：身份（primary/temp）、冻结分母与 `as_of`、授权/停工边界、owner 通讯录与默认路由、top3 风险/逾期、下次节拍。
@@ -10,7 +10,7 @@
 - 交接不是复制结论：接任人必须用现成工具/账本/结构化投影重核现状，不盲抄旧 HANDOVER。
 
 ## 二、上岗 15 分钟六槽对账（新 primary/temp 上岗后 15 分钟内发首个对账单，向人类委托人 ≤10 行）
-1. **身份**：我是 primary/temp（scope/TTL）；当前名册（`cluster_projectOwner_list`）与旧 primary 状态、撤销路径。若旧 primary 已交接待换：由人类委托人在插件面板【项目负责人名册身份管理】点“撤销/更任旧项目负责人”（**只释放名册身份、不删会话**），随后重新 `cluster_projectOwner_ensure primary` 转正；`cluster_projectOwner_route` 仅用于旧 primary 仍实际在岗、需项目负责人↔项目负责人。
+1. **身份**：我是 primary/temp（scope/TTL）；当前项目负责人名册与旧 primary 状态。若旧 primary 已交接待换：由人类委托人在插件面板【项目负责人名册身份管理】点“撤销/更任旧项目负责人”（**只释放名册身份、不删会话**），再由新负责人按当前项目流程接管；项目负责人↔项目负责人协作只走 `cluster_peer_send` 与受限目录。
 2. **冻结口径**：目标分母 → 已到层 → 已确证 → 缺口，标 `as_of` 与数据来源（账本/结构化投影/回执）。
 3. **授权与停工边界**：可逆自主范围；需签字项；禁改线；当前停工/等待项及影响线。
 4. **owner 通讯录 + 默认路由**：基建/共享方法 → 对应 owner（如 infra）；质量口径 → QA/审计；业务 → 该线 owner；不可逆/红线 → 项目负责人 → 人类委托人。按项目实际填写，不写死名单。
@@ -39,10 +39,10 @@
 ## 五、固化候选四列（同型重复 ≥2 次或人类委托人明确纠正，当轮入账）
 | 编号 | 触发（日期+短句+第 N 次） | 判定层（一次性/项目规则/通用） | owner + 复核日 + 状态 |
 | --- | --- | --- | --- |
-- 目标落**项目规则包 / skill / manual**，不是继续催个人；通用元规则才进常驻/角色层（复用 W81-A）。
-- 方向/方法/手册冲突是项目负责人职责：明确纠偏或入固化候选；每节点只看 3 行/≤3 分钟；`cluster_manual save` 不写项目规则。
+- 目标落**项目规则包 / skill / manual**，不是继续催个人；通用元规则才进常驻/角色层（见 `project-owner-collaboration-and-internalization.md`）。
+- 方向/方法/手册冲突是项目负责人职责：明确纠偏或入固化候选；每节点只看 3 行/≤3 分钟；内置手册不用于写项目规则。
 
 ## 六、开工 / 长跑 / 收口自检
-- **开工**：读 AGENTS/宪章 → 复核 `charter.json` → `cluster_observe`/`cluster_projectOwner_list` → `cluster_projectOwner_ensure` → 15 分钟六槽对账。
+- **开工**：读 AGENTS/宪章 → 复核 `charter.json` → 面板/`cluster_task list` 读取项目与名册现状 → 15 分钟六槽对账。
 - **长跑**：只报五段式；>3 分钟派给 owner；每节拍核证据/漏斗 `as_of`；blocked_exec 不算终态，未验证≠clean，新 clean/已确认抽查证据；无产出超窗先反思换法。
-- **收口**：按 §19 完成四要素（证据/残留/下一动作与负责人/ETA）；`completed`≠`accepted`，`delivered` 仍待人类委托人 `cluster_accept`；`verify:false` 只写「自验完成·非独立验收」。
+- **收口**：按完成四要素（证据/残留/下一动作与负责人/ETA）；`verified`、`completed` 与真人 `accepted` 分开，`delivered` 仍待独立复核与必要的人类验收；`verify:false` 只写「自验完成·非独立验收」。

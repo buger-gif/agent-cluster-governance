@@ -31,7 +31,7 @@
 
 | 键 | 默认 | 校验/说明 |
 | --- | --- | --- |
-| `version` | `"0.1.0"` | 非空字符串，进快照 |
+| `version` | `"0.2.0"` | 非空字符串，进快照 |
 | `stateDir` | `null` | `null` 时解析为 `<DSH_HOME 或 ~/.dsh>/storages/agent-cluster`；显式值原样作为运行期根 |
 | `instanceId` | `"default"` | 优先级：显式 config > 环境变量 `DSH_AGENT_CLUSTER_INSTANCE` > `default`；`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` |
 | `strictEnvelope` | `true` | 真实宿主默认开启严格 ResultEnvelope + actualModel 回执；关闭只能显式配置 |

@@ -32,6 +32,15 @@ describe("构建契约：panel-model 投影层挂载与防御", () => {
     assert.doesNotMatch(source, /^\s*export\s/m);
     assert.match(source, /\(typeof window !== "undefined" \? window : undefined\)/);
   });
+
+  test("旧工具/命令文案清零：面板不再指向已退出公开面的工具或 /cluster 命令", () => {
+    for (const retired of ["cluster_projectOwner_ensure", "cluster_control", "cluster_budget", "cluster_accept", "cluster_reject"]) {
+      assert.equal(source.includes(retired), false, "panel.js 不得再出现旧工具名：" + retired);
+    }
+    assert.equal(/\/cluster\b/.test(source), false, "panel.js 不得再出现 /cluster 命令");
+    assert.match(source, /data-field", "workbench-resources-link"/);
+    assert.match(source, /title", "模型强度、角色手册、并行度、实例信息与诊断"/);
+  });
 });
 
 // ===========================================================================
@@ -321,9 +330,7 @@ describe("W61 新行为集成：组织页 / 项目负责人详情 / 末端工作
       if (tag === "STYLE" || tag === "SCRIPT") return;
       const texts = [String(el._text || ""), el.getAttribute("title"), el.getAttribute("aria-label")].filter(Boolean);
       for (const text of texts) {
-        // W85：公开工具名 cluster_projectOwner_ensure 是操作指引，不是 projectOwner_<id> 原始名册 ID；只对此精确名称做豁免。
-        const privacyText = String(text).replaceAll("cluster_projectOwner_ensure", "");
-        assert.equal(/session-[A-Za-z0-9_-]/.test(privacyText) || /projectOwner_[A-Za-z0-9_-]/.test(privacyText) || /c2026[A-Za-z0-9_-]/.test(privacyText), false, where + " 暴露了原始内部 ID 文本：" + text.slice(0, 120));
+        assert.equal(/session-[A-Za-z0-9_-]/.test(text) || /projectOwner_[A-Za-z0-9_-]/.test(text) || /c2026[A-Za-z0-9_-]/.test(text), false, where + " 暴露了原始内部 ID 文本：" + text.slice(0, 120));
         for (const rawId of rawIds) {
           assert.equal(text.includes(rawId), false, where + " 暴露了内部 ID " + rawId + "：" + text.slice(0, 120));
         }
@@ -4003,7 +4010,7 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
     assert.equal(q.querySelectorAll("textarea, input").length, 0);
     // accept：看证据/回项目负责人会话、通过拒绝草稿、原因输入；无自动验收按钮
     const acc = w65Card(root, "dk-live-acc");
-    assert.ok(acc.textContent.includes("带前提草稿 · 需在该任务项目负责人会话回复并由其携本条消息 id 调用 cluster_accept/cluster_reject；面板暂无验收按钮"));
+    assert.ok(acc.textContent.includes("带前提草稿 · 面板暂无验收按钮；草稿不会自动提交，请按当前公开流程处理。"));
     const accPres = acc.querySelectorAll("pre.ac-desk-reply");
     assert.equal(accPres[0].textContent, "验收通过 c-del。");
     assert.equal(accPres[1].textContent, "拒收 c-del。原因：（请补充）");
@@ -4395,7 +4402,7 @@ describe("W65A 用户案头（真实 DOM：首屏/四桶/复制/确认/时间线
     assert.equal(w65Notice(h.root), "已复制，请粘贴回项目负责人会话");
     // 继续保留可复制：成功重绘后新卡片仍在，带前提标签仍在
     acc = w65Card(h.root, "dk-live-acc");
-    assert.ok(w65VisibleText(acc).includes("带前提草稿 · 需在该任务项目负责人会话回复并由其携本条消息 id 调用 cluster_accept/cluster_reject；面板暂无验收按钮"));
+    assert.ok(w65VisibleText(acc).includes("带前提草稿 · 面板暂无验收按钮；草稿不会自动提交，请按当前公开流程处理。"));
     let input = acc.querySelector("input");
     w65Input(input, "预算超支\n需复盘");
     acc = w65Card(h.root, "dk-live-acc");
@@ -5170,7 +5177,8 @@ describe("W70/W71 面板补线：当前阻断/验收态、归档/放弃/解除�
       assert.match(softEl.textContent, /继续中/);
       assert.match(softEl.textContent, /1,?100/);
       assert.match(softEl.textContent, /1,800|1800/);
-      assert.match(softEl.textContent, /cluster_budget/);
+      assert.match(softEl.textContent, /boundary\.maxTokens/);
+      assert.doesNotMatch(softEl.textContent, /cluster_budget/);
       assert.match(section.querySelector('[data-field="budget-basis"]').textContent, /实时累计毛耗/);
       assert.match(section.querySelector('[data-field="budget-basis"]').textContent, /cacheRead/);
       assert.ok(section.querySelector('[data-field="budget-unknown"]'), "unknown 回执应如实提示");
@@ -5266,7 +5274,7 @@ describe("W70/W71 面板补线：当前阻断/验收态、归档/放弃/解除�
     } finally { h.dispose(); }
   });
 
-  test("W87 面板预算：soft_exceeded 标软超预算·继续中且不显示停批；legacy_blocked 提示本项目负责人自决恢复（不误称已恢复）", async () => {
+  test("W87 面板预算：soft_exceeded 标软超预算·继续中且不显示停批；legacy_blocked 诚实提示未自动恢复且需人类处理", async () => {
     const h = mountW70();
     try {
       await enterTaskDetail(h, {
@@ -5295,7 +5303,8 @@ describe("W70/W71 面板补线：当前阻断/验收态、归档/放弃/解除�
       assert.match(soft.textContent, /不阻断/);
       assert.match(soft.textContent, /1,?100/);
       assert.match(soft.textContent, /1,800|1800/);
-      assert.match(soft.textContent, /cluster_budget/);
+      assert.match(soft.textContent, /boundary\.maxTokens/);
+      assert.doesNotMatch(soft.textContent, /cluster_budget/);
       assert.equal(section.querySelector('[data-field="budget-exceeded"]'), null, "token 软超限不得显示为预算触顶/停批");
       assert.match(section.querySelector('[data-field="budget-spent"]').textContent, /实时累计毛耗/);
       assert.match(section.querySelector('[data-field="budget-basis"]').textContent, /含 cacheRead/);
@@ -5315,8 +5324,9 @@ describe("W70/W71 面板补线：当前阻断/验收态、归档/放弃/解除�
       const legacy = blockedSection.querySelector('[data-field="budget-legacy-blocked"]');
       assert.ok(legacy);
       assert.match(legacy.textContent, /未自动恢复/);
-      assert.match(legacy.textContent, /action=resume/);
-      assert.match(legacy.textContent, /本项目负责人/);
+      assert.match(legacy.textContent, /公开工具不提供预算恢复/);
+      assert.match(legacy.textContent, /需人类复核/);
+      assert.doesNotMatch(legacy.textContent, /cluster_budget|action=resume/);
       assert.equal(blockedSection.querySelector('[data-field="budget-exceeded"]'), null, "历史 token-only blocked 不得误报为硬墙触顶");
     } finally { h.dispose(); }
   });
@@ -5679,6 +5689,21 @@ describe("0045 S1 项目工作台 IA：无旧抬头/三页签/底部入口、项
       assert.match(valuesEntry.className, /ac-btn-primary/);
       assert.equal(valuesEntry.getAttribute("title"), "查看六条价值观、编辑与自检");
       assert.equal(valuesEntry.getAttribute("data-focus-key"), "workbench-values-link");
+      const resourcesEntry = h.root.querySelector('[data-field="workbench-resources-link"]');
+      assert.ok(resourcesEntry, "页头必须有可见的资源入口（模型强度、手册、并行度、实例与诊断）");
+      assert.equal(resourcesEntry.tagName, "BUTTON", "资源入口为原生按钮，键盘可用");
+      assert.equal(resourcesEntry.textContent, "资源");
+      assert.match(resourcesEntry.className, /ac-btn-sm/);
+      assert.doesNotMatch(resourcesEntry.className, /ac-btn-primary/, "价值观保持主按钮");
+      assert.equal(resourcesEntry.getAttribute("data-focus-key"), "workbench-resources-link");
+      assert.match(resourcesEntry.getAttribute("title"), /模型强度/);
+      assert.match(resourcesEntry.getAttribute("title"), /角色手册/);
+      assert.match(resourcesEntry.getAttribute("title"), /并行度/);
+      assert.match(resourcesEntry.getAttribute("title"), /实例信息/);
+      assert.match(resourcesEntry.getAttribute("title"), /诊断/);
+      assert.match(resourcesEntry.getAttribute("aria-label"), /资源：模型强度/);
+      const headActions = h.root.querySelector(".ac-wb-head-actions");
+      assert.deepEqual(headActions.querySelectorAll("button").map((el) => el.textContent), ["资源", "价值观", "刷新"], "页头顺序：资源、价值观、刷新");
       assert.equal(h.root.textContent.includes("运行信息与诊断"), false, "底部技术诊断入口已删除");
       assert.equal(h.root.querySelector('a[href="#/values"]'), null, "价值观入口用原生按钮，不恢复旧锚点");
       for (const href of ["#/decisions", "#/resources"]) {
@@ -5751,6 +5776,7 @@ describe("0045 S1 项目工作台 IA：无旧抬头/三页签/底部入口、项
         assert.equal(h.root.textContent.includes("规则与价值观"), false, phase + "：旧价值观入口");
         assert.equal(h.root.textContent.includes("运行信息与诊断"), false, phase + "：旧诊断入口");
         assert.ok(h.root.querySelector('[data-field="workbench-values-link"]'), phase + "：页头价值观入口必须始终可见");
+        assert.ok(h.root.querySelector('[data-field="workbench-resources-link"]'), phase + "：页头资源入口必须始终可见");
         assert.equal(h.root.querySelector('a[href="#/values"]'), null, phase + "：价值观入口用原生按钮，不恢复旧锚点");
         for (const href of ["#/decisions", "#/resources"]) {
           assert.equal(h.root.querySelector('a[href="' + href + '"]'), null, phase + "：旧页链接 " + href);
@@ -5969,6 +5995,7 @@ describe("W74 价值观页：六条统一价值观、经营审查与始终可达
       assert.ok(h.root.querySelector('[data-field="workbench"]'), "加载态仍挂项目工作台");
       const entry = h.root.querySelector('[data-field="workbench-values-link"]');
       assert.ok(entry, "加载态也必须能进入价值观页");
+      assert.ok(h.root.querySelector('[data-field="workbench-resources-link"]'), "加载态也必须能进入资源页");
       assert.equal(entry.tagName, "BUTTON");
       assert.equal(entry.textContent, "价值观");
       assert.equal(h.root.querySelectorAll(".ac-tab[data-zone]").length, 0, "旧一级导航不得复活");
@@ -5999,6 +6026,7 @@ describe("W74 价值观页：六条统一价值观、经营审查与始终可达
       assert.equal(h.root.querySelector(".ac-page-bar"), null, "旧项目负责人组织抬头不得复活");
       const entry = h.root.querySelector('[data-field="workbench-values-link"]');
       assert.ok(entry, "空盘项目页也保留价值观入口");
+      assert.ok(h.root.querySelector('[data-field="workbench-resources-link"]'), "空盘项目页也保留资源入口");
       assert.equal(entry.tagName, "BUTTON");
       assert.equal(h.root.querySelector('a[href="#/values"]'), null, "空态不用旧价值观锚点");
       for (const href of ["#/decisions", "#/resources"]) {
@@ -6036,6 +6064,33 @@ describe("W74 价值观页：六条统一价值观、经营审查与始终可达
       assert.ok(h.root.querySelector('[data-field="workbench"]'), "返回后到真实项目工作台，不是空壳");
       assert.ok(h.root.querySelector('[data-field="workbench-values-link"]'), "返回后页头入口仍可用");
       assert.equal(h.root.querySelector('[data-field="values-page"]'), null);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  test("页头资源按钮是可达按钮：进入 #/resources 模型强度页，不恢复旧页签或旧锚点", async () => {
+    const h = await mountValues({ hash: "#/projects", fetch: stateFetch(emptyState()) });
+    try {
+      const entry = h.root.querySelector('[data-field="workbench-resources-link"]');
+      assert.ok(entry, "首屏必须有资源入口");
+      assert.equal(entry.tagName, "BUTTON");
+      assert.equal(entry.textContent, "资源");
+      assert.equal(entry.getAttribute("data-focus-key"), "workbench-resources-link");
+      assert.equal(h.root.querySelector('a[href="#/resources"]'), null, "资源入口用原生按钮，不恢复旧锚点");
+      assert.equal(h.root.querySelectorAll(".ac-tab[data-zone]").length, 0, "资源入口不复活旧一级页签");
+      clickHandler(entry);
+      await flushMicrotasks();
+      assert.equal(h.win.location.hash, "#/resources");
+      assert.equal(h.hook.dock.view, "resources");
+      assert.equal(h.hook.dock.resourcesTab, "models");
+      assert.match(h.root.textContent, /模型强度（按模型覆盖）/);
+      assert.equal(h.root.querySelector('[data-field="workbench"]'), null, "资源页不与项目工作台叠渲染");
+      assert.equal(h.root.querySelectorAll('.ac-tab[data-zone]').length, 0, "进入资源页不复活旧一级页签");
+      assert.equal(h.root.querySelector('a[href="#/resources"]'), null, "资源页内不恢复旧锚点");
+      const modelsTab = h.root.querySelector('[data-sec="models"]');
+      assert.ok(modelsTab, "资源页应默认落在模型强度页签");
+      assert.equal(modelsTab.getAttribute("aria-current"), "true");
     } finally {
       h.dispose();
     }

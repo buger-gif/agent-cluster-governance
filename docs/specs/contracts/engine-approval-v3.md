@@ -1,8 +1,8 @@
 # Engine 审批契约 v3 — 身份、grant 凭证、回答语义与重启对账
 
 来源：`dsh-plugin/lib/engine.js`（实现）、`dsh-plugin/tests/engine-approval.test.js`（B6 契约测试，25 例）。
-依据：spec 0003 §5.2 / §6.1 / §6.2 / §6.5，P0-1（身份）、P0-3（放行）、P0-5（revision 绑定）、P0-7（对账）、P1-1（状态机）。
-状态：v3 engine 单元 B6 冻结（2026-12-14）。本文件只描述 **engine 层已实现**的行为；REST/tool/command 的入口归一化见 `actor-v3.md` 与 `rest-v3.md`。
+依据：现行任务/证据/审批契约与 0045（身份、放行、revision 绑定、对账、状态机）。
+状态：v3 engine 冻结接口（现行实现见下）。本文件只描述 **engine 层已实现**的行为；REST/tool/command 的入口归一化见 `actor-v3.md` 与 `rest-v3.md`。
 
 ## 1. 身份矩阵：谁能签人类 grant
 
@@ -58,7 +58,7 @@ engine 只在两个入口做签发判定：`approve()` 和 `answerQuestion()`（
 
 `challenge` 是 `campaign.challengeCursor[action]` 的单调计数，用于 ActionKey 防重放；`proofHash` 是 `grantScopeProof()` 对 proof payload 的 hash，覆盖 `grantId/action/approvedScope/risk/policyVersion/actor/expiresAt/executionRevision/constraintRevision/inputHash`。
 
-人类签发的 grant 自带 `approverKind:"human"`/`selfDecided:false`（W21f），agent 自决为 `approverKind:"agent"`/`selfDecided:true`；`detail.approvals` 投影直接透出这两个字段（W21e），面板按 `approverKind` 归因，不靠 `approver` 字符串猜。
+人类签发的 grant 自带 `approverKind:"human"`/`selfDecided:false`，agent 自决为 `approverKind:"agent"`/`selfDecided:true`；`detail.approvals` 投影直接透出这两个字段，面板按 `approverKind` 归因，不靠 `approver` 字符串猜。
 
 ### 2.1 每次启动都复核（不做"一次批准永久放行"）
 

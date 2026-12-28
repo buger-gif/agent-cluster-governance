@@ -184,6 +184,7 @@ test("selectModel: 未手动标记强度的模型不参与自动选型（显式�
   const reasons = picked.rejected.flatMap((r) => r.reasons).join("；");
   assert.ok(reasons.includes(TIER_UNMARKED_REASON), reasons);
   assert.ok(reasons.includes("强度未标记"), "口径里要有人类能搜到的关键词");
+  assert.match(TIER_UNMARKED_REASON, /「集群治理」面板的「资源 → 模型强度」/, "口径必须指向具体可操作入口");
 
   const explicit = resolveModelChoice([unmarked], "acme/mystery-model", "unit");
   assert.equal(explicit.ok, true, "显式 plan.model / unit.model 不受强度标记限制");

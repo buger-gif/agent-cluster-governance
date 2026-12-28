@@ -1001,11 +1001,11 @@ export class PanelServer {
       const actor = this.requestActor(req, body || {});
       const id = String(body?.id || "");
       const action = String(body?.action || "");
-      // W87：/api/control 不暴露预算调整（人类走专用同源路由 POST /api/campaign/budget/adjust；本项目负责人 agent 走 cluster_budget 工具）。
+      // W87：/api/control 不暴露预算调整（人类走专用同源路由 POST /api/campaign/budget/adjust；当前公开工具面不提供预算调整动作）。
       if (["budget_adjust", "adjust_budget", "budget", "budget/adjust", "extend_budget"].includes(action)) {
         return this.send(res, 403, {
           ok: false, code: "budget_adjust_requires_human",
-          error: "人类预算调整走同源 POST /api/campaign/budget/adjust；本项目负责人自管 token 软预算走 cluster_budget 工具；/api/control 不暴露预算调整",
+          error: "人类预算调整走同源 POST /api/campaign/budget/adjust；当前公开工具面不提供预算调整动作；/api/control 不暴露预算调整",
         });
       }
       // W70-2：archive/abandon/unarchive 不通过 /api/control 暴露（即便带人类身份也不在此通道）。
@@ -1060,7 +1060,7 @@ export class PanelServer {
       } catch (error) {
         return this.send(res, 403, {
           ok: false, code: "budget_adjust_requires_human",
-          error: "人类预算调整只允许已鉴权的本地面板人类（requireVerifiedHuman + actor.kind=human）；本项目负责人 agent 请用 cluster_budget",
+          error: "人类预算调整只允许已鉴权的本地面板人类（requireVerifiedHuman + actor.kind=human）；当前公开工具面不提供预算调整动作",
         });
       }
       if (!actor || actor.kind !== "human") {

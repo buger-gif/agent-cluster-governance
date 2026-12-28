@@ -1,6 +1,6 @@
 # Constraints v3 契约（约束生命周期纯函数）
 
-- 状态：active（阶段1 W1 A2 交付，spec 0003 §6.1–§6.4）
+- 状态：active（现行实现）
 - 实现：`dsh-plugin/lib/constraints.js`（`normalizeConstraint` / `normalizeOperation` / `materializeConstraints` / `activeHash` / `constraintRevisionOf` / `scopeMatches` / `requiredConstraintIds` / `affectedNodeIds` / `legacyConstraintsToOperations`）
 - 测试：`dsh-plugin/tests/constraints.test.js`（28 条）
 - 依赖：零第三方依赖，ESM；只 import `node:crypto` 与 `../lib/ledger.js` 的 `canonicalJson` / `sha256`
@@ -182,7 +182,7 @@ class ConstraintError extends Error {
 
 ## 11. 设计决定与歧义
 
-1. **`supersedes` 是标量**：spec 0003 §6.1 的示例把它画成数组，本实现按 task-7 契约定为 `string|null`，因为每个约束只有一个直接前驱，链式关系足够；数组会让“同 key 多前驱”出现无法确定 lineage 的歧义。下游读取方应按标量处理。
+1. **`supersedes` 是标量**：`string|null`（不是数组）；每个约束只有一个直接前驱，链式关系足够；数组会让“同 key 多前驱”出现无法确定 lineage 的歧义。下游读取方应按标量处理。
 2. **phase 含 `plan`**：spec §6.3 的枚举只列 `execute/integrate/verify/audit`，task-7 要求 `plan` 也合法；实现按 task-7 接受五种 phase，便于约束计划阶段。若评审坚持四 phase，这是唯一需要回退的枚举。
 3. **`validation="machine"` 也要求 rule**：task-7 只明说 machine/tool enforcement 需要 rule；实现把 machine validation 一并纳入 `rule_required`，避免出现“声明机器验收却没有可执行规则”的 fail-open。semantic rule 一律拒绝。
 4. **`baseRevision` 双重校验**：函数不重算 `baseActive` 的 revision（因为调用方可能传入投影/裁剪后的集合），但要求 operations 的 baseRevision 与批次一致，并可用 `expectedActiveHash` 校验内容。二者都不给时存在调用方传错 revision 的可能，属于集成层契约。

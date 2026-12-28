@@ -1,4 +1,8 @@
 window.__ModuleLoader__.load({
+	/**
+	 * 部分代码改编自 cyber-im-avatar，Copyright (c) 2026 cyber-im-avatar contributors，
+	 * MIT License；来源 URL 与完整许可正文见 NOTICE（See NOTICE）。
+	 */
 	id: "dsh-agent-cluster",
 	factory: (require) => {
 		var module = { exports: {} };
