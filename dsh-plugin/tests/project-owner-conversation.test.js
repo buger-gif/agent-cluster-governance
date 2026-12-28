@@ -273,6 +273,29 @@ test("排队消息：inserted 阶段不执行；编辑后 claimed 只按最终�
   assert.equal(granted(first), false);
 });
 
+test("紧急停机令：inserted 立即生效，claimed 重放不重复记停机账", async (t) => {
+  const env = await makeConversationEnv(t);
+  const message = ownerMessage("停", "m-stop-inserted");
+  const inserted = await env.engine.handleProjectOwnerInbound({
+    sessionId: OWNER, phase: "inserted", message,
+  });
+  assert.equal(inserted.ok, true, JSON.stringify(inserted));
+  assert.equal(env.engine.isProjectOwnerStoodDown(OWNER), true);
+  const before = env.engine.ledger().filter((entry) => entry.kind === "project_owner.standdown").length;
+  const claimed = await env.engine.handleProjectOwnerInbound({
+    sessionId: OWNER, phase: "claimed", message,
+  });
+  assert.equal(claimed.handled, false);
+  assert.equal(claimed.code, "duplicate_message");
+  assert.equal(env.engine.ledger().filter((entry) => entry.kind === "project_owner.standdown").length, before);
+
+  const resumed = await env.engine.handleProjectOwnerInbound({
+    sessionId: OWNER, phase: "inserted", message: ownerMessage("恢复", "m-resume-inserted"),
+  });
+  assert.equal(resumed.ok, true, JSON.stringify(resumed));
+  assert.equal(env.engine.isProjectOwnerStoodDown(OWNER), false);
+});
+
 test("身份边界：agent 消息、缺 rpcId、非负责人会话、伪造 actor 都不能批准；普通长句不误触", async (t) => {
   const env = await makeConversationEnv(t);
   const taskId = await startGated(env, { objective: "身份边界", gates: ["high_risk"] });

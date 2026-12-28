@@ -138,13 +138,13 @@ preflightRequest(request, options = {}) -> { ok, errors: string[], notes: string
 
 ## 13. 模型选型：强度与能力等级只来自人工标记 / 平台声明
 
-人类已拍板：模型「强弱（tier）」**只能由人类在面板手动标记**（写 `models.json`），插件不得按模型名字或启发式推断。未标记的模型不参与自动选型。
+人类已拍板：模型「强弱（tier）」**只能由人类手动标记**（写 `models.json`；面板「资源 → 模型强度」或项目负责人会话指令 `模型强度 <provider/model> 1-3`），插件不得按模型名字或启发式推断。未标记的模型不参与自动选型。
 
-- **tier 唯一来源**：`models.json` 的 `override.tier`（面板保存）合法 1–3 时使用；否则 `tier = null`、`tierEvidence = {kind:"unmarked", note:"未手动标记强度"}`。已删除 `tierFromName` / `inferTier` 及一切按名字推 tier 的代码。
+- **tier 唯一来源**：`models.json` 的 `override.tier`（面板或会话指令保存）合法 1–3 时使用；否则 `tier = null`、`tierEvidence = {kind:"unmarked", note:"未手动标记强度"}`。已删除 `tierFromName` / `inferTier` 及一切按名字推 tier 的代码。
 - **单能力等级来源**：只来自 (a) `override.capabilities[cap]`（人工）与 (b) 平台声明字段——`contextWindow`→`longContext`、`inputModalities` 含 image→`vision`、`reasoning.efforts` 数量 ≥2→`reasoning`，证据 kind 为 `declared`。名字正则（reasoner/thinking/o1→reasoning、coder/code→coding、formal/proof、research、no-tools）全部删除。
 - **`costTier` / `latencyTier`**：只来自 override，缺省中性值 2；不再由名字推断。
 - **need 表达强弱**：`needsForKind` 生成 `need.tier`（unit 与 verify/audit/integrate/cell 均 ≥2），`requirements` 只保留 Agent/单元显式给出的 `unit.capabilities`（level 2，为空则不产生 capability 门槛）；`contextWindow`（verify/integrate/cell 64000，其余 32000）与 `requiresTools` 规则保留。
-- **`modelEligible` 硬过滤**：`model.tier == null` → 不合格，理由「强度未标记（请在面板手动标记）」；`model.tier < need.tier` → 不合格，理由「强度 X < 要求 Y」；显式 capability 需求仍按等级检查（`capability 0 < required 2` 这类具体理由）。
+- **`modelEligible` 硬过滤**：`model.tier == null` → 不合格，理由「强度未标记（请在面板或负责人会话手动标记）」；`model.tier < need.tier` → 不合格，理由「强度 X < 要求 Y」；显式 capability 需求仍按等级检查（`capability 0 < required 2` 这类具体理由）。
 - **`selectModel` 排除未标记**：未标记模型进 `rejected`，不参与打分；`resolveModelChoice`（显式 `unit.model` / `plan.model`）只校验可用性，不因未标记而拦截——**显式即允许**。
 - **面板**：tier 下拉首项「强度：未标记（不参与自动选型）」，未标记 badge 显示「未标记」（不再出现「（推断）」「自动（按能力推断）」）。
 - 测试：`tests/catalog.test.js`（未标记 tier=null、名字不再提升能力、未标记不自动选型但显式放行）、`tests/contracts.test.js`（`need.tier` 未标记/不足/缺省不误杀）、`tests/planner.test.js`（need 不含自动 capability 门槛、强弱用 need.tier 表达）、`tests/panel-source.test.js`（文案断言）。
