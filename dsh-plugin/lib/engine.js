@@ -178,7 +178,7 @@ export function teamReportReminderText({ teamId, assignmentId, reminder }) {
     "【常驻团队交办补催】",
     `本次交办 ${assignmentId}（团队 ${teamId}）尚未收到合格的终局汇报，交办仍未关闭。`,
     "请先让仍在运行的成员收口；若工作已完成，用 cluster_task action=report 提交 kind=completed 报告：text 写完成结论，evidence 至少一条非空引用/指针（completed 指交办闭环，0 包/无漏洞收尾同样适用）。",
-    "若终局结论本就为 progress（例如 0 包），再交一次同样的 progress 即可收口；今后首轮已确认终局的 progress 可在正文首字标【终局】直接首轮收口。不要只回普通文字。",
+    "若终局结论本就为 progress（例如 0 包），再交一次同样的 progress 即可收口；今后首轮已确认终局的 progress 可在正文首字标【终局】直接首轮收口。不要只回普通文字；报告不等于验收。",
   ].join("\n");
 }
 
@@ -11389,7 +11389,7 @@ export class ClusterEngine {
           this.report(
             campaign,
             "digest",
-            `【恢复】${autoRetry.map((node) => node.id).join(",")} 重启中断，已自动重新排队（只读或 r0/r1 可逆写、attempts 保留），不需要你拍板。`,
+            `【恢复】${autoRetry.map((node) => node.id).join(",")} 重启中断，已自动重新排队（只读或 r0/r1 可逆写、attempts 保留）。`,
             { forceThrottle: true },
           );
           actions.push({ id: campaign.id, action: "restart-auto-retry", from, to: "running" });

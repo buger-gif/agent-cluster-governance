@@ -128,7 +128,7 @@ function budgetMainLine(budgetView) {
   const cov = budgetView.coverage || {};
   const activeSec = Math.max(0, Math.round((spent.activeWallMs || 0) / 1000));
   const limitSec = Math.max(0, Math.round((limits.maxWallMs || 0) / 1000));
-  const tokenLimitLabel = limits.maxTotalTokens === null || limits.maxTotalTokens === undefined ? "已取消（仅墙钟硬上限）" : `${limits.maxTotalTokens}（软上限，不阻断）`;
+  const tokenLimitLabel = limits.maxTotalTokens === null || limits.maxTotalTokens === undefined ? "已取消（仅墙钟硬上限）" : `${limits.maxTotalTokens}（软上限）`;
   return `预算：${budgetView.status || "ok"} · 实时累计毛耗(含 cacheRead；uncachedInput+cacheRead+cacheWrite+output)=${spent.tokens ?? 0} tokens` +
     `（unknown ${spent.unknownReceipts ?? 0} 笔 · 收据覆盖 ${cov.status || "unknown"}）· token 软上限 ${tokenLimitLabel}` +
     ` · 已运行墙钟 ${activeSec}s/${limitSec}s（墙钟硬上限）· 来源 ${budgetView.source || "-"}`;
@@ -142,7 +142,7 @@ function budgetEventLines(budgetView) {
   }
   if (budgetView.softExceeded) {
     const soft = budgetView.softExceeded;
-    lines.push(`预算软超限：软超预算·继续中（不阻断/不等待人类）；软上限=${soft.limit ?? "-"}；超限时点快照 tokens=${soft.spentAtTrip?.tokens ?? "未记录"}（非当前累计）；token 软预算可由项目负责人提高或取消；墙钟硬上限仍会停批`);
+    lines.push(`预算软超限：软超预算·继续中；软上限=${soft.limit ?? "-"}；超限时点快照 tokens=${soft.spentAtTrip?.tokens ?? "未记录"}（非当前累计）；需调整额度请找人类在面板复核；墙钟硬上限仍会停批`);
   }
   if (budgetView.status === "legacy_blocked") {
     lines.push("历史预算阻断：blocked(budget_exceeded) 未自动恢复；当前公开工具不提供预算恢复/调整动作，需人类复核/决定（墙钟硬阻断不可由 agent 恢复）");

@@ -878,13 +878,13 @@ export function budgetTripReport(campaign, nowMs) {
   const snap = b.trigger?.spentAtTrip || {};
   const tokenLimit = isPositiveInteger(b.maxTotalTokens) ? b.maxTotalTokens : null;
   const lines = [];
-  lines.push("【停批·budget_exceeded｜墙钟硬上限】maxWallMs 硬墙已触发，已停止新派发并等待人类决定（不自动续墙、不重试失败节点）。token 软超限单独提醒、不阻断。");
+  lines.push("【停批·budget_exceeded｜墙钟硬上限】墙钟硬上限已触发，已停止新派发并等待人类决定（不自动续时、不重试失败节点）。");
   lines.push(`触发维度：${dimText}｜实时累计毛耗：tokens=${totals.grossTokens}（四桶合计 uncachedInput+cacheRead+cacheWrite+output，含 cacheRead；known 收据 ${totals.known} 笔；unknown ${totals.unknown} 笔，lower bound）`
     + `；active 墙钟=${wallMs}ms（上限 ${b.maxWallMs}ms，已结算 activeMs=${b.activeMs || 0}ms，未观测空窗 ${b.unobservedGapMs || 0}ms）`);
-  lines.push(`上限：token 软上限=${tokenLimit === null ? "已取消（仅墙钟）" : tokenLimit}（软信号，不参与停批）；maxWallMs=${b.maxWallMs}ms（硬上限）；收据覆盖：${campaign.receipts?.coverage?.status || "unknown"}`
+  lines.push(`上限：token 软上限=${tokenLimit === null ? "已取消（仅墙钟）" : tokenLimit}（仅提醒，不触发停批）；墙钟硬上限=${b.maxWallMs}ms；收据覆盖：${campaign.receipts?.coverage?.status || "unknown"}`
     + `（reliable=${totals.reliable === true}）；触顶时在飞 ${b.inFlightAtTrip ?? 0} 个，硬墙超支 wallMs=${b.overrunAtTrip?.wallMs ?? 0}`);
   lines.push(`触顶时点快照（非当前累计）：tokens=${snap.tokens ?? "未记录"}（unknown 收据 ${snap.unknownReceipts ?? "未记录"} 笔；active 墙钟=${snap.activeWallMs ?? "未记录"}ms）；`
-    + `token 软超限时点快照另见 softExceeded.spentAtTrip`);
+    + `token 软超限时点快照另见 budget.softExceeded.spentAtTrip`);
   const tiers = suggestionTiers({ maxTotalTokens: tokenLimit, maxWallMs: b.maxWallMs });
   if (tokenLimit === null) tiers.tokens = [];
   lines.push(`建议档位（仅建议）：token 软上限在交办时通过 boundary.maxTokens 声明，调整由人类在面板复核决定；`
