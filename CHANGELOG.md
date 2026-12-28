@@ -2,6 +2,7 @@
 
 ## 0.2.0 — 未发布
 
+- **工具回执契约修复**：`cluster_task action=next/complete` 的 `owner` 补齐宿主输出 schema 必填的 `role`（team/teamLeader、team-member/teamMember、session/projectOwner），避免 DSH 0.4 以 `INVALID_TOOL_OUTPUT` 拒收工作池领取/提交回执；新增按宿主官方 `output.schema` 校验真实工具返回值的回归测试。
 - **默认 DSH 0.4 web profile 兼容（受限节点拒绝 CUA own-scoped 工具）**：受限节点/成员遇到宿主 `ui-cua` 的 `cua` / `cua_run_code` 时不再报 `tool_still_visible`，统一安装调用期 guard 拒绝并记录；未知 own-scoped 残留仍 fail-closed。
 - **证据路径与工作池收口**：工作区内绝对路径证据经 realpath 归属规范化后参与 provenance 校验（工作区外/symlink 逃逸/`..`/跨 attempt/superseded/hash 不一致仍拒绝）；`items` 工作池全部生产项 `verified`（监督项已交付）后自动完成 campaign 收口（独立复核后走既有 finalize）；`high_risk` 真人关口未获批前 `next` 拒绝领取新工作项；只读监督项不参与生产/验收分母；工作区路径比较使用 canonical 路径。
 - **面板模型覆盖**：「清除标记」现在真正删除该模型的覆盖条目（显式 null 删除），不再被合并语义写回。

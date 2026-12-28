@@ -5666,7 +5666,7 @@ export class ClusterEngine {
       let owner; let ownerKey; let limit = 1; let teamCap = null; let memberActor = null; let teamContext = null;
       if (team) {
         teamContext = team;
-        owner = { kind: "team", id: team.id, name: team.name, sessionId };
+        owner = { kind: "team", id: team.id, name: team.name, sessionId, role: "teamLeader" };
         ownerKey = `team:${team.id}`;
         memberActor = "leader";
       } else {
@@ -5678,14 +5678,14 @@ export class ClusterEngine {
         if (ownerTeam && member && member.surface?.ok === true && member.activity === "running" && !member.endedAt) {
           teamContext = ownerTeam;
           memberActor = "member";
-          owner = { kind: "team-member", id: ownerTeam.id, teamId: ownerTeam.id, name: member.label || null, sessionId };
+          owner = { kind: "team-member", id: ownerTeam.id, teamId: ownerTeam.id, name: member.label || null, sessionId, role: "teamMember" };
           ownerKey = `team:${ownerTeam.id}:member:${sessionId}`;
         } else {
           const ownerIds = [campaign.supervisor?.sessionId, campaign.owner?.sessionId, campaign.singleInterface?.sessionId].filter(Boolean);
           if (!ownerIds.includes(sessionId)) {
             return { ok: false, code: "QUEUE_ROLE_FORBIDDEN", status: 403, error: "只有本任务项目负责人、常驻团队 Leader 或本队活跃受管成员可以领取；普通会话/未受管 worker 不可绕过。" };
           }
-          owner = { kind: "session", id: sessionId, name: null, sessionId };
+          owner = { kind: "session", id: sessionId, name: null, sessionId, role: "projectOwner" };
           ownerKey = `session:${sessionId}`;
         }
       }
