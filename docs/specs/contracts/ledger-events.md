@@ -59,7 +59,7 @@
 | kind | 触发 | payload |
 | --- | --- | --- |
 | `node.started` | 节点开始一次尝试 | `nodeId`、`attempt`、`attemptId`、`revision`、`model`(label)、`capacity`、`deadlineAt` |
-| `node.completed` | 节点成功产出信封 | `nodeId`、`kind`(unit/cell/verify/audit/integrate)、`summary`、`hash`、`sessionId`、`tokens`、`nodeSurface`（裁剪回执；无则 `null`）、`nodeSurfaceWindow?`（仅 subagent 模式） |
+| `node.completed` | 节点成功产出信封 | `nodeId`、`kind`(unit/cell/verify/audit/integrate)、`summary`、`hash`、`sessionId`、`tokens`、`nodeSurface`（裁剪回执；无则 `null`）、`nodeSurfaceWindow?`（仅旧宿主忽略预留 childId 时的子代理窗口） |
 | `node.failed` | 执行失败/超时/容量非法/交互面裁剪失败 | `nodeId`、`error`、`stopReason?`、`budget?`、`capacity?`、`nodeSurfaceFailure?{code,reason,sessionId,at}` |
 | `node.awaiting-human` | 节点需人类决定 | `nodeId`、`reason` |
 | `node.paused` | 节点暂停 | `nodeId`、`reason?` |

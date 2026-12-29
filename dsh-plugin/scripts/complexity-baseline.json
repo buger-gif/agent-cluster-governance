@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-28T07:19:30.421Z",
+  "generatedAt": "2026-12-29T03:51:04.668Z",
   "limits": {
     "functionCC": 25,
     "functionLines": 120,
@@ -20,12 +20,14 @@
     "lib/constraints.js": 1020,
     "lib/contracts.js": 869,
     "lib/dispatch-lint.js": 176,
+    "lib/duty-wake.js": 168,
     "lib/duty.js": 953,
     "lib/economy.js": 88,
     "lib/engine-attempt-helpers.js": 88,
     "lib/engine-attempt-outcome.js": 683,
     "lib/engine-attempt.js": 359,
-    "lib/engine.js": 20409,
+    "lib/engine.js": 20416,
+    "lib/evidence-path.js": 80,
     "lib/host-results.js": 19,
     "lib/index.js": 1528,
     "lib/ledger.js": 604,
@@ -36,7 +38,8 @@
     "lib/native-sessions.js": 630,
     "lib/native-subagents.js": 712,
     "lib/node-surface.js": 906,
-    "lib/occupancy.js": 316,
+    "lib/occupancy-delivery.js": 28,
+    "lib/occupancy.js": 308,
     "lib/peer-comm-messages.js": 15,
     "lib/peer-comm.js": 1243,
     "lib/persistent-teams.js": 1081,
@@ -48,12 +51,14 @@
     "lib/planner-units.js": 210,
     "lib/planner.js": 585,
     "lib/presets.js": 292,
+    "lib/project-owner-conversation.js": 577,
     "lib/project-owner-first-entry.js": 650,
     "lib/project-owner-goal-surface.js": 752,
     "lib/project-owner-registry.js": 1104,
     "lib/project-parallelism.js": 221,
     "lib/public-surface.js": 237,
     "lib/public-tool-keepalive.js": 356,
+    "lib/queue-closeout.js": 172,
     "lib/result-prompt-contract.js": 58,
     "lib/revisions.js": 666,
     "lib/role-rules.js": 86,
@@ -63,10 +68,12 @@
     "lib/runner-subagent-activation.js": 58,
     "lib/runner.js": 4943,
     "lib/runtime-info.js": 162,
-    "lib/server.js": 3373,
+    "lib/server.js": 3223,
+    "lib/session-wake.js": 38,
     "lib/standing-rules-store.js": 184,
     "lib/standing-rules.js": 69,
-    "lib/state-view.js": 747,
+    "lib/state-row.js": 89,
+    "lib/state-view.js": 733,
     "lib/supervisor-archive.js": 101,
     "lib/supervisor.js": 575,
     "lib/task-entry.js": 682,
@@ -96,10 +103,11 @@
     "lib/values-store.js": 237,
     "lib/work-projection.js": 1578,
     "lib/work-queue.js": 1621,
+    "lib/workbench-overview.js": 265,
     "lib/workspace-path.js": 104,
     "lib/workspace-tools.js": 514,
-    "web/panel-model.js": 4831,
-    "web/panel.js": 16891
+    "web/panel-model.js": 4791,
+    "web/panel.js": 16770
   },
   "functions": {
     "lib/server.js::route": {
@@ -156,7 +164,7 @@
     },
     "lib/peer-comm.js::execute#2": {
       "cc": 91,
-      "lines": 246
+      "lines": 244
     },
     "web/panel-model.js::normalizeCampaign": {
       "cc": 88,
@@ -208,7 +216,15 @@
     },
     "lib/index.js::maybeInjectObjectiveAlignmentOnScheduleWake": {
       "cc": 74,
-      "lines": 76
+      "lines": 75
+    },
+    "lib/engine.js::answerQuestion": {
+      "cc": 73,
+      "lines": 214
+    },
+    "lib/engine.js::handleProjectOwnerInbound": {
+      "cc": 72,
+      "lines": 172
     },
     "web/panel.js::renderOverview": {
       "cc": 71,
@@ -225,10 +241,6 @@
     "lib/engine.js::classifyDecisionLedgerEntry": {
       "cc": 70,
       "lines": 88
-    },
-    "lib/engine.js::handleProjectOwnerInbound": {
-      "cc": 80,
-      "lines": 191
     },
     "lib/server.js::normalizeStartRequest": {
       "cc": 69,
@@ -289,10 +301,6 @@
     "lib/engine.js::addConstraints": {
       "cc": 61,
       "lines": 240
-    },
-    "lib/engine.js::answerQuestion": {
-      "cc": 86,
-      "lines": 235
     },
     "lib/temp-workspace-session.js::create": {
       "cc": 60,
@@ -418,9 +426,9 @@
       "cc": 51,
       "lines": 70
     },
-    "lib/engine.js::wakeDuty": {
+    "lib/engine.js::approve": {
       "cc": 50,
-      "lines": 141
+      "lines": 151
     },
     "web/panel-model.js::projectOwnerOrgView": {
       "cc": 50,
@@ -494,6 +502,10 @@
       "cc": 47,
       "lines": 187
     },
+    "lib/engine.js::ackReport": {
+      "cc": 47,
+      "lines": 92
+    },
     "lib/native-subagents.js::defaultManagedSessionIds": {
       "cc": 47,
       "lines": 71
@@ -528,10 +540,6 @@
     },
     "web/panel.js::renderInspector": {
       "cc": 44,
-      "lines": 151
-    },
-    "lib/engine.js::approve": {
-      "cc": 50,
       "lines": 151
     },
     "lib/engine.js::_scheduleQueueVerification": {
@@ -570,6 +578,10 @@
       "cc": 44,
       "lines": 34
     },
+    "lib/role-surface.js::syncAgent": {
+      "cc": 43,
+      "lines": 106
+    },
     "lib/task-entry.js::normalizeTaskSchedule": {
       "cc": 43,
       "lines": 59
@@ -594,10 +606,6 @@
       "cc": 41,
       "lines": 104
     },
-    "lib/role-surface.js::syncAgent": {
-      "cc": 43,
-      "lines": 106
-    },
     "web/panel.js::campaignFromPayload": {
       "cc": 41,
       "lines": 41
@@ -618,10 +626,6 @@
       "cc": 40,
       "lines": 63
     },
-    "lib/engine.js::notifyIdleUnfinishedOwners": {
-      "cc": 40,
-      "lines": 54
-    },
     "lib/server.js::revisionsView": {
       "cc": 40,
       "lines": 50
@@ -640,7 +644,7 @@
     },
     "lib/server.js::stateCore": {
       "cc": 39,
-      "lines": 235
+      "lines": 179
     },
     "web/panel.js::orgRenderProjectOwnerCard": {
       "cc": 39,
@@ -658,10 +662,6 @@
       "cc": 39,
       "lines": 87
     },
-    "lib/engine.js::ackReport": {
-      "cc": 47,
-      "lines": 92
-    },
     "web/panel-model.js::wbWorkCard": {
       "cc": 39,
       "lines": 78
@@ -674,6 +674,10 @@
       "cc": 39,
       "lines": 56
     },
+    "lib/engine.js::notifyIdleUnfinishedOwners": {
+      "cc": 39,
+      "lines": 54
+    },
     "web/panel-model.js::buildPanelHash": {
       "cc": 39,
       "lines": 36
@@ -684,7 +688,7 @@
     },
     "web/panel.js::renderWorkbench": {
       "cc": 38,
-      "lines": 121
+      "lines": 114
     },
     "lib/commit-writer.js::verifyLedgerObjects": {
       "cc": 38,
@@ -834,10 +838,6 @@
       "cc": 33,
       "lines": 48
     },
-    "lib/engine.js::resolveQuestionEffect": {
-      "cc": 49,
-      "lines": 53
-    },
     "lib/artifacts.js::checkArtifactPath": {
       "cc": 32,
       "lines": 116
@@ -878,14 +878,6 @@
       "cc": 31,
       "lines": 92
     },
-    "lib/engine.js::observeProjectOwnerOccupancy": {
-      "cc": 31,
-      "lines": 69
-    },
-    "lib/server.js::<anonymous>#56": {
-      "cc": 31,
-      "lines": 59
-    },
     "lib/work-queue.js::normalizeWorkBoundary": {
       "cc": 31,
       "lines": 54
@@ -917,6 +909,10 @@
     "lib/manuals.js::save": {
       "cc": 30,
       "lines": 105
+    },
+    "lib/engine.js::wakeDuty": {
+      "cc": 30,
+      "lines": 97
     },
     "lib/engine.js::checkProjectOwnerThrash": {
       "cc": 30,
@@ -950,6 +946,10 @@
       "cc": 30,
       "lines": 57
     },
+    "lib/engine.js::resolveQuestionEffect": {
+      "cc": 30,
+      "lines": 50
+    },
     "web/panel.js::syncMirrorFromRoute": {
       "cc": 30,
       "lines": 38
@@ -977,6 +977,10 @@
     "lib/engine.js::reopenVerificationForConstraint": {
       "cc": 29,
       "lines": 75
+    },
+    "lib/engine.js::observeProjectOwnerOccupancy": {
+      "cc": 29,
+      "lines": 65
     },
     "lib/engine.js::blockCampaign": {
       "cc": 29,
@@ -1014,9 +1018,13 @@
       "cc": 29,
       "lines": 27
     },
+    "lib/runner.js::runSubagentNode": {
+      "cc": 28,
+      "lines": 169
+    },
     "web/panel-model.js::teamView": {
       "cc": 28,
-      "lines": 166
+      "lines": 144
     },
     "web/panel.js::orgRenderGroupLayerS4": {
       "cc": 28,
@@ -1069,10 +1077,6 @@
     "lib/work-projection.js::<anonymous>#41": {
       "cc": 28,
       "lines": 11
-    },
-    "lib/runner.js::runSubagentNode": {
-      "cc": 28,
-      "lines": 180
     },
     "web/panel.js::renderProjectParallelism": {
       "cc": 27,
@@ -1139,10 +1143,6 @@
       "lines": 46
     },
     "lib/engine.js::dutyLineOf": {
-      "cc": 27,
-      "lines": 42
-    },
-    "web/panel-model.js::<anonymous>#31": {
       "cc": 27,
       "lines": 42
     },
@@ -1260,7 +1260,7 @@
     },
     "web/panel.js::<anonymous>": {
       "cc": 5,
-      "lines": 16879
+      "lines": 16758
     },
     "lib/native-subagents.js::createNativeSubagentManager": {
       "cc": 5,
@@ -1276,7 +1276,7 @@
     },
     "lib/occupancy.js::createOccupancyTracker": {
       "cc": 2,
-      "lines": 234
+      "lines": 217
     },
     "lib/role-surface.js::createRoleSurfaceCoordinator": {
       "cc": 1,
@@ -1284,7 +1284,7 @@
     },
     "lib/peer-comm.js::createPeerTools": {
       "cc": 1,
-      "lines": 458
+      "lines": 456
     },
     "lib/workspace-tools.js::createWorkspaceToolDefinitions": {
       "cc": 1,
@@ -1312,7 +1312,7 @@
     },
     "web/panel.js::workbenchCss": {
       "cc": 1,
-      "lines": 130
+      "lines": 127
     }
   }
 }

@@ -824,6 +824,35 @@ function resolveQuestionEffect(question, choice) {
   return { effect: "revise", option: null, matched: "unknown" };
 }
 
+const ANSWER_RESOLUTION_ERRORS = Object.freeze({
+  unknown: Object.freeze({
+    code: "answer_ambiguous",
+    error: "回答未精确匹配问题选项；请提交结构化 optionId/effect，或由项目负责人模型理解后调用 cluster_user_action",
+  }),
+  invalid: Object.freeze({
+    code: "answer_effect_invalid",
+    error: "effect 必须是 approve、revise 或 abandon",
+  }),
+  conflict: Object.freeze({
+    code: "answer_conflict",
+    error: "回答中的 effect 或选项选择器指向的选项不一致，未执行；请只提交一致的选项",
+  }),
+});
+
+/** 回答在写入任何状态前的统一拒绝：顶层原话冲突、未匹配、非法 effect、选择器冲突。 */
+function answerResolutionError(effect, campaign, question, { choice, answer } = {}) {
+  if (choice && typeof choice === "object" && choice.answer !== undefined && choice.answer !== null
+    && answer !== undefined && answer !== null && String(choice.answer) !== String(answer)) {
+    return {
+      ok: false, code: "answer_conflict", status: 422,
+      error: "顶层 answer 与 choice.answer 不一致，未执行；请只提交一致的原话或结构化选择",
+      campaign, question,
+    };
+  }
+  const mapped = ANSWER_RESOLUTION_ERRORS[effect.matched];
+  return mapped ? { ok: false, code: mapped.code, status: 422, error: mapped.error, campaign, question } : null;
+}
+
 /** 审批范围收缩校验：字符串必须相等；数组/对象允许逐项收缩，不允许扩张。 */
 function scopeWithin(candidate, base) {
   if (typeof base === "string") return typeof candidate === "string" && candidate === base;
@@ -9602,6 +9631,17 @@ export class ClusterEngine {
     return { sessionId, turn: events[start]?.data?.turn ?? null, message: event.data, seq: event.seq ?? null };
   }
 
+  /** 人工动作审计统一写入点：拒绝发生在鉴权之前也要留痕，写入失败不覆盖原业务结果。 */
+  appendHumanActionAudit(kind, payload) {
+    try {
+      this.store.append(kind, null, payload);
+      return true;
+    } catch (error) {
+      this.logger(`human action audit append failed (${kind}): ${String(error?.message || error).slice(0, 200)}`);
+      return false;
+    }
+  }
+
   /**
    * 项目负责人模型理解用户意图后调用人工动作的唯一入口（cluster_user_action）。
    * 只核验：调用者是 active 项目负责人、当前回合确有宿主原生用户消息；动作/目标/参数
@@ -9619,19 +9659,13 @@ export class ClusterEngine {
     }
     const intent = typeof args?.intent === "string" ? args.intent.trim().slice(0, 1000) : "";
     const actionName = typeof args?.action === "string" ? args.action.trim().slice(0, 64) : null;
+    const toolCallRef = typeof toolCallId === "string" ? toolCallId.slice(0, 200) : null;
     const rejectBeforeTurn = (code, extra = {}) => {
-      try {
-        this.store.append("human_action.rejected", null, {
-          at: this.isoNow(), sessionId, action: actionName, intent, appliedBy: sessionId,
-          via: "agent_interpreted", tool: "cluster_user_action",
-          toolCallId: typeof toolCallId === "string" ? toolCallId.slice(0, 200) : null,
-          ok: false, code, ...extra,
-        });
-        return true;
-      } catch (error) {
-        this.logger(`human action auth audit append failed (${code}): ${String(error?.message || error).slice(0, 200)}`);
-        return false;
-      }
+      return this.appendHumanActionAudit("human_action.rejected", {
+        at: this.isoNow(), sessionId, action: actionName, intent, appliedBy: sessionId,
+        via: "agent_interpreted", tool: "cluster_user_action", toolCallId: toolCallRef,
+        ok: false, code, ...extra,
+      });
     };
     let activeProjectOwners = [];
     try { activeProjectOwners = this.projectOwners?.findActiveBySession?.(sessionId) || []; } catch { activeProjectOwners = []; }
@@ -9659,16 +9693,10 @@ export class ClusterEngine {
       at: this.isoNow(), sessionId, turn: turn.turn, messageId: turn.message.id,
       rpcId: turn.message.source.rpcId, action: actionName,
       intent, appliedBy: sessionId, via: "agent_interpreted", tool: "cluster_user_action",
-      toolCallId: typeof toolCallId === "string" ? toolCallId.slice(0, 200) : null,
+      toolCallId: toolCallRef,
     };
     const writeAudit = (kind, extra) => {
-      try {
-        this.store.append(kind, null, { ...auditBase, ...extra });
-        return true;
-      } catch (error) {
-        this.logger(`human action audit append failed (${kind}): ${String(error?.message || error).slice(0, 200)}`);
-        return false;
-      }
+      return this.appendHumanActionAudit(kind, { ...auditBase, ...extra });
     };
     const built = buildProjectOwnerUserAction(args);
     if (!built.ok) {
@@ -13805,30 +13833,9 @@ export class ClusterEngine {
     if (question.state !== "open") {
       return { ok: false, error: `question is ${question.state}`, code: "question_not_open", status: 409, campaign, question };
     }
-    if (choice && typeof choice === "object" && choice.answer !== undefined && choice.answer !== null
-      && answer !== undefined && answer !== null && String(choice.answer) !== String(answer)) {
-      return {
-        ok: false, code: "answer_conflict", status: 422,
-        error: "顶层 answer 与 choice.answer 不一致，未执行；请只提交一致的原话或结构化选择",
-        campaign, question,
-      };
-    }
     const effect = resolveQuestionEffect(question, choice !== undefined ? choice : answer);
-    if (effect.matched === "unknown" || effect.matched === "invalid" || effect.matched === "conflict") {
-      const conflict = effect.matched === "conflict";
-      return {
-        ok: false,
-        code: effect.matched === "unknown" ? "answer_ambiguous" : conflict ? "answer_conflict" : "answer_effect_invalid",
-        status: 422,
-        error: effect.matched === "unknown"
-          ? "回答未精确匹配问题选项；请提交结构化 optionId/effect，或由项目负责人模型理解后调用 cluster_user_action"
-          : conflict
-            ? "effect 与 optionId/id/label/index 指向的选项不一致，未执行；请只提交一致的选项"
-            : "effect 必须是 approve、revise 或 abandon",
-        campaign,
-        question,
-      };
-    }
+    const resolutionError = answerResolutionError(effect, campaign, question, { choice, answer });
+    if (resolutionError) return resolutionError;
     const risk = campaign.taskSpec?.risk || "r1";
     const humanSigner = actor && (canSignHumanGrant(actor) || isNativeHumanActor(actor)) ? actor : null;
     const nativeMarker = humanSigner ? nativeHumanMessageOf(humanSigner) : null;
