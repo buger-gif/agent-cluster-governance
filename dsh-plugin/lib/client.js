@@ -21679,7 +21679,7 @@ return {
     mountSeat: mountSeat,
     mountDock: mountDock,
     revealSessionRow: revealSessionRow,
-    version: "0.1.0"
+    version: "0.1.1"
   };
 })(typeof window !== "undefined" ? window : undefined);
 /* ===== end inline ===== */

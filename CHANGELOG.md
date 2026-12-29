@@ -4,6 +4,14 @@
 
 - 暂无；下一个版本在此登记。
 
+## 0.1.1 — 2026-12-29
+
+修复内置 `agent-cluster` skill 的触发与首轮认领文案；发布补丁版本。
+
+- **内置 skill 触发与首轮认领**：`agent-cluster` 描述明确仅人类指定项目负责人时加载；开头说明首个合法 `cluster_task start`（有规划团队时可用 `plan`）自动认领并承接首项任务；只读免建任务只适用于已有在岗负责人；工作区自动认领限定为同工作区真实用户根会话且无 active primary；内部 `SKILL_VERSION` 升到 40。
+- **口径同步**：根与插件 README、MapReduce 参考、项目工作台规格和工具契约同步新措辞；SKILL 保持 8698/9000 bytes，继续通过提示词卫生与 8700 字节硬预算。
+- **版本与发布件**：包、运行时、面板版本、自托管市场索引与相关文档统一到 `0.1.1`，面板客户端重建。
+
 ## 0.1.0 — 2026-12-29
 
 首个公开版本：npm [`dsh-agent-cluster@0.1.0`](https://www.npmjs.com/package/dsh-agent-cluster)，GitHub 仓库公开，MIT 许可。
