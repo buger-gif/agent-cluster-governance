@@ -1,8 +1,8 @@
 /**
  * 公开工具保活（public tool keepalive）
  *
- * 背景：DSH 插件热重载（HMR）时，旧实例的 `ctx.effect` 清理会立刻注销 4 个公开工具
- * （cluster_task / cluster_team / cluster_peers / cluster_peer_send），而新实例稍后才
+ * 背景：DSH 插件热重载（HMR）时，旧实例的 `ctx.effect` 清理会立刻注销 5 个公开工具
+ * （cluster_task / cluster_team / cluster_user_action / cluster_peers / cluster_peer_send），而新实例稍后才
  * 重新注册。正在执行的模型步骤若在这段空窗里调用工具，就会报
  * `Error: unknown tool "cluster_task"`。
  *

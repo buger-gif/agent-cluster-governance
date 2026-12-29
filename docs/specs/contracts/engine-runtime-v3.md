@@ -1,6 +1,6 @@
 # Engine 运行态契约 v3 — 结果信封、实际模型、产物闸门、硬截止、容量、监管与汇报投递
 
-> **公开面注记**：Agent 公开工具面为 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`（见 `tool-schemas-v4.md`）。本文出现的 `cluster_run`/`cluster_control` 等是 engine 层旧调用/内部行为记录，不再是公开工具契约；engine 方法可在迁移期供新主链内部调用，但不得再暴露给 Agent。原生工作池/独立复核/恢复等能力中尚未完成验证的部分见文末说明。
+> **公开面注记**：Agent 公开工具面为 `cluster_task`/`cluster_team`/`cluster_user_action`/`cluster_peers`/`cluster_peer_send`（见 `tool-schemas-v4.md`）。本文出现的 `cluster_run`/`cluster_control` 等是 engine 层旧调用/内部行为记录，不再是公开工具契约；engine 方法可在迁移期供新主链内部调用，但不得再暴露给 Agent。原生工作池/独立复核/恢复等能力中尚未完成验证的部分见文末说明。
 
 来源：`dsh-plugin/lib/engine.js`（实现）、`dsh-plugin/tests/engine-runtime.test.js`（B7 契约测试，28 例）。
 依据：现行任务/证据/容量/恢复契约与 0045。

@@ -1,6 +1,6 @@
 /**
  * index.js — DSH 宿主入口：把治理引擎接到 DSH 的三条通道上。
- *   1) 对话入口：四件公开工具 cluster_task、cluster_team、cluster_peers、cluster_peer_send
+ *   1) 对话入口：五件公开工具 cluster_task、cluster_team、cluster_user_action、cluster_peers、cluster_peer_send
  *   2) 面板入口：同源 prefix 路由 /plugins/agent-cluster
  *   3) 执行入口：sessionController 建会话、agents 发消息、subagents 可选激活
  *

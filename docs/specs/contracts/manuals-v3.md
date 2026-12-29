@@ -1,6 +1,6 @@
 # Manuals v3 契约（手册集 revision / 并发编辑 / supersede / detach）
 
-> **公开面说明**：Agent 公开工具面为 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`（`tool-schemas-v4.md`）；旧管理工具名已退出公开面，仅作历史记录。
+> **公开面说明**：Agent 公开工具面为 `cluster_task`/`cluster_team`/`cluster_user_action`/`cluster_peers`/`cluster_peer_send`（`tool-schemas-v4.md`）；旧管理工具名已退出公开面，仅作历史记录。
 
 - 状态：active（现行手册/提示词契约）
 - 实现：`dsh-plugin/lib/manuals.js`（`ManualStore` / `manualHash` / `manualRevision` / `manualSetRevision` / `normalizeManualMeta` / `parseManual` / `renderManual` / `MANUAL_STATUSES` / `MANUAL_ERROR_CODES`）

@@ -1,6 +1,6 @@
 # 运行期状态文件契约（现行实现）
 
-> **公开面与版本说明**：当前公开工具面为 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`；每项目 active/draining 常驻团队默认并行度限额 5 个，可由人类在项目工作台按项目调整（见 0045 与 `rest-api.md`）。历史工具动作名与旧设计文档不作为公开调用依据。
+> **公开面与版本说明**：当前公开工具面为 `cluster_task`/`cluster_team`/`cluster_user_action`/`cluster_peers`/`cluster_peer_send`；每项目 active/draining 常驻团队默认并行度限额 5 个，可由人类在项目工作台按项目调整（见 0045 与 `rest-api.md`）。历史工具动作名与旧设计文档不作为公开调用依据。
 
 > 实现：`dsh-plugin/lib/commit-writer.js`（唯一写入口）、`lib/ledger.js`（只读/哈希）、`lib/migrations.js`（旧版迁移）。
 > 本文描述**现行落盘格式与写入顺序**。

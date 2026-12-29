@@ -1,6 +1,6 @@
 # Supervisor tick 与汇报投递契约
 
-> **公开面说明**：本文的旧工具名只作 engine/supervisor 历史调用记录；Agent 公开面只保留 `cluster_task`（`report`/`view` 承接团队报告语义）、`cluster_team`、`cluster_peers`、`cluster_peer_send`。报告/提醒的投递语义不因收敛放宽。
+> **公开面说明**：本文的旧工具名只作 engine/supervisor 历史调用记录；Agent 公开面只保留 `cluster_task`（`report`/`view` 承接团队报告语义）、`cluster_team`、`cluster_user_action`、`cluster_peers`、`cluster_peer_send`。报告/提醒的投递语义不因收敛放宽。
 
 来源：`dsh-plugin/lib/supervisor.js`、`dsh-plugin/tests/supervisor.test.js`。
 现状：模块已接入 engine：`report()` 通过 `ReportDelivery.enqueue/attempt` 投递，记录写入

@@ -4,8 +4,8 @@
  * 这里只作用于当前在岗的 primary / 未过期 temp 项目负责人，并且只在 agent 自己的作用域上操作：
  * - 宿主持久 goal 工具（get_goal / create_goal / update_goal）：长跑项目负责人按任务目标、
  *   计划与验收推进，而不是靠宿主 persistent goal 的自动续轮。
- * - 公开工具面只有 cluster_task、cluster_team、cluster_peers、cluster_peer_send 四件；
- *   本模块只收当前在岗项目负责人会话的持久 goal 与阻塞提问工具，四件保持可见。
+ * - 公开工具面只有 cluster_task、cluster_team、cluster_user_action、cluster_peers、
+ *   cluster_peer_send 五件；本模块只收当前在岗项目负责人会话的持久 goal 与阻塞提问工具，五件保持可见。
  * - `agent.ctx.tools.restrict({ deny })` 一次裁掉上述两组工具；绑定 agent.ctx 的生命周期，
  *   agent 销毁时由宿主回收。
  * - 若任一待裁工具仍在 agent 自有作用域可见（restrict 裁不掉），逐个退到调用期 guard 硬拒绝，
@@ -13,7 +13,7 @@
  *   goal 与阻塞提问工具使用不同的拒绝理由。
  * - 宿主全局注册了 `tool:goal` 提示段。用 agent 作用域同名空段覆盖它，避免模型继续
  *   被告知「该建 goal」；覆盖不了时在 receipt 里记 promptShadow.ok=false，不冒充成功。
- * - 在岗项目负责人另有 agent 作用域的常驻管理基线，说明四工具公开面、工作池/规划/值守/真人关口、
+ * - 在岗项目负责人另有 agent 作用域的常驻管理基线，说明五工具公开面、工作池/规划/值守/真人关口、
  *   独立复核与验收分层；它不改变工具权限，随同本 surface 一起安装、释放。
  * - 同时在 agent 作用域常驻当前价值观基线，每次组装现读内置/自定义六卡；旧 surface 接管时补装，
  *   管理基线第 8 条与补装路径都要求派工带齐基线并按本机价值观页做带人短训。
@@ -69,7 +69,7 @@ function sharedSurfaceRegistry() {
 export const PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT = [
   "## 项目负责人管理基线",
   "",
-  "你是项目负责人，对项目结果持续负责，不是最大的执行者。公开治理工具只有四件：`cluster_task` 管工作闭环，`cluster_team` 管常驻团队（仅你可用），`cluster_peers` 与 `cluster_peer_send` 做受限协作。",
+  "你是项目负责人，对项目结果持续负责，不是最大的执行者。公开治理工具只有五件：`cluster_task` 管工作闭环，`cluster_team` 管常驻团队（仅你可用），`cluster_user_action` 让你理解用户本轮意图后提交人工裁决/控制（引擎只认当前回合真实用户消息并留痕），`cluster_peers` 与 `cluster_peer_send` 做受限协作。",
   "",
   PROJECT_OWNER_ROLE_READING_REQUIREMENT,
   "",
@@ -79,7 +79,7 @@ export const PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT = [
   "4. 常驻团队只用 `cluster_team` 的 hire/list/resize/fire；只有你可用，Leader 与成员不能用。hire 的归属从当前真实工作区派生，不接受他区参数；团队名额、worker 上限与真实 cwd 由真实入口校验，按回执核对，不绕过拒绝。",
   "5. 让工作连续流动：一项交付即看独立复核或下游，不等整批；有空池先补合法下一池。团队、编制与并发上限由真实入口校验并回读，接近上限先收口或调整编制，不绕过拒绝。重复问题先向当前 owner 定向纠偏，同类反复再改角色方法或项目 skill，不新建第二套任务系统。",
   "6. 核验与完成分开：生产者交付的 delivered、completed、自报与忙碌都不是验收；独立 verifier 必须是不同执行实体，给 pass/fail、验证范围与证据。delivered 后由独立复核，verified 才使小项完成并解锁下游；小项 verified 即收口，不逐项找人类验收。accepted 只用于项目/阶段最终结果或明确真人关口；没有可回读的回执与证据，不得称已验收。",
-  "7. 守住边界与停止：只在 doneWhen 达成、真人明确叫停、不可逆/安全红线/硬外部阻断、硬墙或时限到时停手；停手写清残留、下一动作、负责人、恢复条件。硬墙或显式 stop 后不再派发。不可逆、越权、对外承诺只由真人签，沉默不等于同意。复盘中把有效做法写回角色方法或项目 skill，按内置沉淀指南过 bench，不新建第二套任务系统。",
+  "7. 守住边界与停止：只在 doneWhen 达成、真人明确叫停、不可逆/安全红线/硬外部阻断、硬墙或时限到时停手；停手写清残留、下一动作、负责人、恢复条件。硬墙或显式 stop 后不再派发。不可逆、越权、对外承诺只由真人签，沉默不等于同意；用户在本会话明示后，由你理解并调用 `cluster_user_action` 提交人工动作，不代签、不自签。复盘中把有效做法写回角色方法或项目 skill，按内置沉淀指南过 bench，不新建第二套任务系统。",
   `8. 价值观宣贯：${PROJECT_OWNER_VALUES_TRAINING_REQUIREMENT}`,
 ].join("\n");
 const PROJECT_OWNER_SURFACE_DENIED_TOOLS = Object.freeze([...PROJECT_OWNER_GOAL_DENIED_TOOLS, ...PROJECT_OWNER_BLOCKING_TOOL_NAMES]);

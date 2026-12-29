@@ -13580,7 +13580,7 @@ export class ClusterEngine {
     const asked = this.openQuestions(campaign).some((question) => question.deferral === true);
     if (!asked && (deferredIds.length || units.length)) {
       this.ask(campaign.id, {
-        text: `【需要你决定】${risk} 不可逆动作：${campaign.objective}。回复「批准」放行，或说明调整；不回应则这部分保持延后。`,
+        text: `【需要你决定】${risk} 不可逆动作：${campaign.objective}。可在本会话说明“批准”放行或调整范围，由项目负责人模型调用 cluster_user_action 提交；不回应则这部分保持延后。`,
         kind: "decision",
         options: [
           { id: "approve", label: "批准", effect: "approve" },
@@ -13609,7 +13609,7 @@ export class ClusterEngine {
         campaign,
         "decision",
         `【部分延期】${risk} 不可逆部分已延后（${campaign.deferredUnits.join(",") || "无"}），`
-        + "可逆单元继续推进；回复「批准」放行延期部分。",
+        + "可逆单元继续推进；可在本会话说明批准，由项目负责人模型调用 cluster_user_action 放行延期部分。",
       );
       return true;
     }
@@ -14223,8 +14223,8 @@ export class ClusterEngine {
       reason: `human_gate_${gate}`,
     });
     const message = gate === "high_risk"
-      ? `【真人关口 high_risk】${campaign.objective}：任何工作尚未开始，须由真人批准后才开工。可在本会话回复「批准 ${campaign.id}」或在面板审批卡放行；未回应不算同意。`
-      : `【真人关口 project_final】${campaign.objective}：全部工作已通过既有复核，但尚未最终收口；须由真人批准后才完成。可在本会话回复「批准 ${campaign.id}」或在面板审批卡放行；未回应不算同意。`;
+      ? `【真人关口 high_risk】${campaign.objective}：任何工作尚未开始，须由真人批准后才开工。可在本会话说明批准/调整范围，由项目负责人模型调用 cluster_user_action 提交，或在面板审批卡放行；未回应不算同意。`
+      : `【真人关口 project_final】${campaign.objective}：全部工作已通过既有复核，但尚未最终收口；须由真人批准后才完成。可在本会话说明批准，由项目负责人模型调用 cluster_user_action 提交，或在面板审批卡放行；未回应不算同意。`;
     this.report(campaign, "decision", message, { requestId: request.requestId, gate, forceThrottle: true });
     return { request, created: true };
   }
@@ -14333,7 +14333,7 @@ export class ClusterEngine {
     this.report(
       campaign,
       "decision",
-      `【待审批】${request.risk}：${campaign.objective}。可在本会话回复「批准 ${campaign.id}」或到面板审批卡放行；不回应不影响已完成部分。`,
+      `【待审批】${request.risk}：${campaign.objective}。可在本会话说明批准，由项目负责人模型调用 cluster_user_action 提交，或到面板审批卡放行；不回应不影响已完成部分。`,
       { requestId: request.requestId },
     );
     return { request, created: true };

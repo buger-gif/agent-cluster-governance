@@ -230,7 +230,8 @@ test("active 项目负责人 get the always-on management baseline as a required
   ]) assert.ok(PROJECT_OWNER_ROLE_READING_REQUIREMENT.includes(phrase), "负责人先读 skill 要求缺少关键语义：" + phrase);
   assert.equal(PROJECT_OWNER_ROLE_READING_REQUIREMENT.includes("简单只读快查可以直接完成"), false, "旧快查边界文案已移除");
   for (const phrase of [
-    "公开治理工具只有四件",
+    "公开治理工具只有五件",
+    "`cluster_user_action` 让你理解用户本轮意图后提交人工裁决/控制",
     "用 `cluster_task list/view` 读项目目标",
     "`delivered` 只是待独立复核，不是 accepted",
     "复杂异构规划先用 `plan` 交给项目内团队，再 `start(planId)` 启用已复核规划",

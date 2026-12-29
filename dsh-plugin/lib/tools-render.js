@@ -377,7 +377,7 @@ function campaignScorecardLines(campaign, progress) {
     lines.push(`token：${totalTokens}`);
   }
   if (pendingApprovals > 0 || openQuestions > 0) {
-    lines.push(`待人工：待批准 ${pendingApprovals} · 未决问题 ${openQuestions}（真人可在负责人会话回复「批准」/「回答」，或到面板处理；agent 不得代签）`);
+    lines.push(`待人工：待批准 ${pendingApprovals} · 未决问题 ${openQuestions}（真人可在负责人会话说明批准/回答，由项目负责人模型调用 cluster_user_action；或到面板处理；agent 不得代签）`);
   }
   return lines;
 }

@@ -6,7 +6,7 @@
 状态：v3 执行契约。当前支持基线为 DSH `0.4.0-rc.1+`；下文中标注「DSH 0.2.1」处为**历史版本实现记录（当时 DSH 0.2.1）**，不代表当前支持基线；旧版本不在支持范围、未验证。
 本文描述 runner 的**对外行为**；失败原因与 engine 的联动见 `engine-runtime-v3.md` §2。engine 如何消费这些字段属于 engine 侧契约（`supervisor-v3.md`），本文只保证不改变 engine 已依赖的旧字段。
 
-> **公开面说明**：现行公开工具面为 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`（`tool-schemas-v4.md`）。受管 Leader 只能使用 `cluster_task` 的限权动作与窄 peer 工具；普通节点/成员不得因 `cluster_task` 获得管理或分派权；`cluster_team` 仅项目负责人可用。旧工具名已退出公开面。
+> **公开面说明**：现行公开工具面为 `cluster_task`/`cluster_team`/`cluster_user_action`/`cluster_peers`/`cluster_peer_send`（`tool-schemas-v4.md`）。受管 Leader 只能使用 `cluster_task` 的限权动作与窄 peer 工具；普通节点/成员不得因 `cluster_task` 获得管理或分派权；`cluster_team` 仅项目负责人可用。旧工具名已退出公开面。
 
 ## 1. 范围与宿主事实
 

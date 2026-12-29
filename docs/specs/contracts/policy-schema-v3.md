@@ -1,6 +1,6 @@
 # PolicySchema v3 契约（`normalizePolicy`）
 
-> **公开面注记**：本文 `policy` 是旧内部启动路径的策略记录；Agent 公开面只剩 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`（`tool-schemas-v4.md`），`cluster_task start` 不得暴露 topology/preset/capacity 等选择字段。内部策略仍可被新主链调用，但不得再作为 Agent 可选入口或验收依据。
+> **公开面注记**：本文 `policy` 是旧内部启动路径的策略记录；Agent 公开面只剩 `cluster_task`/`cluster_team`/`cluster_user_action`/`cluster_peers`/`cluster_peer_send`（`tool-schemas-v4.md`），`cluster_task start` 不得暴露 topology/preset/capacity 等选择字段。内部策略仍可被新主链调用，但不得再作为 Agent 可选入口或验收依据。
 
 - 状态：active（现行实现）
 - 实现：`dsh-plugin/lib/contracts.js`（`normalizePolicy` / `POLICY_DEFAULTS` / `POLICY_LIMITS` / `PolicyError`）

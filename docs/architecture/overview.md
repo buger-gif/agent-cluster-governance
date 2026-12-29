@@ -109,7 +109,7 @@ DSH host
 
 | 通道 | 入口 | 语义 |
 | --- | --- | --- |
-| 工具 | `cluster_task`、`cluster_team`、`cluster_peers`、`cluster_peer_send` | 公开面只有这四个；按角色窄 schema 与真实调用者鉴权，人类专属动作 403 |
+| 工具 | `cluster_task`、`cluster_team`、`cluster_user_action`、`cluster_peers`、`cluster_peer_send` | 公开面只有这五个；按角色窄 schema 与真实调用者鉴权，人类专属动作 403 |
 | REST | `server.js` 同源路由 | 面板同源调用；多层鉴权 + actor 归一；错误统一 `{ok:false, code, error, details?}` |
 | SSE | `GET /api/stream` | 一次性 ticket，`hello` + 事件推送；token 不允许出现在 URL 查询参数 |
 | 面板 | `web/panel.js` | 项目工作台 + 价值观页等；只做展示与同源 POST，不做业务判断 |

@@ -1,6 +1,6 @@
 # Plan v3 契约（单元规格 / DAG preflight / planRevision）
 
-> **公开面说明**：本文 `cluster_run` 等工具入口与 topology/preset 参数是历史内部计划记录，已退出公开面；Agent 公开面只有 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`（`tool-schemas-v4.md`）。`cluster_task start` 不暴露 topology/preset/capacity 等选择字段。
+> **公开面说明**：本文 `cluster_run` 等工具入口与 topology/preset 参数是历史内部计划记录，已退出公开面；Agent 公开面只有 `cluster_task`/`cluster_team`/`cluster_user_action`/`cluster_peers`/`cluster_peer_send`（`tool-schemas-v4.md`）。`cluster_task start` 不暴露 topology/preset/capacity 等选择字段。
 
 - 状态：active（当前计划契约；历史实现流水不在本文保留）
 - 实现：`dsh-plugin/lib/planner.js`

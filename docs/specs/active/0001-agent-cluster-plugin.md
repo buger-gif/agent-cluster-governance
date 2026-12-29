@@ -151,7 +151,7 @@
 ## 6. 对外契约
 
 - REST：`docs/specs/contracts/rest-api.md`（前缀 `/plugins/agent-cluster`，11 个方法+路径组合，含 SSE `/api/stream`，三层鉴权 + token）。
-- 工具：现行公开面见 `docs/specs/contracts/tool-schemas-v4.md`（`cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`）。
+- 工具：现行公开面见 `docs/specs/contracts/tool-schemas-v4.md`（`cluster_task`/`cluster_team`/`cluster_user_action`/`cluster_peers`/`cluster_peer_send`）。
 - 状态文件：`docs/specs/contracts/state-files.md`（`state.json` v2 索引 / `campaigns/<id>.json` 快照 / `ledger.jsonl` / `models.json`）。
 - 账本事件：`docs/specs/contracts/ledger-events.md`（20 种 kind 与 payload；**无** `gate.*`/`mission.*`）。
 - 命令：旧 `/cluster` 命令已退出公开面，不再提供。

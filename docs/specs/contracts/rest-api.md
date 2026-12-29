@@ -1,6 +1,6 @@
 # REST / SSE 契约（现行实现）
 
-> **公开面说明**：Agent 公开面只有 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`（见 `tool-schemas-v4.md`）。REST 的人类审批、最终接受与面板入口保持既有鉴权；`/api/start` 等旧路由保留为人类/面板通道，不作为新任务工具契约。
+> **公开面说明**：Agent 公开面只有 `cluster_task`/`cluster_team`/`cluster_user_action`/`cluster_peers`/`cluster_peer_send`（见 `tool-schemas-v4.md`）。REST 的人类审批、最终接受与面板入口保持既有鉴权；`/api/start` 等旧路由保留为人类/面板通道，不作为新任务工具契约。
 > **统一投影**：`GET /api/state` 顶层含 `workbench` 及平铺的 `workCards[]`/`tasks[]`/`projects[]`（只读派生；失败时 `workbench:null`、数组为空，不拖垮整页）；项目总览另有 `/api/workbench` 等只读端点（§7）。旧字段照常保留作诊断/旧深链过渡。
 
 > 实现位于 `dsh-plugin/lib/server.js`、`lib/actor.js`；行号会漂移，以当前代码为准。
@@ -293,7 +293,7 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 - 输入：`workspaceId` 必填，`sessionId`/`projectOwnerId` 至少一个（都给时须命中同一条目，可选 `role` 消歧；在岗 primary 优先）；`reason` 去空白后须非空、≤300 字、无控制字符；`confirm` 必须严格为 `true`（否则 422 `projectOwner_revoke_not_confirmed`）；坏参数 422 `projectOwner_invalid`。`expectedGeneration` 给定时 CAS；磁盘 `project-owners.json` 的 `seq/epoch` 领先内存 → 409 `projectOwner_state_stale`；generation 不符 → 409 `projectOwner_fenced`；未知工作区/无匹配在岗条目 → 404 `projectOwner_not_found`。
 - 落盘/原子性：成功后写 `project-owners.json` 再追加账本 `project_owner.revoked`（`campaignId:null`；payload 含 `workspaceId/role/projectOwnerId/sessionId/name/state/by/reason/generation/epoch/seq/at`）。落盘失败回滚内存名册并 503 `state_write_failed`，不落账；账本 append 失败不回滚名册撤销（`ledgerRecorded:false`）。只读/quarantined/disposed → 503 `state_read_only`。
 - 面板：普通项目负责人详情页（及旧名册卡）的在岗管理块提供「撤销 / 更任旧项目负责人」或「撤销临时项目负责人」；点击仅进入确认态，须填写原因并点击「确认撤销名册身份」才 POST（带 `confirm:true`、`expectedGeneration`）；确认文案明确提示先交清 HANDOVER、只释放名册身份不删会话/任务、新项目负责人需在目标工作区新会话发起合法 `cluster_task action=plan/start`（该工作区无 active primary 时自动认领 primary）；已有未终态任务的 supervisor 绑定不会自动转移，逐单换绑不由公开工具提供。
-- **旧 session 边界 / 换绑（内部能力）**：撤销后旧 session 不再是 primary，也不能再在本工作区 ensure primary/temp（403 `projectOwner_session_revoked`）；其既有通用 `cluster_*` 工具不因曾在任而拥有特殊权限。服务端 `/api/control` 的 `reassign` 路由仍可调用内部 `engine.rebindSupervisor`，只允许已验证人类、该 campaign 所在工作区的**当前在任 primary**，或换绑前的 owner/supervisor 调用；被撤销的旧 supervisor 不再凭旧身份获准换绑（403 `rebind_not_allowed`），已有绑定不会静默删除/取消。该能力属于内部/人类服务通道，**不是当前 Agent 公开工具指令**（公开工具面只有四个工具，不提供逐单换绑动作）。
+- **旧 session 边界 / 换绑（内部能力）**：撤销后旧 session 不再是 primary，也不能再在本工作区 ensure primary/temp（403 `projectOwner_session_revoked`）；其既有通用 `cluster_*` 工具不因曾在任而拥有特殊权限。服务端 `/api/control` 的 `reassign` 路由仍可调用内部 `engine.rebindSupervisor`，只允许已验证人类、该 campaign 所在工作区的**当前在任 primary**，或换绑前的 owner/supervisor 调用；被撤销的旧 supervisor 不再凭旧身份获准换绑（403 `rebind_not_allowed`），已有绑定不会静默删除/取消。该能力属于内部/人类服务通道，**不是当前 Agent 公开工具指令**（公开工具面只有五个工具，不提供逐单换绑动作）。
 
 ### 5.15 `POST /api/values`（2026-12-21，人类面板专用）
 

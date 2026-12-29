@@ -446,7 +446,7 @@ function handleAwaitingHumanOutcome(engine, campaign, node, outcome) {
   let questionId = existing?.id || null;
   if (!questionId) {
     const asked = engine.ask(campaign.id, {
-      text: `节点 ${node.id} 请求人工决定：${summary || "（无摘要）"}。回复「批准」放行并重试该节点，或说明调整。`,
+      text: `节点 ${node.id} 请求人工决定：${summary || "（无摘要）"}。可在本会话说明批准放行并重试该节点，或说明调整，由项目负责人模型调用 cluster_user_action 提交。`,
       kind: "decision",
       options: [
         { id: "approve", label: "批准并继续", effect: "approve" },
