@@ -65,6 +65,9 @@ const QUESTION_STATE_LABELS = Object.freeze({
   unknown: "状态未知",
 });
 
+/** 引擎只接受这些显式 effect；旧数据里其他 effect/字符串不再渲染成可点按钮。 */
+const QUESTION_EFFECTS = new Set(["approve", "revise", "abandon"]);
+
 const APPROVAL_STATE_LABELS = Object.freeze({
   pending: "待审批",
   granted: "已批准",
@@ -190,17 +193,17 @@ function questionOptionViews(rawOptions) {
   const out = [];
   for (const option of rawOptions) {
     if (isPlainObject(option)) {
+      const effect = asStringOrNull(asString(option.effect).trim().toLowerCase());
+      if (!QUESTION_EFFECTS.has(effect)) continue;
       const label = asSafeText(option.label ?? option.text ?? option.value);
       out.push({
         ...option,
         label,
         value: option.value ?? option.label ?? option.text ?? label,
-        effect: asStringOrNull(asString(option.effect).trim().toLowerCase()),
+        effect,
       });
       continue;
     }
-    const label = asSafeText(option);
-    if (label !== "") out.push({ label, value: label, effect: null });
   }
   return out;
 }
@@ -216,13 +219,16 @@ function questionView(raw, opts = {}) {
   const state = rawState === "" ? "unknown" : rawState;
   const expired = state === "open" && isExpiredAt(raw.expiresAt, now);
   const actionable = state === "open" && !expired;
+  const rawOptions = Array.isArray(raw.options) ? raw.options : [];
+  const optionViews = questionOptionViews(rawOptions);
   return {
     ...raw,
     id: asString(raw.id),
     kind: asStringOrNull(raw.kind),
     text: asSafeText(raw.text),
-    options: Array.isArray(raw.options) ? raw.options : [],
-    optionViews: questionOptionViews(raw.options),
+    options: rawOptions,
+    optionViews,
+    legacyOptions: rawOptions.length > 0 && optionViews.length === 0,
     reversible: raw.reversible === true,
     nodeId: asStringOrNull(raw.nodeId),
     askedAt: raw.askedAt ?? null,
@@ -7718,15 +7724,26 @@ return {
     var expiresAt = raw.expiresAt || null;
     var expired = expiresAt ? new Date(expiresAt).getTime() <= Date.now() : false;
     var actionable = state === "open" && !expired;
+    var rawOptions = Array.isArray(raw.options) ? raw.options : [];
+    var optionViews = [];
+    rawOptions.forEach(function (option) {
+      if (!option || typeof option !== "object") return;
+      var effect = String(option.effect || "").trim().toLowerCase();
+      if (effect !== "approve" && effect !== "revise" && effect !== "abandon") return;
+      var label = String(option.label || option.text || option.value || "");
+      optionViews.push({
+        label: label,
+        value: String(option.value || option.label || option.text || label),
+        effect: effect,
+      });
+    });
     return {
       id: raw.id || null,
       kind: raw.kind || null,
       text: String(raw.text || ""),
-      options: Array.isArray(raw.options) ? raw.options : [],
-      optionViews: (Array.isArray(raw.options) ? raw.options : []).map(function (option) {
-        if (option && typeof option === "object") return { label: String(option.label || option.value || ""), value: String(option.value || option.label || ""), effect: option.effect || null };
-        return { label: String(option), value: String(option), effect: null };
-      }),
+      options: rawOptions,
+      optionViews: optionViews,
+      legacyOptions: rawOptions.length > 0 && optionViews.length === 0,
       reversible: raw.reversible !== false,
       nodeId: raw.nodeId || null,
       askedAt: raw.askedAt || null,
@@ -14714,8 +14731,13 @@ return {
     return section;
   }
 
+  function isAnswerableQuestionOption(option) {
+    return Boolean(option && (option.effect === "approve" || option.effect === "revise" || option.effect === "abandon"));
+  }
+
   function renderQuestionCard(question, campaign) {
     var card = h("div", "ac-question");
+    var optionViews = (question.optionViews || []).filter(isAnswerableQuestionOption);
     card.appendChild(h("div", "ac-question-text", question.text || "(空问题)"));
     var meta = h("div", "ac-question-meta");
     meta.appendChild(h("span", null, question.stateLabel || question.state));
@@ -14729,11 +14751,21 @@ return {
       card.appendChild(h("div", "ac-question-meta", "回答：" + answerText + " · " + (question.answeredBy || "—") + " · " + dateTimeText(question.answeredAt)));
       return card;
     }
+    var legacyOptions = question.legacyOptions === true
+      || ((question.optionViews || []).length > 0 && optionViews.length === 0);
+    if (legacyOptions) {
+      card.appendChild(h("div", "ac-inline-note", "该问题由旧版本创建，选项缺少显式效果，不能在本面板直接回答。请回到项目负责人会话说明处理方式，或取消该任务后重建。"));
+      var ownerSessionId = campaign && ((campaign.supervisor && campaign.supervisor.sessionId) || (campaign.owner && campaign.owner.sessionId));
+      if (ownerSessionId) {
+        card.appendChild(btn("回到项目负责人会话", "ac-btn-sm", function () { jumpToSession(ownerSessionId); }));
+      }
+      return card;
+    }
     var actions = h("div", "ac-question-actions");
     var input = h("input", "ac-input ac-question-input");
     input.setAttribute("data-field", "answer:" + question.id);
     input.placeholder = "输入选项 ID/标签（也可点下方选项）";
-    (question.optionViews || []).forEach(function (option) {
+    optionViews.forEach(function (option) {
       actions.appendChild(btn(option.label, "ac-btn-sm", function () { submitAnswer(question, option.value, campaign); }));
     });
     actions.appendChild(input);

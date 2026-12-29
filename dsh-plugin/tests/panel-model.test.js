@@ -456,16 +456,28 @@ describe("审批/问题明细与注意力口径", () => {
     assert.equal(blank.stateLabel, "状态未知");
   });
 
-  test("问题选项归一：对象与字符串都可用", () => {
-    const question = questionView({
+  test("问题选项归一：只保留显式合法 effect，旧字符串/无 effect 不再成为按钮", () => {
+    const mixed = questionView({
       id: "q",
       state: "open",
-      options: [{ label: "继续", effect: "resume" }, "停止"],
+      options: [
+        { id: "approve", label: "继续", effect: "approve" },
+        { label: "旧效果", effect: "resume" },
+        "停止",
+      ],
     });
-    assert.equal(question.optionViews.length, 2);
-    assert.equal(question.optionViews[0].label, "继续");
-    assert.equal(question.optionViews[0].effect, "resume");
-    assert.equal(question.optionViews[1].value, "停止");
+    assert.equal(mixed.optionViews.length, 1);
+    assert.equal(mixed.optionViews[0].label, "继续");
+    assert.equal(mixed.optionViews[0].effect, "approve");
+    assert.equal(mixed.legacyOptions, false);
+
+    const legacy = questionView({
+      id: "q-legacy",
+      state: "open",
+      options: [{ label: "旧效果", effect: "resume" }, "停止"],
+    });
+    assert.deepEqual(legacy.optionViews, []);
+    assert.equal(legacy.legacyOptions, true);
   });
 
   test("attentionCount 只算 pending approval + open question", () => {

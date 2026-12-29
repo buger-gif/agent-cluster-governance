@@ -50,6 +50,9 @@ const QUESTION_STATE_LABELS = Object.freeze({
   unknown: "状态未知",
 });
 
+/** 引擎只接受这些显式 effect；旧数据里其他 effect/字符串不再渲染成可点按钮。 */
+const QUESTION_EFFECTS = new Set(["approve", "revise", "abandon"]);
+
 const APPROVAL_STATE_LABELS = Object.freeze({
   pending: "待审批",
   granted: "已批准",
@@ -175,17 +178,17 @@ function questionOptionViews(rawOptions) {
   const out = [];
   for (const option of rawOptions) {
     if (isPlainObject(option)) {
+      const effect = asStringOrNull(asString(option.effect).trim().toLowerCase());
+      if (!QUESTION_EFFECTS.has(effect)) continue;
       const label = asSafeText(option.label ?? option.text ?? option.value);
       out.push({
         ...option,
         label,
         value: option.value ?? option.label ?? option.text ?? label,
-        effect: asStringOrNull(asString(option.effect).trim().toLowerCase()),
+        effect,
       });
       continue;
     }
-    const label = asSafeText(option);
-    if (label !== "") out.push({ label, value: label, effect: null });
   }
   return out;
 }
@@ -201,13 +204,16 @@ export function questionView(raw, opts = {}) {
   const state = rawState === "" ? "unknown" : rawState;
   const expired = state === "open" && isExpiredAt(raw.expiresAt, now);
   const actionable = state === "open" && !expired;
+  const rawOptions = Array.isArray(raw.options) ? raw.options : [];
+  const optionViews = questionOptionViews(rawOptions);
   return {
     ...raw,
     id: asString(raw.id),
     kind: asStringOrNull(raw.kind),
     text: asSafeText(raw.text),
-    options: Array.isArray(raw.options) ? raw.options : [],
-    optionViews: questionOptionViews(raw.options),
+    options: rawOptions,
+    optionViews,
+    legacyOptions: rawOptions.length > 0 && optionViews.length === 0,
     reversible: raw.reversible === true,
     nodeId: asStringOrNull(raw.nodeId),
     askedAt: raw.askedAt ?? null,

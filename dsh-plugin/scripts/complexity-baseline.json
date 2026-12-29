@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-29T05:42:58.170Z",
+  "generatedAt": "2026-12-29T05:59:12.550Z",
   "limits": {
     "functionCC": 25,
     "functionLines": 120,
@@ -106,8 +106,8 @@
     "lib/workbench-overview.js": 265,
     "lib/workspace-path.js": 104,
     "lib/workspace-tools.js": 514,
-    "web/panel-model.js": 4791,
-    "web/panel.js": 16770
+    "web/panel-model.js": 4797,
+    "web/panel.js": 16796
   },
   "functions": {
     "lib/server.js::route": {
@@ -182,7 +182,7 @@
       "cc": 81,
       "lines": 160
     },
-    "web/panel.js::<anonymous>#588": {
+    "web/panel.js::<anonymous>#589": {
       "cc": 80,
       "lines": 114
     },
@@ -434,7 +434,7 @@
       "cc": 50,
       "lines": 139
     },
-    "web/panel.js::<anonymous>#594": {
+    "web/panel.js::<anonymous>#595": {
       "cc": 50,
       "lines": 91
     },
@@ -1260,7 +1260,7 @@
     },
     "web/panel.js::<anonymous>": {
       "cc": 5,
-      "lines": 16758
+      "lines": 16784
     },
     "lib/native-subagents.js::createNativeSubagentManager": {
       "cc": 5,

@@ -1535,7 +1535,7 @@ function attentionCampaign() {
         stateLabel: "待回答",
         kind: "question",
         text: "选 A 还是 B",
-        optionViews: [{ label: "选 A", value: "a" }],
+        optionViews: [{ label: "选 A", value: "a", effect: "approve" }],
       },
     ],
   };
@@ -1559,12 +1559,12 @@ function interactionFetch() {
   return fetch;
 }
 
-function mountAttention(fetchStub) {
+function mountAttention(fetchStub, campaign = attentionCampaign()) {
   const mounted = mountPanel({ source: instrumentPanelSource(source), panelModel, fetch: fetchStub });
   const hook = mounted.win.__acTest;
-  hook.dock.list = { campaigns: [attentionCampaign()], queue: [], attention: { actionable: 2 } };
+  hook.dock.list = { campaigns: [campaign], queue: [], attention: { actionable: 2 } };
   hook.dock.attention = {
-    items: [{ campaign: attentionCampaign(), error: null }],
+    items: [{ campaign, error: null }],
     loading: false,
     error: null,
     loadedAt: Date.now(),
@@ -1609,6 +1609,31 @@ describe("待决策交互（6cffc68 回归）", () => {
       answer: "a",
       by: "human",
     });
+    dispose();
+  });
+
+  test("旧版问题选项缺少 effect：不渲染可点选项，提示回项目负责人会话", async () => {
+    const legacy = attentionCampaign();
+    legacy.supervisor = { sessionId: "owner-legacy" };
+    legacy.questions = [{
+      ...legacy.questions[0],
+      options: ["批准", "放弃"],
+      optionViews: [
+        { label: "批准", value: "批准", effect: null },
+        { label: "放弃", value: "放弃", effect: null },
+      ],
+      legacyOptions: true,
+    }];
+    const fetchStub = interactionFetch();
+    const { root, dispose } = mountAttention(fetchStub, legacy);
+    assert.match(root.textContent, /旧版本创建/);
+    assert.match(root.textContent, /不能在本面板直接回答/);
+    const labels = root.querySelectorAll(".ac-question")
+      .flatMap((card) => card.querySelectorAll("button").map((button) => button.textContent));
+    assert.equal(labels.includes("批准"), false, "无 effect 的旧选项不得渲染成可点击按钮");
+    assert.equal(labels.includes("放弃"), false);
+    assert.ok(labels.includes("回到项目负责人会话"), "有负责人会话时提供返回入口");
+    assert.equal(fetchStub.calls.some((call) => /\/api\/answer$/.test(call.url)), false);
     dispose();
   });
 

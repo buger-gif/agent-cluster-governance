@@ -118,7 +118,7 @@ export function filterNodes(nodes, filter): { nodes, filtered, total, matched, f
 - `actionable = state === "open" && !expired`；`historical = !actionable`；
 - 终态兜底：`completed` / `cancelled` campaign 上仍为 `open` 的历史问题投影为 `cancelled`（`stateLabel="已取消"`、`historical=true`、`actionable=false`），并给可读 `answer`（缺省「任务已结束，无需回答」）与 `answeredBy`（缺省 `system:campaign-terminal`）；不回写账本、不补事件；
 - `expiresAt` 用 `<= now` 判定过期；缺少 `expiresAt` 视为未声明过期；
-- 选项兼容 `{label, value, effect}` 与裸字符串，统一为 `optionViews`。
+- 选项只接受显式 `{label, value?, effect}` 且 `effect ∈ approve/revise/abandon`，统一为 `optionViews`；旧字符串、缺 effect、非法 effect 不进入可点集合。原始 `options` 非空但全部不可用时，投影 `legacyOptions=true`，面板不渲染回答控件，改为提示回项目负责人会话。
 
 ### 5.2 审批
 
