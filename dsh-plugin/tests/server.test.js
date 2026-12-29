@@ -1325,6 +1325,7 @@ test("server: /api/answer 真实 engine 多选择器冲突与顶层覆盖都 fai
     { id: "c-answer-real", questionId, choice: { effect: "approve", id: "approve", label: "放弃" } },
     { id: "c-answer-real", questionId, choice: { id: "approve", label: "放弃" } },
     { id: "c-answer-real", questionId, choice: { effect: "abandon" }, effect: "approve" },
+    { id: "c-answer-real", questionId, answer: "放弃", choice: { answer: "批准" } },
   ];
   for (const body of bad) {
     const result = await post(body);

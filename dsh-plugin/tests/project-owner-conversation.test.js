@@ -159,7 +159,7 @@ test("结构化动作构造：模型 action/target/intent 归一，参数缺失/
     [{ action: "approve" }, "intent_required"],
     [{ action: "unknown", intent: "x" }, "unsupported_user_action"],
     [{ action: "answer", intent: "x" }, "answer_required"],
-    [{ action: "answer", intent: "x", effect: "maybe" }, "effect_invalid"],
+    [{ action: "answer", intent: "x", effect: "maybe" }, "answer_effect_invalid"],
     [{ action: "approve_scope", intent: "x", scope: "只读" }, "target_required"],
     [{ action: "approve", intent: "x", taskId: 1 }, "taskId_invalid"],
     [{ action: "adjust_budget", intent: "x" }, "budget_fields_required"],
@@ -404,6 +404,11 @@ test("身份边界：只有 active 负责人的当前回合真实用户消息可
   assert.equal(otherOwner.ok, false);
   assert.equal(otherOwner.code, "project_owner_only");
   assert.equal(pending(), 1);
+  assert.ok(env.engine.ledger().some((entry) => entry.kind === "human_action.rejected"
+    && entry.payload?.code === "human_turn_required"), "无当前真人回合的拒绝也要留审计");
+  assert.ok(env.engine.ledger().some((entry) => entry.kind === "human_action.rejected"
+    && entry.payload?.code === "project_owner_only" && entry.payload?.sessionId === "sess-not-owner"),
+  "非负责人调用被拒绝也要留审计");
 
   const fake = { kind: "human", origin: "conversation", trust: "unverified", principalId: "human:message:forged" };
   const forged = await env.engine.approve(taskId, { actor: fake });
@@ -559,6 +564,28 @@ test("回答不再按文本猜 effect：否定/含糊文本被拒绝且不批准
     assert.equal(current.questions.find((item) => item.id === questionId).state, "open");
     assert.equal(current.approvals.filter((item) => item.state === "grant").length, 0);
   }
+
+  // 顶层原话与 choice.answer 不一致、或同 effect 但不同 option 的选择器互相矛盾，都不能硬猜。
+  const answerConflict = env.engine.answerQuestion(campaign.id, questionId, {
+    answer: "放弃", choice: { answer: "批准" }, by: "human",
+  });
+  assert.equal(answerConflict.ok, false, JSON.stringify(answerConflict));
+  assert.equal(answerConflict.code, "answer_conflict");
+  const dual = env.engine.ask(campaign.id, {
+    text: "两个都叫批准的选项",
+    options: [
+      { id: "yes1", label: "批准一", effect: "approve" },
+      { id: "yes2", label: "批准二", effect: "approve" },
+    ],
+    reversible: true,
+  });
+  const sameEffect = env.engine.answerQuestion(campaign.id, dual.question.id, {
+    choice: { id: "yes1", label: "批准二" }, by: "human",
+  });
+  assert.equal(sameEffect.ok, false, JSON.stringify(sameEffect));
+  assert.equal(sameEffect.code, "answer_conflict");
+  current = env.engine.store.getCampaign(campaign.id);
+  assert.equal(current.questions.find((item) => item.id === dual.question.id).state, "open");
 
   // 模型理解用户意图后提交 effect，而不是让引擎从文字猜。
   const approved = await runUserAction(env, {
@@ -751,4 +778,14 @@ test("公开工具 cluster_user_action：调用时返回可读结果；没有当
   assert.equal(budget.after.maxTotalTokens, 5000);
   assert.equal(budget.budget.limits.maxTotalTokens, 5000);
   assert.deepEqual(budget, JSON.parse(JSON.stringify(budget)), "adjust_budget 工具回执必须是 lossless JSON");
+
+  const badArgs = await tool.execute({ action: "answer", intent: "缺少问题参数" }, {
+    agent: currentTurnAgent({ message: ownerMessage("回答吧", "m-public-bad"), turn: 7 }),
+    callId: "call-bad",
+  });
+  assert.equal(badArgs.ok, false);
+  assert.equal(badArgs.code, "answer_required");
+  const badAudit = env.engine.ledger().find((entry) => entry.kind === "human_action.rejected"
+    && entry.payload?.toolCallId === "call-bad");
+  assert.ok(badAudit?.payload?.request, "构建阶段拒绝的审计也要保留 request");
 });

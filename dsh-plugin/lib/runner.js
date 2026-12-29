@@ -1858,6 +1858,8 @@ export class NodeRunner {
     // 真实宿主 subagent/start 可能早于父会话 catalog / 子会话 header 事件；先暂存未归属
     // 的 start，待 session/event 给出直接父会话后同步重放（有界，dispose/end 清理）。
     this.pendingTeamStarts = new Map();
+    // 预留 childId → 节点画像：宿主在 agent/created 等待期先裁剪，避免首请求带全量工具。
+    this.reservedNodeSurfaces = new Map();
     // 已接纳成员的身份提示替换（agent scope 的 systemPrompt.context 释放句柄）。
     // 键为 subagentId；end / 拒绝 / 团队关闭 / finalize / dispose 都幂等释放，防泄漏。
     this.memberGuidance = new Map();
@@ -2670,7 +2672,7 @@ export class NodeRunner {
     ));
   }
 
-  async prepareNodeSurface({ attempt, sessionId, window = null, deny = NODE_DENIED_TOOLS, role = null, node = null }) {
+  async prepareNodeSurface({ attempt, sessionId, agent = null, window = null, deny = NODE_DENIED_TOOLS, role = null, node = null }) {
     if (window) attempt.nodeSurfaceWindow = { ...window, at: isoFromClock(this.clock.now()) };
     try {
       const effectiveRole = role || roleForNode(node);
@@ -2683,6 +2685,7 @@ export class NodeRunner {
         : null;
       const receipt = await applyManagedWhitelist({
         ctx: this.ctx, sessionId, profileKey, writeScope, isTargetAllowed, ownerToken: this.surfaceOwnerToken || undefined,
+        ...(agent ? { agent } : {}),
         readCards: () => this.readValuesCardsSafe(),
       });
       if (!receipt || receipt.ok !== true) {
@@ -2707,6 +2710,38 @@ export class NodeRunner {
       await this.stopAttempt(attempt, "surface");
       throw failure;
     }
+  }
+
+  /**
+   * 预留子代理 childId 的节点画像：宿主 agent/created 阶段可据此先裁剪，
+   * 不必等 startActivation 返回；有界保存，失败/结束立即清理。
+   */
+  reserveNodeChildSurface(childId, { attempt, node, role, deny }) {
+    if (!childId || !attempt || !node) return false;
+    if (this.reservedNodeSurfaces.size >= 2000 && !this.reservedNodeSurfaces.has(childId)) {
+      this.reservedNodeSurfaces.delete(this.reservedNodeSurfaces.keys().next().value);
+    }
+    this.reservedNodeSurfaces.set(childId, { attempt, node, role, deny });
+    return true;
+  }
+
+  /** agent/created 监听器调用：在宿主驱动首条请求前安装预留节点的准确工具面。 */
+  async prepareReservedNodeSurface(agent, sessionId = null) {
+    const sid = sessionId || agent?.session?.id || agent?.id || null;
+    if (!sid) return { handled: false };
+    const pending = this.reservedNodeSurfaces.get(sid);
+    if (!pending) return { handled: false };
+    this.reservedNodeSurfaces.delete(sid);
+    const receipt = await this.prepareNodeSurface({
+      attempt: pending.attempt,
+      sessionId: sid,
+      agent: agent || null,
+      deny: pending.deny,
+      role: pending.role,
+      node: pending.node,
+    });
+    pending.attempt.preSurfaceInstalled = true;
+    return { handled: true, ok: true, receipt };
   }
 
   /** W68：为 lead 节点登记受管一阶团队；非 lead 不产生任何注册。 */
@@ -3704,15 +3739,26 @@ export class NodeRunner {
     const label = `ac-${String(campaign.id).replace(/[^a-z0-9]/gi, "").slice(-10)}-${String(node.id).replace(/[^a-z0-9]/gi, "")}`.slice(0, 32);
     // DSH 0.4 SubagentActivationSpec 为平铺顶层字段：parent/prompt/agentOptions 直接传，
     // 没有 request 包装；parent 必须是 agents 服务里的 live Agent（上面 agents.get 取得）。
-    const activation = await startSubagentActivation(subagents, buildSubagentActivationSpec({
-      provider: this.config.subagentProvider || "agent-cluster",
-      delivery: "caller",
-      label,
-      signal: attempt.controller.signal,
-      prompt: [{ type: "text", text: prompt }],
-      parent,
-      model: node.model || null,
-    }));
+    // 先预留 childId 并登记节点画像：宿主在 agent/created 等待期会先裁剪，首请求即准确工具面。
+    const nodeRole = roleForNode(node);
+    const nodeDeny = nodeSurfaceDenyFor(node);
+    const reservedChildId = randomUUID();
+    this.reserveNodeChildSurface(reservedChildId, { attempt, node, role: nodeRole, deny: nodeDeny });
+    let activation;
+    try {
+      activation = await startSubagentActivation(subagents, buildSubagentActivationSpec({
+        provider: this.config.subagentProvider || "agent-cluster",
+        delivery: "caller",
+        label,
+        childId: reservedChildId,
+        signal: attempt.controller.signal,
+        prompt: [{ type: "text", text: prompt }],
+        parent,
+        model: node.model || null,
+      }));
+    } finally {
+      this.reservedNodeSurfaces.delete(reservedChildId);
+    }
     attempt.activation = activation;
     const sessionId = activation.childId;
     attempt.sessionId = sessionId;
@@ -3721,17 +3767,21 @@ export class NodeRunner {
     // W25-B：与 session 模式同一套权限落地（见 prepareNodePermission）：这里完成
     // 写预设 + current 复核，失败即节点失败并 dispose，绝不会带着未复核权限继续跑。
     const permission = await this.prepareNodePermission({ attempt, node, sessionId });
-    // W44：子代理模式同样裁剪人机交互面。宿主 startActivation 没有裁剪参数、激活即投递 prompt，
-    // 所以裁剪发生在拿到 childId 之后：把「已激活、未裁剪」窗口显式记进 outcome（nodeSurfaceWindow），
+    // W44：子代理模式同样裁剪人机交互面。宿主支持预留 childId 时，agent/created 已先裁剪，
+    // 这里复核即可；仅旧宿主忽略预留 id、存在「已激活、未裁剪」窗口时才显式记入 outcome。
     // 裁剪失败同样 fail-closed（stopAttempt → dispose，不 await 结果）。
-    await this.prepareNodeSurface({
-      attempt,
-      sessionId,
-      window: { reason: "activation_has_no_surface_param", mode: "subagent", sessionId },
-      deny: nodeSurfaceDenyFor(node),
-      role: roleForNode(node),
-      node,
-    });
+    if (attempt.preSurfaceInstalled === true) {
+      await this.prepareNodeSurface({ attempt, sessionId, deny: nodeDeny, role: nodeRole, node });
+    } else {
+      await this.prepareNodeSurface({
+        attempt,
+        sessionId,
+        window: { reason: "activation_has_no_surface_param", mode: "subagent", sessionId },
+        deny: nodeDeny,
+        role: nodeRole,
+        node,
+      });
+    }
 
     const baseline = { seq: 0, end: null };
     attempt.baseline = baseline;

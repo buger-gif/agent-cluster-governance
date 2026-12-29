@@ -28,6 +28,7 @@ export function buildSubagentActivationSpec({
   signal,
   delivery = "caller",
   model = null,
+  childId = null,
 } = {}) {
   const agentOptions = {};
   for (const key of SUBAGENT_AGENT_OPTION_KEYS) {
@@ -39,6 +40,7 @@ export function buildSubagentActivationSpec({
   return {
     provider,
     label,
+    ...(childId ? { childId } : {}),
     delivery,
     signal,
     prompt,

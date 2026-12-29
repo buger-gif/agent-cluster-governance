@@ -150,7 +150,7 @@ pending ── approve(human) ──▶ granted ── launch(proof ok) ──�
   "defaultAnswer": null, "reversible": false, "deferral": true,
   "deferredTargets": ["u2", "v1"],
   "askedAt": "…", "expiresAt": 1797…,
-  "answer": "…", "effectiveAnswer": {"effect":"approve","option":{…},"matched":"id|label|index|text|effect|unknown"},
+  "answer": "…", "effectiveAnswer": {"effect":"approve","option":{…},"matched":"id|label|index|effect|unknown|conflict|invalid"},
   "outputEffect": "approve|revise|abandon", "answeredBy": "owner:local", "answeredAt": "…" }
 ```
 
@@ -162,6 +162,7 @@ pending ── approve(human) ──▶ granted ── launch(proof ok) ──�
 | --- | --- | --- |
 | `{effect:"approve"}` | effect | 取该 effect（若同时给 id/label/index，必须指向同 effect 的选项） |
 | `{id:"approve"}` | option.id | `matched:"id"` |
+| `{optionId:"approve"}` | option.id（optionId 别名） | `matched:"id"` |
 | `{label:"批准"}` | option.label | `matched:"label"` |
 | `{index:1}` 或整数 `1` | 0 基下标 | `matched:"index"` |
 | 数字字符串 `"1"` / `"2"` | 1 基下标（菜单语义） | `matched:"index"` |

@@ -74,6 +74,7 @@ export function createHost(options = {}) {
     workspaceDeleteError: null,
     subagents: false,
     subagentHoldResult: false,
+    subagentHonorChildId: false,
     subagentStartError: null,
     subagentText: DEFAULT_OUTPUT,
     subagentResult: null,
@@ -468,7 +469,9 @@ export function createHost(options = {}) {
       async startActivation(spec) {
         calls.activate.push(spec);
         if (settings.subagentStartError) throw new Error(settings.subagentStartError);
-        const childId = `child-${calls.activate.length}`;
+        const childId = settings.subagentHonorChildId && spec.childId
+          ? String(spec.childId)
+          : `child-${calls.activate.length}`;
         sessions.set(childId, { id: childId, preset: null, running: true, queue: 0, pendingInput: 0, archived: false });
         let resolveResult;
         const result = new Promise((resolve) => {

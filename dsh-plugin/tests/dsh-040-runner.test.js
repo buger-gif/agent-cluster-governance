@@ -135,6 +135,10 @@ test("buildSubagentActivationSpec：只产出 0.4 平铺 spec，agentOptions 不
   const bare = buildSubagentActivationSpec({ provider: "p", label: "l", prompt, parent, signal });
   assert.equal("agentOptions" in bare, false);
   assert.equal(bare.delivery, "caller");
+  const reserved = buildSubagentActivationSpec({
+    provider: "p", label: "l", prompt, parent, signal, childId: "child-reserved",
+  });
+  assert.equal(reserved.childId, "child-reserved", "宿主支持预留 childId 时应透传，供 agent/created 前先裁剪");
 });
 
 test("startSubagentActivation：单次调用平铺 spec，业务错误原样抛出且不重试", async () => {

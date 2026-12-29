@@ -322,4 +322,5 @@ test("index 接线：首认领回调是 scheduleAfterStep；agent/created 与 su
   assert.doesNotMatch(source, /onProjectOwnerSessionActivated: \(sessionId\) => projectOwnerGoalPolicy\.installBySession\(sessionId\)/);
   assert.match(source, /projectOwnerGoalPolicy\.installOwnerSubagentSession\(childId, \{ provider:/);
   assert.match(source, /projectOwnerGoalPolicy\.onAgentCreated\(agent\)/);
+  assert.match(source, /prepareReservedNodeSurface\?\.\(agent\)/, "runner 预留节点应在 agent/created 阶段先裁剪");
 });

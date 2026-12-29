@@ -1126,7 +1126,7 @@ export function apply(ctx, config = {}, deps = {}) {
     }
     try {
       // 新 Agent 已在名册注册（含 resume/reset 重建）时，在宿主释放输入之前装裁剪切面。
-      offCreated = ctx.on("agent/created", (payload) => {
+      offCreated = ctx.on("agent/created", async (payload) => {
         const agent = payload && typeof payload === "object" ? payload.agent : null;
         if (!agent) return;
         try {
@@ -1136,6 +1136,16 @@ export function apply(ctx, config = {}, deps = {}) {
           }
         } catch (error) {
           log(`projectOwner goal surface agent/created failed: ${String(error?.message || error).slice(0, 200)}`);
+        }
+        try {
+          // runner 预保留 childId 的节点：在宿主驱动首条请求前先装准确工具面，消除 37→5 的时序窗口。
+          const surface = await runtime.runner?.prepareReservedNodeSurface?.(agent);
+          if (surface && surface.handled === true && surface.ok === false) {
+            log(`runner reserved node surface creation gate failed (${agent.id || "?"})`);
+          }
+        } catch (error) {
+          log(`runner reserved node surface agent/created failed: ${String(error?.message || error).slice(0, 200)}`);
+          throw error;
         }
       });
     } catch (error) {

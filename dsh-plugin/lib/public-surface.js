@@ -51,7 +51,8 @@ const USER_ACTION_RESULT_FIELDS = Object.freeze([
   "effectiveK", "capacity", "workspaceId", "limit", "previousLimit", "previousConfigured",
   "configured", "updatedAt", "updatedBy", "projectCapacity", "before", "after", "budget",
   "actorKind", "principalId", "revision", "kind", "unblocked", "reblocked", "unblockedFrom",
-  "hardTripCleared", "scope", "field", "fixHints", "details",
+  "hardTripCleared", "scope", "field", "fixHints", "details", "overrides", "resumedTotal",
+  "accepted", "delivery", "duplicate", "ledgerError", "softExceeded", "observation",
 ]);
 
 /** 工具输出必须是 lossless JSON：只挑有界、可序列化的字段，剔除 undefined/函数/循环引用。 */

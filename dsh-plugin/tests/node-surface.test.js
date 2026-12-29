@@ -423,6 +423,38 @@ test("runner(subagent)：拿到 childId 后立即裁剪，outcome 记回执与�
   assert.equal(outcome.nodeSurfaceWindow.sessionId, "child-1");
 });
 
+test("runner(subagent)：预留 childId 在 agent/created 前裁剪，首请求不再暴露全量工具面", async (t) => {
+  const { host, runner } = setupRunner(t, { subagents: true, subagentHonorChildId: true });
+  const subagents = host.services.get("subagents");
+  const originalStart = subagents.startActivation.bind(subagents);
+  let reservedId = null;
+  let preinstall = null;
+  host.settings.parentAgentBySession = {};
+  subagents.startActivation = async (spec) => {
+    reservedId = typeof spec.childId === "string" ? spec.childId : null;
+    if (reservedId) {
+      host.settings.parentAgentBySession[reservedId] = { id: reservedId };
+      // 模拟真实宿主的 agent/created：它 await 监听器完成后才放行首条请求。
+      const resolved = await host.services.get("sessionController").resolveAgent(reservedId);
+      preinstall = await runner.prepareReservedNodeSurface(resolved.agent, reservedId);
+    }
+    return originalStart(spec);
+  };
+  const outcome = await runner.execute({
+    campaign: makeCampaign(),
+    node: makeNode({ sessionMode: "subagent" }),
+  });
+  assert.equal(outcome.status, "completed");
+  assert.ok(reservedId, "runner 应在激活前预留 childId");
+  assert.equal(outcome.sessionId, reservedId, "宿主应使用预留的 childId");
+  assert.equal(preinstall?.handled, true);
+  assert.equal(preinstall?.ok, true);
+  assert.equal(outcome.nodeSurfaceWindow, undefined, "首请求前已裁剪，不再存在未裁剪窗口");
+  assert.equal(outcome.nodeSurface.ok, true);
+  assert.equal(outcome.nodeSurface.profileKey, "workerReadonly");
+  assert.equal(host.calls.toolRestrict[0].agentId, reservedId, "首次裁剪必须作用在预留 child 上");
+});
+
 test("runner(subagent)：裁剪失败 → 节点失败并释放子代理，不 await 其结果", async (t) => {
   const { host, runner } = setupRunner(t, {
     subagents: true, toolRestrictNoop: true, parentAgentBySession: { "child-1": { id: "child-1" } },

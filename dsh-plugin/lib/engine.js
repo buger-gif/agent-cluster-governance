@@ -741,7 +741,7 @@ function normalizeQuestionOptions(options) {
 
 /**
  * 收集对象回答里所有显式选择器（id/optionId/label/index）：任一选择器找不到选项
- * 都判 unknown，多个选择器指向不同 effect 判 conflict；不忽略后续字段。
+ * 都判 unknown，多个选择器指向不同选项判 conflict（同 effect 的不同 option 也不放过）。
  */
 function collectChoiceSelection(options, choice) {
   const specs = [];
@@ -763,7 +763,7 @@ function collectChoiceSelection(options, choice) {
     if (!matched) matched = kind;
     selected.push(option);
   }
-  if (new Set(selected.map((item) => item.effect)).size > 1) {
+  if (selected.some((item) => item !== selected[0])) {
     return { selected: selected[0], matched: "conflict" };
   }
   return { selected: selected[0], matched };
@@ -9617,25 +9617,47 @@ export class ClusterEngine {
     if (!sessionId) {
       return { ok: false, code: "project_owner_only", status: 403, error: "缺少宿主调用者会话身份；只有项目负责人可执行人工动作" };
     }
+    const intent = typeof args?.intent === "string" ? args.intent.trim().slice(0, 1000) : "";
+    const actionName = typeof args?.action === "string" ? args.action.trim().slice(0, 64) : null;
+    const rejectBeforeTurn = (code, extra = {}) => {
+      try {
+        this.store.append("human_action.rejected", null, {
+          at: this.isoNow(), sessionId, action: actionName, intent, appliedBy: sessionId,
+          via: "agent_interpreted", tool: "cluster_user_action",
+          toolCallId: typeof toolCallId === "string" ? toolCallId.slice(0, 200) : null,
+          ok: false, code, ...extra,
+        });
+        return true;
+      } catch (error) {
+        this.logger(`human action auth audit append failed (${code}): ${String(error?.message || error).slice(0, 200)}`);
+        return false;
+      }
+    };
     let activeProjectOwners = [];
     try { activeProjectOwners = this.projectOwners?.findActiveBySession?.(sessionId) || []; } catch { activeProjectOwners = []; }
     if (activeProjectOwners.length === 0) {
-      return { ok: false, code: "project_owner_only", status: 403, error: "仅当前 active 项目负责人可执行人工动作" };
+      return {
+        ok: false, code: "project_owner_only", status: 403, error: "仅当前 active 项目负责人可执行人工动作",
+        ledgerRecorded: rejectBeforeTurn("project_owner_only"),
+      };
     }
     if (typeof this.isProjectOwnerStoodDown === "function" && this.isProjectOwnerStoodDown(sessionId)) {
-      return { ok: false, code: "project_owner_stood_down", status: 409, error: "项目负责人已由用户停机；须用户先说「恢复」" };
+      return {
+        ok: false, code: "project_owner_stood_down", status: 409, error: "项目负责人已由用户停机；须用户先说「恢复」",
+        ledgerRecorded: rejectBeforeTurn("project_owner_stood_down"),
+      };
     }
     const turn = this.currentProjectOwnerHumanTurn(agent);
     if (!turn || turn.sessionId !== sessionId) {
       return {
         ok: false, code: "human_turn_required", status: 403,
         error: "当前回合没有宿主原生用户消息，不能执行人工动作；不要用旧消息、定时任务或自己的判断代替用户授权",
+        ledgerRecorded: rejectBeforeTurn("human_turn_required"),
       };
     }
-    const intent = typeof args?.intent === "string" ? args.intent.trim().slice(0, 1000) : "";
     const auditBase = {
       at: this.isoNow(), sessionId, turn: turn.turn, messageId: turn.message.id,
-      rpcId: turn.message.source.rpcId, action: typeof args?.action === "string" ? args.action.trim().slice(0, 64) : null,
+      rpcId: turn.message.source.rpcId, action: actionName,
       intent, appliedBy: sessionId, via: "agent_interpreted", tool: "cluster_user_action",
       toolCallId: typeof toolCallId === "string" ? toolCallId.slice(0, 200) : null,
     };
@@ -9650,7 +9672,9 @@ export class ClusterEngine {
     };
     const built = buildProjectOwnerUserAction(args);
     if (!built.ok) {
-      const ledgerRecorded = writeAudit("human_action.rejected", { ok: false, code: built.code });
+      const ledgerRecorded = writeAudit("human_action.rejected", {
+        ok: false, code: built.code, request: { action: actionName, intent },
+      });
       return { ...built, humanMessageId: turn.message.id, turn: turn.turn, intent, ledgerRecorded };
     }
     const actor = nativeHumanActor(turn.message, { sessionId });
@@ -13780,6 +13804,14 @@ export class ClusterEngine {
     }
     if (question.state !== "open") {
       return { ok: false, error: `question is ${question.state}`, code: "question_not_open", status: 409, campaign, question };
+    }
+    if (choice && typeof choice === "object" && choice.answer !== undefined && choice.answer !== null
+      && answer !== undefined && answer !== null && String(choice.answer) !== String(answer)) {
+      return {
+        ok: false, code: "answer_conflict", status: 422,
+        error: "顶层 answer 与 choice.answer 不一致，未执行；请只提交一致的原话或结构化选择",
+        campaign, question,
+      };
     }
     const effect = resolveQuestionEffect(question, choice !== undefined ? choice : answer);
     if (effect.matched === "unknown" || effect.matched === "invalid" || effect.matched === "conflict") {

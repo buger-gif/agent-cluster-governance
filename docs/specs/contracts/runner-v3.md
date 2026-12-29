@@ -120,6 +120,8 @@ engine 侧把这些原因写进 `node.error`、`node.result.error` 与账本 `no
 "创建时即带预设"的入口，因此存在"子代理已启动、预设尚未写入"的极短窗口；写失败会 `dispose()` 并拒绝，
 不会继续执行，更不会降级回 session（`RunnerError` 永远不触发 fallback）。`childId` 也必须能被
 `resolveAgent` 解析出 `agent.session`，否则按 `session_object_unavailable` fail-closed（见 §9-2）。
+工具面不同：runner 现在先预留 `childId` 并登记节点画像，宿主在 `agent/created` 等待异步监听器完成，
+插件据此在首条请求前安装准确工具面；仅旧宿主忽略预留 `childId` 时才保留下述 `nodeSurfaceWindow` 窗口。
 
 ## 3. 执行生命周期
 
@@ -138,7 +140,8 @@ execute({campaign,node,signal,prompt,onSession,checkArtifactPath})
   │         ├─ session 模式：create → [resolveAgent→set→current 复核] → selectModel → approval.setPolicy(never)
   │         │                → tracker.mark → prompt(queue) → waitTurn(turn/end)
   │         │                → [assertSandbox 再写+复核] → 汇总 text/tokens/actualModel
-  │         └─ subagent 模式：startActivation(provider=agent-cluster, delivery=caller, signal)
+  │         └─ subagent 模式：reserve childId + register node surface
+  │                          → startActivation(provider=agent-cluster, delivery=caller, childId, signal)
   │                          → [resolveAgent→set→current 复核(childId)] → await activation.result
   │                          → [assertSandbox 再写+复核] → 汇总
   │         └─ 子代理启动失败即节点失败（fail-closed），不自动回退会话模式
@@ -232,7 +235,7 @@ slot 在 `finally` 释放；attempt 在 `executeUnlocked` 的 `finally` 从活�
 | `error` | string | 失败原因；只读复核失败时追加明细 |
 | `readonlyFailure` / `readonlyFailureDetail` | string / object | 只读复核失败的 code 与 details |
 | `nodeSurface` | object / 缺省 | 节点人机交互面裁剪回执：`{mechanism:"tools.restrict",scope:"node-agent",denied[],verifiedAbsent[],unverified[],resolution,appliedAt}`；裁剪成功才携带。受管成员同步裁剪另有 `guarded[]`（restrict 无法移除的 agent-scoped 工具，如 `subagent`，改用宿主 `tools.guard` 按名拦截并用 `tools.guardReason` 回读确认不可调用；guard 注册/回读失败 fail-closed，不写入 `verifiedAbsent`）；异步 `applyNodeSurface` 成功回执同样带 `guarded[]`（`ignored` 中不可移除但已 guard 的工具） |
-| `nodeSurfaceWindow` | object / 缺省 | 仅 subagent 模式：`{reason:"activation_has_no_surface_param",mode:"subagent",sessionId,at}`，表示「已激活、未裁剪」的窗口 |
+| `nodeSurfaceWindow` | object / 缺省 | 仅旧宿主忽略预留 `childId` 时：`{reason:"activation_has_no_surface_param",mode:"subagent",sessionId,at}` 表示「已激活、未裁剪」的窗口；支持预留 `childId` 的宿主在 `agent/created` 前已裁剪，不产生该窗口 |
 | `nodeSurfaceFailure` / `nodeSurfaceFailureDetail` | string / object | 裁剪 fail-closed 失败时的 code（`node_surface_unavailable`）与 details（`reason`、`sessionId`、`stillVisible?`）；runner 以 `RunnerError` 抛出，engine catch 转成 outcome 同名字段 |
 | `startedAt` / `durationMs` | number | 使用注入 clock 的 `now()`，测试里可确定性断言 |
 
@@ -284,8 +287,9 @@ engine 的 `addConstraints()` 依赖这个"不抛"约定；`steerNode` 自身也
 
 1. **没有 ActorContext**：只读能力只能按"服务存在 + 探针结果"判定，无法绑定到具体 agent 身份；
    若宿主后续提供 actor 级预设查询，应扩展 `detectHostCapabilities` 并在 expected 中记录 actor。
-2. **子代理预设窗口**：`startActivation` 先启动后拿 `childId`，无法在启动前写预设；当前以"立刻写 +
-   写失败即 dispose"兜底，窗口极短但非零。若宿主后续支持 `agentOptions.permissionPreset`，应前移。
+2. **子代理预设窗口**：`startActivation` 没有权限预设参数，权限写入仍在拿 `childId` 后立即复核，
+   写失败即 dispose；工具面已改为预留 `childId` + `agent/created` 先裁剪，首条请求不再带全量工具。
+   若宿主后续支持 `agentOptions.permissionPreset`，权限窗口也应前移。
 3. **family 缺失**：宿主 LLM 元数据没有模型族，`actualModel.family=null`；独立族校验只能靠 verify
    侧的人工/规则判断，不能由 runner 伪造。
 4. **`set`/`current` 只认会话对象**（历史 DSH 0.2.1 记录：`set(session,preset)` / `current(session)`），

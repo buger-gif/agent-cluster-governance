@@ -100,7 +100,7 @@ function buildQuestionCommand(action, { take }) {
       actionFail("answer_required", "answer 需要 optionId、effect 或 answer（answer 不精确匹配选项时会被拒绝）");
     }
     if (effect && !["approve", "revise", "abandon"].includes(effect)) {
-      actionFail("effect_invalid", "effect 必须是 approve、revise 或 abandon");
+      actionFail("answer_effect_invalid", "effect 必须是 approve、revise 或 abandon");
     }
     return {
       action, target: take("questionId"),

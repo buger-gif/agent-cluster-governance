@@ -25,9 +25,9 @@
     "lib/engine-attempt-helpers.js": 88,
     "lib/engine-attempt-outcome.js": 683,
     "lib/engine-attempt.js": 359,
-    "lib/engine.js": 20377,
+    "lib/engine.js": 20409,
     "lib/host-results.js": 19,
-    "lib/index.js": 1518,
+    "lib/index.js": 1528,
     "lib/ledger.js": 604,
     "lib/legacy-owner-compat.js": 247,
     "lib/manuals.js": 806,
@@ -52,7 +52,7 @@
     "lib/project-owner-goal-surface.js": 752,
     "lib/project-owner-registry.js": 1104,
     "lib/project-parallelism.js": 221,
-    "lib/public-surface.js": 236,
+    "lib/public-surface.js": 237,
     "lib/public-tool-keepalive.js": 356,
     "lib/result-prompt-contract.js": 58,
     "lib/revisions.js": 666,
@@ -60,8 +60,8 @@
     "lib/role-surface.js": 1660,
     "lib/role-tool-descriptions.js": 109,
     "lib/role-tool-profile.js": 166,
-    "lib/runner-subagent-activation.js": 56,
-    "lib/runner.js": 4893,
+    "lib/runner-subagent-activation.js": 58,
+    "lib/runner.js": 4943,
     "lib/runtime-info.js": 162,
     "lib/server.js": 3373,
     "lib/standing-rules-store.js": 184,
@@ -291,8 +291,8 @@
       "lines": 240
     },
     "lib/engine.js::answerQuestion": {
-      "cc": 79,
-      "lines": 227
+      "cc": 86,
+      "lines": 235
     },
     "lib/temp-workspace-session.js::create": {
       "cc": 60,
@@ -1071,8 +1071,8 @@
       "lines": 11
     },
     "lib/runner.js::runSubagentNode": {
-      "cc": 27,
-      "lines": 165
+      "cc": 28,
+      "lines": 180
     },
     "web/panel.js::renderProjectParallelism": {
       "cc": 27,
@@ -1300,7 +1300,7 @@
     },
     "lib/index.js::apply": {
       "cc": 1,
-      "lines": 239
+      "lines": 249
     },
     "lib/team-report.js::createTeamReportTools": {
       "cc": 1,
