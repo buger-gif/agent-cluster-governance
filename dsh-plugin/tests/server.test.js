@@ -649,10 +649,11 @@ function makeConstraintEngine({ ledgers } = {}) {
   return engine;
 }
 
-function makePost({ url, body, token, remoteAddress = "127.0.0.1", host = "127.0.0.1:58103" }) {
+function makePost({ url, body, token, origin = null, remoteAddress = "127.0.0.1", host = "127.0.0.1:58103" }) {
   const handlers = {};
   const headers = { host };
   if (token) headers[TOKEN_HEADER] = token;
+  if (origin) headers.origin = origin;
   const req = {
     method: "POST",
     url,
@@ -1222,6 +1223,43 @@ test("server: 审批历史透出 approverKind/selfDecided，面板才能正确�
   assert.equal(self.approverKind, "agent");
   assert.equal(self.selfDecided, true);
   assert.equal(open.state, "pending");
+});
+
+test("server: /api/answer 保留 effect/optionId/choice 结构化参数，不把对象 String 化", async () => {
+  const calls = [];
+  const engine = makeEngine({
+    answerQuestion: (...args) => {
+      calls.push(args);
+      return { ok: true, question: { id: "q1" } };
+    },
+  });
+  const server = makeServer({ engine });
+  const origin = "http://127.0.0.1:58103";
+
+  const both = makeRes();
+  await server.handle(makePost({
+    token: server.token, origin,
+    url: "/plugins/agent-cluster/api/answer",
+    body: {
+      id: "c1", questionId: "q1", effect: "approve", optionId: "abandon",
+      choice: { label: "放弃" }, answer: "放弃吧",
+    },
+  }), both);
+  assert.equal(both.statusCode, 200, both.body);
+  assert.equal(calls[0][2].choice.effect, "approve");
+  assert.equal(calls[0][2].choice.id, "abandon");
+  assert.equal(calls[0][2].choice.label, "放弃", "同时提交 effect/optionId 与 choice 对象时不能丢选择器");
+  assert.equal(calls[0][2].answer, "放弃吧");
+
+  const structured = makeRes();
+  await server.handle(makePost({
+    token: server.token, origin,
+    url: "/plugins/agent-cluster/api/answer",
+    body: { id: "c1", questionId: "q1", choice: { effect: "approve", id: "approve", answer: "同意" } },
+  }), structured);
+  assert.equal(structured.statusCode, 200, structured.body);
+  assert.deepEqual(calls[1][2].choice, { effect: "approve", id: "approve", answer: "同意" });
+  assert.equal(calls[1][2].answer, "同意", "choice 对象里的 answer 只作原话记录");
 });
 
 test("server: 错误码契约（invalid_json / 404 / 409 / invalid_action）", async () => {

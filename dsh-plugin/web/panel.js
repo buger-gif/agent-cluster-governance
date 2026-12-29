@@ -9863,7 +9863,7 @@
     var actions = h("div", "ac-question-actions");
     var input = h("input", "ac-input ac-question-input");
     input.setAttribute("data-field", "answer:" + question.id);
-    input.placeholder = "回答（也可点下方选项）";
+    input.placeholder = "输入选项 ID/标签（也可点下方选项）";
     (question.optionViews || []).forEach(function (option) {
       actions.appendChild(btn(option.label, "ac-btn-sm", function () { submitAnswer(question, option.value, campaign); }));
     });

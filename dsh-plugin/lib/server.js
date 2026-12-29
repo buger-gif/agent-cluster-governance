@@ -1116,14 +1116,21 @@ export class PanelServer {
       const open = (campaign.questions || []).filter((q) => q.state === "open");
       const questionId = String(body?.questionId || open[open.length - 1]?.id || "");
       if (!questionId) return this.send(res, 422, { ok: false, code: "no_open_question", error: "no open question" });
-      const rawAnswer = String(body?.answer ?? body?.choice ?? "");
-      const choice = body?.effect !== undefined && body?.effect !== null
-        ? { effect: String(body.effect) }
-        : body?.optionId !== undefined && body?.optionId !== null
-          ? { id: String(body.optionId) }
-          : rawAnswer;
+      const rawChoice = body?.choice && typeof body.choice === "object" && !Array.isArray(body.choice) ? body.choice : null;
+      const rawAnswer = typeof body?.answer === "string"
+        ? body.answer
+        : typeof body?.choice === "string" ? body.choice : "";
+      let choice = rawChoice || rawAnswer;
+      if (body?.effect !== undefined && body?.effect !== null) {
+        choice = { ...(rawChoice || {}), effect: String(body.effect) };
+      }
+      if (body?.optionId !== undefined && body?.optionId !== null) {
+        choice = { ...(choice && typeof choice === "object" ? choice : {}), id: String(body.optionId) };
+      }
+      const recordedAnswer = rawAnswer
+        || (rawChoice && rawChoice.answer !== undefined && rawChoice.answer !== null ? String(rawChoice.answer) : "");
       const result = this.engine.answerQuestion(id, questionId, {
-        answer: rawAnswer || null,
+        answer: recordedAnswer || null,
         choice,
         by: actor.principalId,
         actor,

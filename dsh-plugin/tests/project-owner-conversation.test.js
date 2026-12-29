@@ -535,6 +535,18 @@ test("回答不再按文本猜 effect：否定/含糊文本被拒绝且不批准
   assert.equal(current.nodes.find((node) => node.id === "u1").status, "deferred");
   assert.equal(current.approvals.filter((item) => item.state === "grant").length, 0);
 
+  // 结构化字段互相矛盾必须 fail-closed：不能只看 effect 静默批准。
+  const conflicted = await runUserAction(env, {
+    action: "answer", questionId, effect: "approve", optionId: "abandon",
+    intent: "用户说放弃，模型误填 approve",
+  }, { message: "放弃吧", id: "m-answer-conflict" });
+  assert.equal(conflicted.ok, false, JSON.stringify(conflicted));
+  assert.equal(conflicted.code, "answer_conflict");
+  current = env.engine.store.getCampaign(campaign.id);
+  assert.equal(current.questions.find((item) => item.id === questionId).state, "open");
+  assert.equal(current.nodes.find((node) => node.id === "u1").status, "deferred");
+  assert.equal(current.approvals.filter((item) => item.state === "grant").length, 0);
+
   // 模型理解用户意图后提交 effect，而不是让引擎从文字猜。
   const approved = await runUserAction(env, {
     action: "answer", questionId, effect: "approve", optionId: "approve", intent: "用户同意批准延期工作",
@@ -697,4 +709,33 @@ test("公开工具 cluster_user_action：调用时返回可读结果；没有当
   assert.equal(cancelled.ok, true, JSON.stringify(cancelled));
   assert.deepEqual(cancelled, JSON.parse(JSON.stringify(cancelled)), "cancel 工具回执必须是 lossless JSON");
   assert.equal(env.engine.store.getCampaign(taskId).status, "cancelled");
+
+  const capacity = await tool.execute({ action: "capacity", effectiveK: 9, intent: "用户把全局并行度调到 9" }, {
+    agent: currentTurnAgent({ message: ownerMessage("并行度开到 9", "m-public-capacity"), turn: 5 }),
+    callId: "call-capacity",
+  });
+  assert.equal(capacity.ok, true, JSON.stringify(capacity));
+  assert.equal(capacity.effectiveK, 9);
+  assert.ok(capacity.capacity && typeof capacity.capacity === "object", "capacity 回执不能丢失 capacity 结果");
+  assert.deepEqual(capacity, JSON.parse(JSON.stringify(capacity)), "capacity 工具回执必须是 lossless JSON");
+
+  const frozenAt = "2026-01-01T00:00:00.000Z";
+  const budgetCampaign = craftedCampaign(env.wsDir, "c-public-budget", {
+    receipts: createReceiptProjection(),
+    budget: { ...freezeBudget([{}], { maxTotalTokens: 1000, maxWallMs: 120000 }).budget, source: "explicit", frozenAt },
+  });
+  enterActivePhase(budgetCampaign.budget, Date.now(), Date.now());
+  env.engine.clockStarted = true;
+  saveCampaign(env.engine, budgetCampaign);
+  const budget = await tool.execute({
+    action: "adjust_budget", taskId: "c-public-budget",
+    maxTotalTokens: 5000, maxWallMs: 600000, intent: "用户把预算放宽到 5000 token 和 10 分钟",
+  }, {
+    agent: currentTurnAgent({ message: ownerMessage("预算放宽", "m-public-budget"), turn: 6 }),
+    callId: "call-budget",
+  });
+  assert.equal(budget.ok, true, JSON.stringify(budget));
+  assert.equal(budget.after.maxTotalTokens, 5000);
+  assert.equal(budget.budget.limits.maxTotalTokens, 5000);
+  assert.deepEqual(budget, JSON.parse(JSON.stringify(budget)), "adjust_budget 工具回执必须是 lossless JSON");
 });

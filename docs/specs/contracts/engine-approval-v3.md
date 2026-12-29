@@ -160,16 +160,18 @@ pending ── approve(human) ──▶ granted ── launch(proof ok) ──�
 
 | 输入 | 匹配方式 | 结果 |
 | --- | --- | --- |
-| `{effect:"approve"}` | effect | 直接取该 effect |
+| `{effect:"approve"}` | effect | 取该 effect（若同时给 id/label/index，必须指向同 effect 的选项） |
 | `{id:"approve"}` | option.id | `matched:"id"` |
 | `{label:"批准"}` | option.label | `matched:"label"` |
 | `{index:1}` 或整数 `1` | 0 基下标 | `matched:"index"` |
 | 数字字符串 `"1"` / `"2"` | 1 基下标（菜单语义） | `matched:"index"` |
-| 文本 `"批准"` / `"调整范围"` | 先精确匹配 id/label，再文本推断 | `matched:"label"/"text"` |
-| 未知文本 | `inferQuestionEffect`；无法判断 → revise | `matched:"text"` |
-| 空值 | revise | `matched:"unknown"` |
+| 文本 `"批准"` / `"调整范围"` | 仅精确匹配问题声明的 id/label/effect | `matched:"id"/"label"/"effect"` |
+| 未知自由文本 | 不推断，返回 422 `answer_ambiguous`，问题保持 open | `matched:"unknown"` |
+| 空值 | 不推断，返回 422 `answer_ambiguous`，问题保持 open | `matched:"unknown"` |
 
-未知文本**按 revise 处理**（等待补充，不擅自放行）。
+未知自由文本不进入状态写入（问题保持 open、不落 grant、不改节点状态）。若 `effect` 与 `id/label/index`
+指向的选项冲突，返回 422 `answer_conflict`；`effect` 非枚举值返回 422 `answer_effect_invalid`。
+项目负责人模型应先理解用户意图，再提交结构化 `effect` 或 `optionId`（`answer` 仅作原话记录或精确选项文本）。
 
 ### 3.3 effect 语义
 
@@ -282,7 +284,7 @@ NODE:     pending→{running,deferred,failed,cancelled}
 ## 9. 兼容性说明（旧测试/旧调用）
 
 1. `approve(id,{approver:"human"})`（无 actor）保留，grant `legacy:true`、无 proof；`humanApproved=true`。
-2. `answerQuestion(id,qid,{answer, by:"human"})` 保留；旧字符串选项、文本/索引选择均可用；`resumed` 仍只计 unit 节点（`resumedTotal` 给全量）。
+2. `answerQuestion(id,qid,{answer, by:"human"})` 签名保留；旧字符串选项、精确 id/label/effect 与索引选择仍可用；自由文本不再推断 effect，未精确匹配返回 422 `answer_ambiguous`。模型工具应提交 `choice` 的 `effect`/`optionId`；`resumed` 仍只计 unit 节点（`resumedTotal` 给全量）。
 3. `resume()` 在 awaiting-human 无 grant 时返回原文错误串，行为不变。
 4. 自决策只允许 r2 且 autonomy 非 strict；grant `approver` 绝不写 `"human"`。
 5. 所有时间走 `engine.nowMs()`/`isoNow()`（可注入 `config.now`）；请求 TTL 默认 24h、问题 TTL 默认 48h（`policy.questionTimeoutMs` 可改，夹在 60s–7d）。

@@ -712,7 +712,7 @@ function approvePattern(text) {
     && !/不\s*(批准|同意|放行|授权)/.test(text);
 }
 
-/** 人类回答文本 → 结构化 effect；无法判断时按 revise（等待补充，不擅自放行）。 */
+/** 问题选项标签 → 默认 effect；仅用于未声明 effect 的问题选项归一化，不解析人类回答。 */
 function inferQuestionEffect(value) {
   const text = String(value ?? "").trim();
   if (!text) return "revise";
@@ -740,15 +740,15 @@ function normalizeQuestionOptions(options) {
 }
 
 /**
- * 解析人类回答：支持结构化 {id|label|index|effect}、索引（0 起）、文本 id/label、
- * 数字字符串（人类习惯 1 起算）以及自然语言（批准/调整/放弃）。
+ * 解析人类回答：只接受结构化 {id|label|index|effect}、0 基索引、问题声明的精确
+ * id/label/effect，以及数字字符串（1 基菜单语义）。自由文本不推断 effect。
  */
 function resolveQuestionEffect(question, choice) {
   const options = normalizeQuestionOptions(question?.options);
   if (choice && typeof choice === "object") {
-    if (QUESTION_EFFECTS.has(choice.effect)) {
-      const option = options.find((item) => item.effect === choice.effect) || null;
-      return { effect: choice.effect, option, matched: "effect" };
+    const hasEffect = choice.effect !== undefined && choice.effect !== null;
+    if (hasEffect && !QUESTION_EFFECTS.has(choice.effect)) {
+      return { effect: "revise", option: null, matched: "invalid" };
     }
     const id = typeof choice.id === "string" ? choice.id : null;
     const label = typeof choice.label === "string" ? choice.label : null;
@@ -757,7 +757,18 @@ function resolveQuestionEffect(question, choice) {
       || (label && options.find((item) => item.label === label))
       || (index !== null && index >= 0 && index < options.length ? options[index] : null)
       || null;
+    if (hasEffect) {
+      const selected = id || label || index !== null;
+      if (selected) {
+        if (!option) return { effect: "revise", option: null, matched: "unknown" };
+        if (option.effect !== choice.effect) return { effect: "revise", option, matched: "conflict" };
+        return { effect: choice.effect, option, matched: id ? "id" : label ? "label" : "index" };
+      }
+      const matchedOption = options.find((item) => item.effect === choice.effect) || null;
+      return { effect: choice.effect, option: matchedOption, matched: "effect" };
+    }
     if (option) return { effect: option.effect, option, matched: id ? "id" : label ? "label" : "index" };
+    if (id || label || index !== null) return { effect: "revise", option: null, matched: "unknown" };
     if (choice.answer !== undefined) return resolveQuestionEffect(question, choice.answer);
     return { effect: "revise", option: null, matched: "unknown" };
   }
@@ -13702,7 +13713,7 @@ export class ClusterEngine {
   }
 
   /**
-   * 人类（或监工转述）回答：结构化解析选项（批准/调整/放弃），关闭问题；
+   * 人类（或监工转述）回答：按结构化 choice 或精确选项匹配得到 effect，关闭问题；
    * 「批准」对应的 deferred 节点恢复 pending 并重新调度；人类签名按 grant 凭证链落账。
    *
    * 兼容旧调用：`{answer, by:"human"}`（无 actor）走 legacy 人类桥，不要求 attested proof；
@@ -13744,12 +13755,17 @@ export class ClusterEngine {
       return { ok: false, error: `question is ${question.state}`, code: "question_not_open", status: 409, campaign, question };
     }
     const effect = resolveQuestionEffect(question, choice !== undefined ? choice : answer);
-    if (effect.matched === "unknown") {
+    if (effect.matched === "unknown" || effect.matched === "invalid" || effect.matched === "conflict") {
+      const conflict = effect.matched === "conflict";
       return {
         ok: false,
-        code: "answer_ambiguous",
+        code: effect.matched === "unknown" ? "answer_ambiguous" : conflict ? "answer_conflict" : "answer_effect_invalid",
         status: 422,
-        error: "回答未精确匹配问题选项；请提交结构化 optionId/effect，或由项目负责人模型理解后调用 cluster_user_action",
+        error: effect.matched === "unknown"
+          ? "回答未精确匹配问题选项；请提交结构化 optionId/effect，或由项目负责人模型理解后调用 cluster_user_action"
+          : conflict
+            ? "effect 与 optionId/id/label/index 指向的选项不一致，未执行；请只提交一致的选项"
+            : "effect 必须是 approve、revise 或 abandon",
         campaign,
         question,
       };
