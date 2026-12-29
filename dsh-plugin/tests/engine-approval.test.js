@@ -460,7 +460,7 @@ test("answerQuestion: 旧字符串选项兼容（整数 0 基、数字串 1 基�
   }
 });
 
-test("answerQuestion: 未知自由文本按 revise；非 open 问题 409", async () => {
+test("answerQuestion: 未知自由文本拒绝 answer_ambiguous、问题保持 open；精确选项回答后非 open 409", async () => {
   const { dir, cleanup } = withTempDir("ac-approval-answer-unknown-");
   const { engine } = makeEngine(dir, makeRunner());
   try {
@@ -470,9 +470,14 @@ test("answerQuestion: 未知自由文本按 revise；非 open 问题 409", async
       answer: "我再想想",
       actor: panelActor(),
     });
-    assert.equal(result.ok, true);
-    assert.equal(result.effect, "revise");
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "answer_ambiguous");
+    assert.equal(result.status, 422);
     assert.equal(result.grant ?? null, null);
+    assert.equal(engine.get(campaign.id).questions.find((item) => item.id === asked.question.id).state, "open");
+    const approved = await engine.answerQuestion(campaign.id, asked.question.id, { answer: "批准", actor: panelActor() });
+    assert.equal(approved.ok, true);
+    assert.equal(approved.effect, "approve");
     const again = await engine.answerQuestion(campaign.id, asked.question.id, { answer: "批准", actor: panelActor() });
     assert.equal(again.ok, false);
     assert.equal(again.code, "question_became_answered");

@@ -13,14 +13,14 @@ export const PROJECT_OWNER_USER_ACTION_NAMES = Object.freeze([
   "approve", "approve_scope", "answer", "ack_report",
   "accept_delivery", "reject_delivery",
   "pause", "resume_campaign", "cancel", "retry", "archive", "unarchive", "abandon",
-  "reject_challenge", "add_constraint", "adjust_budget", "capacity", "project_parallelism",
+  "add_constraint", "adjust_budget", "capacity", "project_parallelism",
   "model_tier", "model_clear", "reset_values", "reset_rules",
 ]);
 
 const USER_ACTION_NAME_SET = new Set(PROJECT_OWNER_USER_ACTION_NAMES);
 const USER_ACTION_TEXT_LIMITS = Object.freeze({
   intent: 1000, taskId: 200, gate: 200, requestId: 200, reportId: 200, questionId: 200,
-  challengeId: 200, answer: 4000, scope: 4000, reason: 2000, text: 8000, model: 300, workspaceId: 300,
+  optionId: 200, effect: 32, answer: 4000, scope: 4000, reason: 2000, text: 8000, model: 300, workspaceId: 300,
 });
 
 function cleanUserActionString(value, max) {
@@ -93,7 +93,21 @@ function buildApprovalCommand(action, { take }) {
 
 function buildQuestionCommand(action, { take }) {
   if (action === "answer") {
-    return { action, target: take("questionId"), answer: take("answer", { required: true }) };
+    const optionId = take("optionId");
+    const effect = take("effect");
+    const answer = take("answer");
+    if (!optionId && !effect && !answer) {
+      actionFail("answer_required", "answer 需要 optionId、effect 或 answer（answer 不精确匹配选项时会被拒绝）");
+    }
+    if (effect && !["approve", "revise", "abandon"].includes(effect)) {
+      actionFail("effect_invalid", "effect 必须是 approve、revise 或 abandon");
+    }
+    return {
+      action, target: take("questionId"),
+      ...(optionId ? { optionId } : {}),
+      ...(effect ? { effect } : {}),
+      ...(answer ? { answer } : {}),
+    };
   }
   if (action === "ack_report") return { action, target: take("reportId") };
   if (action === "accept_delivery") return { action, target: take("taskId") };
@@ -102,11 +116,6 @@ function buildQuestionCommand(action, { take }) {
 }
 
 function buildCampaignControlCommand(action, { take }) {
-  if (action === "reject_challenge") {
-    const target = take("challengeId") || take("requestId") || null;
-    if (!target) actionFail("challengeId_required", "reject_challenge 需要 challengeId（变更单 id）");
-    return { action, target };
-  }
   if (action === "add_constraint") {
     return { action, target: take("taskId"), text: take("text", { required: true }) };
   }
@@ -165,7 +174,6 @@ const ACTION_BUILDERS = {
   archive: buildCampaignControlCommand,
   unarchive: buildCampaignControlCommand,
   abandon: buildCampaignControlCommand,
-  reject_challenge: buildCampaignControlCommand,
   add_constraint: buildCampaignControlCommand,
   adjust_budget: buildConfigCommand,
   capacity: buildConfigCommand,
@@ -312,37 +320,13 @@ function collectPendingApprovals(engine, campaigns) {
   return pending;
 }
 
-function findChallenge(engine, target) {
-  if (!target || typeof engine.ackChallenge !== "function") return null;
-  if (/^ch_[0-9a-f]{16}$/i.test(target)) return { id: target };
-  try {
-    const item = (engine.challenges?.list?.() || []).find((challenge) => challenge.requestId === target);
-    return item ? { id: item.id } : null;
-  } catch {
-    return null;
-  }
-}
-
-async function acknowledgeChallenge(engine, targetId, ctx) {
-  const result = await engine.ackChallenge({ orderId: targetId, messageId: ctx.messageId, actor: ctx.actor });
-  return replayResult(result, { challengeId: targetId });
-}
-
 async function handleApprove(engine, command, ctx) {
-  if (command.action === "reject_challenge") {
-    const challenge = findChallenge(engine, command.target);
-    return challenge ? acknowledgeChallenge(engine, challenge.id, ctx) : campaignError("challenge_reject", "target_not_found");
-  }
   const pending = collectPendingApprovals(engine, ctx.campaigns);
   const chosen = resolveApproval(pending, command.target, command.gate || null);
   if (chosen.item) {
     const { campaign, approval } = chosen.item;
     const result = engine.approve(campaign.id, { actor: ctx.actor });
     return replayResult(result, { campaignId: campaign.id, requestId: approval.requestId, gate: approval.gate || null });
-  }
-  if (chosen.error === "target_not_found" && command.target) {
-    const challenge = findChallenge(engine, command.target);
-    if (challenge) return acknowledgeChallenge(engine, challenge.id, ctx);
   }
   return campaignError("approve", chosen.error);
 }
@@ -393,8 +377,13 @@ function handleAnswer(engine, command, ctx) {
   const chosen = pickOne(questions, command.target, (item) => item.question.id);
   if (!chosen.item) return campaignError("answer", chosen.error);
   const { campaign, question } = chosen.item;
+  const choice = command.effect
+    ? { effect: command.effect, ...(command.optionId ? { id: command.optionId } : {}) }
+    : command.optionId
+      ? { id: command.optionId }
+      : command.answer;
   const result = engine.answerQuestion(campaign.id, question.id, {
-    answer: command.answer, by: ctx.actor.principalId, actor: ctx.actor,
+    answer: command.answer ?? null, choice, by: ctx.actor.principalId, actor: ctx.actor,
   });
   return replayResult(result, { campaignId: campaign.id, questionId: question.id });
 }
@@ -544,7 +533,6 @@ function handleResetRules(engine, command, ctx) {
 
 const ACTION_HANDLERS = {
   approve: handleApprove,
-  reject_challenge: handleApprove,
   ack_report: handleAckReport,
   answer: handleAnswer,
   approve_scope: handleApproveScope,

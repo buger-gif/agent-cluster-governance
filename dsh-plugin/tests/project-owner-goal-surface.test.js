@@ -23,10 +23,11 @@ import { defaultValuesCards, valuesCoreBlock } from "../lib/values-core.js";
 const ALL_DENIED = [...PROJECT_OWNER_GOAL_DENIED_TOOLS, ...PROJECT_OWNER_BLOCKING_TOOL_NAMES];
 const PROJECT_OWNER_SURFACE_REGISTRY = Symbol.for("dsh-agent-cluster.projectOwnerGoalSurface.registry.v1");
 
-// 0044 公开面四工具：不属于默认面收起的对象，必须保持可见。
+// 0044 公开面五工具：不属于默认面收起的对象，必须保持可见。
 const ENTRY_AND_TRANSPORT_TOOLS = [
   "cluster_task",
   "cluster_team",
+  "cluster_user_action",
   "cluster_peers",
   "cluster_peer_send",
 ];
@@ -277,7 +278,7 @@ test("a missing systemPrompt context fails the owner surface closed instead of s
   assert.equal(receipt.valuesGuidance.reason, "system_prompt_unavailable");
 });
 
-test("active owner registry hides goal + blocking tools while all four public tools stay visible", () => {
+test("active owner registry hides goal + blocking tools while all five public tools stay visible", () => {
   const initialTools = [
     ...new Set([
       ...ENTRY_AND_TRANSPORT_TOOLS,

@@ -85,7 +85,7 @@
 
 - `MESSAGE_SOURCE_KINDS` 白名单（`user`、`agent`、`plugin-*`、`steer`、`schedule`、`integration`、`system`）；缺失或未知一律 `unknown`，不猜、不降级成人类。
 - 只认宿主注入的 `source.kind === "user"` 为人类来源；`classifyMessageSource` 返回 `{kind, declaredKind, human, plugin, trusted, forged}`，`assertHumanSource` 非人类直接 403。
-- `SignatureChallengeBook` 维护长期扣子签收：challenge id 由 `requestId+action+scopeHash+policyVersion` 派生（幂等），按 scope/policyVersion 绑定而非时间过期，需显式 revoke 或重新确认；只认 `source.kind="user"` 的回复（`parseApprovalReply` 解析“批准/拒绝 ch_xxx”）。agent 不能代签。
+- `SignatureChallengeBook` / `parseApprovalReply` 是内部消息模块的旧挑战签收能力：challenge id 由 `requestId+action+scopeHash+policyVersion` 派生（幂等），只认 `source.kind="user"` 的原文回复。**它们已不接入当前公开工具面，也不是人类签收主路径**；`cluster_user_action` 不再暴露 `reject_challenge`，`engine.ackChallenge` 仅保留为历史/测试内部方法。当前公开人类决策走 `cluster_user_action` 的结构化 `action` + 当前回合宿主用户消息 actor。
 
 ## 3. 管理层级（`lib/cluster-topology.js`）
 

@@ -156,10 +156,12 @@ Agent 可见的 `cluster_*` 公开面只保留五个工具：
 ## 4.1 `cluster_user_action`
 
 - **仅项目负责人**：`MANAGED_ROLE_ALLOW_CANDIDATES.projectOwner` 放行；Leader/普通节点/成员/子代理/预认领会话及节点 deny 均不含；非 active 项目负责人调用返回 403。
-- **参数**：必填 `action` 与 `intent`；`intent` 是模型对用户本轮消息的简短转述，会写入账本，供人核对 AI 是否误判。按动作可选：`taskId/gate/requestId/reportId/questionId/answer/scope/reason/text/model/tier/maxTotalTokens/maxWallMs/effectiveK/workspaceId/limit/challengeId`。
-- **action 枚举**：`approve`、`approve_scope`、`answer`、`ack_report`、`accept_delivery`、`reject_delivery`、`pause`、`resume_campaign`、`cancel`、`retry`、`archive`、`unarchive`、`abandon`、`reject_challenge`、`add_constraint`、`adjust_budget`、`capacity`、`project_parallelism`、`model_tier`、`model_clear`、`reset_values`、`reset_rules`。
+- **参数**：必填 `action` 与 `intent`；`intent` 是模型对用户本轮消息的简短转述，会写入账本，供人核对 AI 是否误判。按动作可选：`taskId/gate/requestId/reportId/questionId/optionId/effect/answer/scope/reason/text/model/tier/maxTotalTokens/maxWallMs/effectiveK/workspaceId/limit`。`answer` 的 `effect` 仅接受问题声明的 `approve/revise/abandon`（或精确 `optionId`/选项 id/label），引擎不再从自由文本猜 effect；未精确匹配返回 `answer_ambiguous`。
+- **action 枚举**：`approve`、`approve_scope`、`answer`、`ack_report`、`accept_delivery`、`reject_delivery`、`pause`、`resume_campaign`、`cancel`、`retry`、`archive`、`unarchive`、`abandon`、`add_constraint`、`adjust_budget`、`capacity`、`project_parallelism`、`model_tier`、`model_clear`、`reset_values`、`reset_rules`。旧变更单签发入口已不在公开面，`reject_challenge` 不再暴露；旧 engine `ackChallenge` 仅保留为历史/测试内部方法，不进入 `cluster_user_action`。
 - **授权与留痕**：engine 不解析人类文本；只核验当前未结束回合中存在最新宿主 `user/message`（`source.kind=user`、`rpcId` 非空、消息 id 合法），并以该消息构造 `human:message:<id>` actor。无当前真人消息、旧回合/定时唤醒/插件消息、缺 `rpcId` 或已停机均拒绝。动作成功后写 `human_action.applied`，参数/目标/歧义等失败写 `human_action.rejected`（payload 含 `action/intent/messageId/rpcId/turn/toolCallId/code`）；审批/验收等既有事件仍保留 `via:"conversation"` 与消息 id。
 - **失败与歧义**：缺参、目标不存在、目标歧义、状态不允许等返回结构化 `{ok:false, code, status, error, text}`；不改变状态，由模型向用户澄清。工具可重复调用；同一真人消息可在同一回合显式提交多个不同动作，同一目标的状态机幂等/冲突仍由 engine 判定。`停`/`恢复` 是独立的即时停机安全旁路，不在此工具枚举内。
+- **answer 结构化**：模型提交 `effect`（仅 `approve`/`revise`/`abandon`）或 `optionId`，或让 `answer` 精确等于问题声明的 id/label/effect；引擎不再从回答的自由文本推断 `approve/revise/abandon`。未精确匹配返回 422 `answer_ambiguous`，问题保持 open，不落 grant、不改节点状态；`/api/answer` 也走同一结构化判定。模型应先用 `intent` 记录对用户意图的转述，再提交自己理解出的 `effect`/选项。
+- **输出**：工具回执只返回有界、可无损序列化的字段（`ok/text/action/code/status/error/campaignId/requestId/gate/reportId/questionId/effect/reason/nextAction/...`），不携带完整 `campaign` 对象；宿主输出的 lossless JSON 校验不会因内部 `undefined`/循环引用失败。模型需要任务细节时再 `cluster_task action=view`。
 
 ## 5. 回执与失败
 

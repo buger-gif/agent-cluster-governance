@@ -45,14 +45,14 @@
 | 同意/批准高风险、最终交付或待批请求 | `approve`（可带 `gate`/`taskId`/`requestId`/`scope`）、`approve_scope` |
 | 调整批准范围后放行 | `approve_scope`（`scope`） |
 | 确认收到汇报 | `ack_report`（`reportId`） |
-| 回答待决问题 | `answer`（`questionId`/`answer`） |
+| 回答待决问题 | `answer`（`questionId`/`optionId`/`effect`/`answer`；`effect` 只取 `approve/revise/abandon`，未精确匹配选项则拒绝） |
 | 验收/拒收交付 | `accept_delivery` / `reject_delivery`（`taskId`、`reason`） |
 | 暂停/继续任务、取消、重试、归档/解档、放弃并归档 | `pause` / `resume_campaign` / `cancel` / `retry` / `archive` / `unarchive` / `abandon` |
 | 新增约束 | `add_constraint`（`taskId`/`text`） |
 | 调整预算 | `adjust_budget`（`maxTotalTokens`，`maxWallMs`；`maxTotalTokens=0` 取消软上限） |
 | 并行度 | `capacity`（`effectiveK`）、`project_parallelism`（`workspaceId`/`limit`） |
 | 模型强度 | `model_tier`（`model`/`tier`）、`model_clear`（`model`） |
-| 恢复默认规则/价值观、拒绝变更单 | `reset_rules` / `reset_values` / `reject_challenge` |
+| 恢复默认规则/价值观 | `reset_rules` / `reset_values` |
 | 停止/恢复项目负责人（紧急安全旁路） | 直接发精确短令 `停`/`恢复` 等；不经过模型动作工具 |
 
 工具调用失败时，项目负责人应把原因用自然语言告诉用户并询问；不要猜测目标或用旧消息重试。

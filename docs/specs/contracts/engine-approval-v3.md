@@ -38,6 +38,10 @@ engine 只在两个入口做签发判定：`approve()` 和 `answerQuestion()`（
 4. 原生会话消息必须带消息 id 与非空 `source.rpcId`；当前回合无真人消息、只有旧回合/插件/
    定时任务消息时不得构造 native actor。同一真人消息可在同一回合显式授权多个不同动作；
    每个动作都要由模型调用工具提交明确目标，批准同一待批请求的状态机幂等/冲突仍由 engine 判定。
+5. `answerQuestion` 只按结构化 `choice`（`optionId`/`effect`）或问题声明的精确 id/label/effect
+   决定 `approve/revise/abandon`，不再从自由文本推断；未精确匹配返回 422 `answer_ambiguous`，
+   问题保持 open、不落 grant、不改节点状态。模型工具 `cluster_user_action` 的 `answer` 必须带
+   结构化 `effect`/`optionId`（或精确选项文本）；`/api/answer` 走同一判定。
 
 ## 2. grant 数据结构与复核
 

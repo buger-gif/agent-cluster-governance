@@ -121,12 +121,15 @@ function deliverWithFile(engine, taskId, workspacePath) {
 test("结构化动作构造：模型 action/target/intent 归一，参数缺失/类型错误拒绝", () => {
   assert.ok(PROJECT_OWNER_USER_ACTION_NAMES.includes("approve"));
   assert.ok(PROJECT_OWNER_USER_ACTION_NAMES.includes("project_parallelism"));
+  assert.equal(PROJECT_OWNER_USER_ACTION_NAMES.includes("reject_challenge"), false, "变更单旧能力不再作为公开动作");
   const cases = [
     [{ action: "approve", intent: "同意", gate: "high_risk" }, { action: "approve", target: "high_risk", gate: "high_risk" }],
     [{ action: "approve", intent: "同意", taskId: "c-1", scope: "只读核验" }, { action: "approve_scope", target: "c-1", gate: null, text: "只读核验" }],
     [{ action: "approve_scope", intent: "只读", taskId: "c-1", scope: "只读核验" }, { action: "approve_scope", target: "c-1", gate: null, text: "只读核验" }],
     [{ action: "answer", intent: "回答", answer: "批准" }, { action: "answer", target: null, answer: "批准" }],
     [{ action: "answer", intent: "回答", questionId: "q-abcdef01", answer: "批准" }, { action: "answer", target: "q-abcdef01", answer: "批准" }],
+    [{ action: "answer", intent: "回答", questionId: "q-abcdef01", effect: "approve" }, { action: "answer", target: "q-abcdef01", effect: "approve" }],
+    [{ action: "answer", intent: "回答", optionId: "approve", answer: "同意" }, { action: "answer", target: null, optionId: "approve", answer: "同意" }],
     [{ action: "ack_report", intent: "已读", reportId: "rep-1" }, { action: "ack_report", target: "rep-1" }],
     [{ action: "accept_delivery", intent: "验收通过", taskId: "c-1" }, { action: "accept_delivery", target: "c-1" }],
     [{ action: "reject_delivery", intent: "拒收", taskId: "c-1", reason: "证据不足" }, { action: "reject_delivery", target: "c-1", reason: "证据不足" }],
@@ -137,7 +140,6 @@ test("结构化动作构造：模型 action/target/intent 归一，参数缺失/
     [{ action: "archive", intent: "归档", taskId: "c-1", reason: "已完成" }, { action: "archive", target: "c-1", reason: "已完成" }],
     [{ action: "unarchive", intent: "解档", taskId: "c-1", reason: "复查" }, { action: "unarchive", target: "c-1", reason: "复查" }],
     [{ action: "abandon", intent: "放弃", taskId: "c-1", reason: "不做" }, { action: "abandon", target: "c-1", reason: "不做" }],
-    [{ action: "reject_challenge", intent: "拒绝变更", challengeId: "ch_0123456789abcdef" }, { action: "reject_challenge", target: "ch_0123456789abcdef" }],
     [{ action: "add_constraint", intent: "加约束", taskId: "c-1", text: "不要改测试" }, { action: "add_constraint", target: "c-1", text: "不要改测试" }],
     [{ action: "adjust_budget", intent: "加预算", taskId: "c-1", maxTotalTokens: 5000, maxWallMs: 600000 }, { action: "adjust_budget", target: "c-1", fields: { maxTotalTokens: 5000, maxWallMs: 600000 } }],
     [{ action: "adjust_budget", intent: "取消预算", maxTotalTokens: 0 }, { action: "adjust_budget", target: null, fields: { maxTotalTokens: null } }],
@@ -157,6 +159,7 @@ test("结构化动作构造：模型 action/target/intent 归一，参数缺失/
     [{ action: "approve" }, "intent_required"],
     [{ action: "unknown", intent: "x" }, "unsupported_user_action"],
     [{ action: "answer", intent: "x" }, "answer_required"],
+    [{ action: "answer", intent: "x", effect: "maybe" }, "effect_invalid"],
     [{ action: "approve_scope", intent: "x", scope: "只读" }, "target_required"],
     [{ action: "approve", intent: "x", taskId: 1 }, "taskId_invalid"],
     [{ action: "adjust_budget", intent: "x" }, "budget_fields_required"],
@@ -445,7 +448,7 @@ test("非批准类人工交互：回答待决问题、确认汇报、验收通�
   assert.ok(report, "问题应生成待确认汇报");
 
   const answered = await runUserAction(env, {
-    action: "answer", questionId, answer: "批准", intent: "用户选择批准",
+    action: "answer", questionId, effect: "approve", answer: "批准", intent: "用户选择批准",
   }, { message: "就按批准那个选项", id: "m-answer" });
   assert.equal(answered.ok, true, JSON.stringify(answered));
   assert.equal(answered.effect, "approve");
@@ -499,6 +502,50 @@ test("非批准类人工交互：回答待决问题、确认汇报、验收通�
   assert.equal(rejectedCampaign.delivery.rejectionReason, "证据不足");
   assert.equal(rejectedCampaign.correction.reason, "证据不足");
   assert.ok((rejectedCampaign.plan.revision || 0) > 1);
+});
+
+test("回答不再按文本猜 effect：否定/含糊文本被拒绝且不批准，结构化 effect 才生效", async (t) => {
+  const env = await makeConversationEnv(t);
+  env.engine.schedule = () => {};
+  const campaign = craftedCampaign(env.wsDir, "c-conv-no-infer", {
+    status: "awaiting-human",
+    nodes: [{ id: "u1", kind: "unit", status: "deferred", deferred: true }],
+    units: [{ id: "u1", status: "deferred" }],
+  });
+  saveCampaign(env.engine, campaign);
+  const asked = env.engine.ask(campaign.id, {
+    text: "是否批准延期工作？",
+    options: [
+      { id: "approve", label: "批准", effect: "approve" },
+      { id: "abandon", label: "放弃", effect: "abandon" },
+    ],
+    reversible: false, deferral: true, deferredTargets: ["u1"],
+  });
+  assert.equal(asked.ok, true);
+  const questionId = asked.question.id;
+
+  // 人类否定文本 + 没有结构化 effect：旧正则会把它判为 approve，本次必须拒绝且不改状态。
+  const ambiguous = await runUserAction(env, {
+    action: "answer", questionId, answer: "我还没同意，先不要放行", intent: "用户明确表示尚未同意、先不要放行",
+  }, { message: "我还没同意，先不要放行", id: "m-answer-negative" });
+  assert.equal(ambiguous.ok, false, JSON.stringify(ambiguous));
+  assert.equal(ambiguous.code, "answer_ambiguous");
+  let current = env.engine.store.getCampaign(campaign.id);
+  assert.equal(current.questions.find((item) => item.id === questionId).state, "open");
+  assert.equal(current.nodes.find((node) => node.id === "u1").status, "deferred");
+  assert.equal(current.approvals.filter((item) => item.state === "grant").length, 0);
+
+  // 模型理解用户意图后提交 effect，而不是让引擎从文字猜。
+  const approved = await runUserAction(env, {
+    action: "answer", questionId, effect: "approve", optionId: "approve", intent: "用户同意批准延期工作",
+  }, { message: "同意", id: "m-answer-effect" });
+  assert.equal(approved.ok, true, JSON.stringify(approved));
+  assert.equal(approved.effect, "approve");
+  current = env.engine.store.getCampaign(campaign.id);
+  assert.equal(current.questions.find((item) => item.id === questionId).state, "answered");
+  assert.equal(current.questions.find((item) => item.id === questionId).outputEffect, "approve");
+  assert.equal(current.nodes.find((node) => node.id === "u1").status, "pending");
+  assert.ok(current.approvals.some((item) => item.state === "grant" && item.messageId === "m-answer-effect"));
 });
 
 test("任务控制与配置：暂停/恢复/取消/放弃归档/约束/全局并行度都由模型动作完成", async (t) => {
@@ -634,6 +681,7 @@ test("公开工具 cluster_user_action：调用时返回可读结果；没有当
     callId: "call-approved",
   });
   assert.equal(approved.ok, true, JSON.stringify(approved));
+  assert.deepEqual(approved, JSON.parse(JSON.stringify(approved)), "approve 工具回执必须是 lossless JSON");
   assert.match(approved.text, /已按用户本轮授权执行 approve/);
   assert.equal(env.engine.humanGateGranted(env.engine.store.getCampaign(taskId), "high_risk"), true);
   const audit = env.engine.ledger().find((entry) => entry.kind === "human_action.applied"
@@ -641,4 +689,12 @@ test("公开工具 cluster_user_action：调用时返回可读结果；没有当
   assert.ok(audit, "应把宿主工具调用 id 与真人消息一起写入审计");
   assert.equal(audit.payload.messageId, "m-public-tool");
   assert.equal(audit.payload.intent, "用户同意批准 high_risk");
+
+  const cancelled = await tool.execute({ action: "cancel", taskId, reason: "验证输出", intent: "用户取消任务" }, {
+    agent: currentTurnAgent({ message: ownerMessage("取消吧", "m-public-cancel"), turn: 4 }),
+    callId: "call-cancel",
+  });
+  assert.equal(cancelled.ok, true, JSON.stringify(cancelled));
+  assert.deepEqual(cancelled, JSON.parse(JSON.stringify(cancelled)), "cancel 工具回执必须是 lossless JSON");
+  assert.equal(env.engine.store.getCampaign(taskId).status, "cancelled");
 });

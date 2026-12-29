@@ -1116,8 +1116,15 @@ export class PanelServer {
       const open = (campaign.questions || []).filter((q) => q.state === "open");
       const questionId = String(body?.questionId || open[open.length - 1]?.id || "");
       if (!questionId) return this.send(res, 422, { ok: false, code: "no_open_question", error: "no open question" });
+      const rawAnswer = String(body?.answer ?? body?.choice ?? "");
+      const choice = body?.effect !== undefined && body?.effect !== null
+        ? { effect: String(body.effect) }
+        : body?.optionId !== undefined && body?.optionId !== null
+          ? { id: String(body.optionId) }
+          : rawAnswer;
       const result = this.engine.answerQuestion(id, questionId, {
-        answer: String(body?.answer ?? body?.choice ?? ""),
+        answer: rawAnswer || null,
+        choice,
         by: actor.principalId,
         actor,
       });

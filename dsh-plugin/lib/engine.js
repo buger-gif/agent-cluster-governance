@@ -768,14 +768,22 @@ function resolveQuestionEffect(question, choice) {
   }
   const text = choice === undefined || choice === null ? "" : String(choice).trim();
   if (!text) return { effect: "revise", option: null, matched: "unknown" };
-  const exact = options.find((item) => item.id === text || item.label === text);
-  if (exact) return { effect: exact.effect, option: exact, matched: exact.id === text ? "id" : "label" };
+  const exact = options.find((item) => item.id === text || item.label === text)
+    || (QUESTION_EFFECTS.has(text) ? options.find((item) => item.effect === text) : null);
+  if (exact) {
+    return {
+      effect: exact.effect, option: exact,
+      matched: exact.id === text ? "id" : exact.label === text ? "label" : "effect",
+    };
+  }
   if (/^\d+$/.test(text)) {
     const number = Number(text);
     const option = options[number >= 1 ? number - 1 : 0] || null;
     if (option) return { effect: option.effect, option, matched: "index" };
   }
-  return { effect: inferQuestionEffect(text), option: null, matched: "text" };
+  // 自由文本不再推断 approve/revise/abandon；由调用方（模型工具或面板选项）提交
+  // 结构化 effect/optionId，或精确匹配问题声明的 id/label/选项枚举。
+  return { effect: "revise", option: null, matched: "unknown" };
 }
 
 /** 审批范围收缩校验：字符串必须相等；数组/对象允许逐项收缩，不允许扩张。 */
@@ -11581,7 +11589,7 @@ export class ClusterEngine {
           questionId = existing.id;
         } else {
           const asked = this.ask(campaign.id, {
-            text: `【需要你决定】插件重启：节点 ${deferredIds.join(",")} 执行中断（${attempts.map((item) => `${item.nodeId} 已尝试 ${item.attempts + 1} 次`).join("，")}），需人工确认重试或放弃。回复「重试」继续执行，回复「放弃」取消这些节点。`,
+            text: `【需要你决定】插件重启：节点 ${deferredIds.join(",")} 执行中断（${attempts.map((item) => `${item.nodeId} 已尝试 ${item.attempts + 1} 次`).join("，")}），需人工确认重试或放弃。可在本会话说明重试（retry）或放弃（abandon），由项目负责人模型调用 cluster_user_action 提交。`,
             kind: "decision",
             options: [
               { id: "retry", label: "重试", effect: "approve" },
@@ -13700,7 +13708,7 @@ export class ClusterEngine {
    * 兼容旧调用：`{answer, by:"human"}`（无 actor）走 legacy 人类桥，不要求 attested proof；
    * 新调用带 `actor` 时必须是 human+verified+panel（P0-1）。
    */
-  answerQuestion(campaignId, questionId, { answer, by = "human", actor = null } = {}) {
+  answerQuestion(campaignId, questionId, { answer, choice = undefined, by = "human", actor = null } = {}) {
     const closed = this.disposedGuard("answerQuestion");
     if (closed) return closed;
     const stoodDown = this.stoodDownActorBlock(actor, "回答待决策问题");
@@ -13735,7 +13743,17 @@ export class ClusterEngine {
     if (question.state !== "open") {
       return { ok: false, error: `question is ${question.state}`, code: "question_not_open", status: 409, campaign, question };
     }
-    const effect = resolveQuestionEffect(question, answer);
+    const effect = resolveQuestionEffect(question, choice !== undefined ? choice : answer);
+    if (effect.matched === "unknown") {
+      return {
+        ok: false,
+        code: "answer_ambiguous",
+        status: 422,
+        error: "回答未精确匹配问题选项；请提交结构化 optionId/effect，或由项目负责人模型理解后调用 cluster_user_action",
+        campaign,
+        question,
+      };
+    }
     const risk = campaign.taskSpec?.risk || "r1";
     const humanSigner = actor && (canSignHumanGrant(actor) || isNativeHumanActor(actor)) ? actor : null;
     const nativeMarker = humanSigner ? nativeHumanMessageOf(humanSigner) : null;
@@ -13814,7 +13832,9 @@ export class ClusterEngine {
     }
     question.state = "answered";
     question.answer = answer == null
-      ? null
+      ? (choice === undefined || choice === null
+        ? null
+        : typeof choice === "object" ? canonicalJson(choice) : String(choice))
       : typeof answer === "object"
         ? canonicalJson(answer)
         : String(answer);

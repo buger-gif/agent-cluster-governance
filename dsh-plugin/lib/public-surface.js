@@ -26,8 +26,9 @@ const USER_ACTION_DESCRIPTION =
   "引擎核验本轮确有宿主原生用户消息，记录你写的 intent（对用户意图的转述）与消息 id 后执行；" +
   "无真实用户消息、目标有歧义、缺必要参数会拒绝，此时应向用户澄清，不要猜测或改用旧消息。" +
   "action：approve=同意/批准（gate/taskId/requestId 指定目标，可带 scope）；approve_scope=带范围批准；" +
-  "answer=回答待决问题；ack_report=确认收到汇报；accept_delivery=验收通过；reject_delivery=拒收；" +
-  "pause/resume_campaign/cancel/retry/archive/unarchive/abandon=任务控制；reject_challenge=拒绝变更单；" +
+  "answer=回答待决问题（用 effect 或 optionId 提交结构化选择，answer 仅作原话记录/精确选项匹配，引擎不按文本猜 effect）；" +
+  "ack_report=确认收到汇报；accept_delivery=验收通过；reject_delivery=拒收；" +
+  "pause/resume_campaign/cancel/retry/archive/unarchive/abandon=任务控制；" +
   "add_constraint/adjust_budget/capacity/project_parallelism/model_tier/model_clear/reset_values/reset_rules=约束与配置。";
 
 const USER_ACTION_OUTPUT_SCHEMA = {
@@ -42,6 +43,28 @@ const USER_ACTION_OUTPUT_SCHEMA = {
     campaignId: { oneOf: [{ type: "string" }, { type: "null" }] },
   },
 };
+
+const USER_ACTION_RESULT_FIELDS = Object.freeze([
+  "action", "code", "status", "error", "campaignId", "requestId", "gate", "reportId",
+  "questionId", "effect", "reason", "resumed", "changed", "alreadyAcked", "lifecyclePending",
+  "ledgerRecorded", "intent", "humanMessageId", "turn", "via", "model", "tier", "nextAction",
+]);
+
+/** 工具输出必须是 lossless JSON：只挑有界、可序列化的字段，剔除 undefined/函数/循环引用。 */
+function losslessUserActionResult(result, text) {
+  const source = result && typeof result === "object" ? result : {};
+  const out = { ok: source.ok === true, text: String(text || "") };
+  for (const key of USER_ACTION_RESULT_FIELDS) {
+    const value = source[key];
+    if (value === undefined || typeof value === "function" || typeof value === "symbol") continue;
+    try {
+      const serialized = JSON.stringify(value);
+      if (serialized === undefined) continue;
+      out[key] = JSON.parse(serialized);
+    } catch { /* 无法无损序列化的字段不进入模型可见输出 */ }
+  }
+  return out;
+}
 
 function buildProjectOwnerUserActionTool(engine) {
   return {
@@ -62,7 +85,9 @@ function buildProjectOwnerUserActionTool(engine) {
         requestId: { type: "string", description: "待批请求 id；approve* 可用" },
         reportId: { type: "string", description: "汇报 id；ack_report 的目标" },
         questionId: { type: "string", description: "待决问题 id；answer 的目标" },
-        answer: { type: "string", description: "回答内容；answer 必填" },
+        optionId: { type: "string", description: "问题选项 id；answer 的结构化选择之一（与 effect 至少给一个，或 answer 精确等于选项 id/label）" },
+        effect: { type: "string", enum: ["approve", "revise", "abandon"], description: "问题输出 effect；answer 的结构化选择（模型理解用户意图后提交，引擎不按文本猜）" },
+        answer: { type: "string", description: "用户回答/原话记录；可单独用于精确匹配选项 id/label，非精确匹配会被拒绝" },
         scope: { type: "string", description: "批准范围；approve_scope 必填，approve 也接受" },
         reason: { type: "string", description: "原因/备注；cancel、abandon、reject_delivery、adjust_budget 等可用" },
         text: { type: "string", description: "约束文本；add_constraint 必填（approve_scope 也可用它传范围）" },
@@ -73,7 +98,6 @@ function buildProjectOwnerUserActionTool(engine) {
         effectiveK: { type: "integer", minimum: 1, maximum: 4096, description: "全局并行度 1..4096；capacity 必填" },
         workspaceId: { type: "string", description: "工作区稳定 id；project_parallelism 必填" },
         limit: { type: "integer", minimum: 1, description: "项目默认并行度限额；project_parallelism 必填" },
-        challengeId: { type: "string", description: "变更单 id；reject_challenge 必填" },
       },
     },
     output: {
@@ -95,7 +119,7 @@ function buildProjectOwnerUserActionTool(engine) {
           : result?.ok === true
             ? `已按用户本轮授权执行 ${action}${result?.campaignId ? `（任务 ${result.campaignId}）` : ""}。`
             : `未执行 ${action}：${result?.error || result?.code || "未知错误"}`;
-        return { ...(result && typeof result === "object" ? result : {}), text };
+        return losslessUserActionResult(result, text);
       } catch (error) {
         const message = String(error?.message || error).slice(0, 300);
         return {

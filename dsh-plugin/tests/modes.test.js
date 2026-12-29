@@ -274,7 +274,9 @@ test("modes: serialWorkflow 串行 + r3 延后等人类，批准后完成", asyn
     assert.deepEqual(deferred.deferredUnits.sort(), ["u1", "u2"]);
     const question = (deferred.questions || []).find((q) => q.state === "open");
     assert.ok(question, "r3 延后必须留下待答问题");
-    const answered = engine.answerQuestion(campaign.id, question.id, { answer: "批准执行", by: "human" });
+    const answered = engine.answerQuestion(campaign.id, question.id, {
+      answer: "批准执行", choice: { id: "approve" }, by: "human",
+    });
     assert.equal(answered.ok, true, answered.error);
     const final = await settle(engine, campaign.id);
     assert.equal(final.status, "completed", final.blockedReason);

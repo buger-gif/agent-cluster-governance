@@ -25,7 +25,7 @@
     "lib/engine-attempt-helpers.js": 88,
     "lib/engine-attempt-outcome.js": 683,
     "lib/engine-attempt.js": 359,
-    "lib/engine.js": 20314,
+    "lib/engine.js": 20334,
     "lib/host-results.js": 19,
     "lib/index.js": 1518,
     "lib/ledger.js": 604,
@@ -52,7 +52,7 @@
     "lib/project-owner-goal-surface.js": 752,
     "lib/project-owner-registry.js": 1104,
     "lib/project-parallelism.js": 221,
-    "lib/public-surface.js": 208,
+    "lib/public-surface.js": 232,
     "lib/public-tool-keepalive.js": 356,
     "lib/result-prompt-contract.js": 58,
     "lib/revisions.js": 666,
@@ -103,8 +103,8 @@
   },
   "functions": {
     "lib/server.js::route": {
-      "cc": 272,
-      "lines": 478
+      "cc": 277,
+      "lines": 485
     },
     "web/panel-model.js::deskFallbackPending": {
       "cc": 189,
@@ -291,8 +291,8 @@
       "lines": 240
     },
     "lib/engine.js::answerQuestion": {
-      "cc": 68,
-      "lines": 210
+      "cc": 73,
+      "lines": 222
     },
     "lib/temp-workspace-session.js::create": {
       "cc": 60,
@@ -835,8 +835,8 @@
       "lines": 48
     },
     "lib/engine.js::resolveQuestionEffect": {
-      "cc": 33,
-      "lines": 34
+      "cc": 36,
+      "lines": 42
     },
     "lib/artifacts.js::checkArtifactPath": {
       "cc": 32,
