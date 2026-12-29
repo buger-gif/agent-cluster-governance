@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Agent cluster governance",
-    "description": "One human interface, model selection by task, subagent and cross-workspace sessions by dependency, independent verification, ledger audit."
+    "description": "Multi-agent governance for DeepSeek Harness. In a workspace session, ask the agent to become the project owner and register with Agent Cluster; then describe goals and boundaries in normal language. The project owner plans, dispatches work, runs independent verification, and keeps evidence and human approvals in a hash-chained ledger. Open the 集群治理 panel from the left sidebar. Automatic model selection requires a human-marked tier in 资源 → 模型强度; a session-selected model needs no tier. The project owner and its teams start additional DSH sessions and may consume model tokens.",
+    "detail": "docs/DETAIL.md"
   }
 }

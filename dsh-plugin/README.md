@@ -2,9 +2,31 @@
 
 《Agent 集群治理最终方案》的 DSH 插件实现：**人类只交代目标和关键边界，项目负责人调度，各角色会话执行，证据与账本留痕**。
 
+> **当前版本：`0.1.0`（首个公开预览）** · npm [`dsh-agent-cluster@0.1.0`](https://www.npmjs.com/package/dsh-agent-cluster) · 要求 DSH `0.4.0-rc.1+`。尚未完成最终人类验收，不宣称生产可用。
+
+![Agent Cluster 流程示意](https://raw.githubusercontent.com/buger-gif/agent-cluster-governance/main/dsh-plugin/docs/images/overview.png)
+
 当前任务主链路沿用 [0045 — 原生项目工作台与简单任务流](../docs/specs/active/0045-native-project-workbench.md)；公开工具契约见 `docs/specs/contracts/tool-schemas-v4.md`。0045 未完成最终人类验收；未接通或未验收能力不写成已验收，实际行为以当前工具 schema 与实测为准。
 
 > 对外称谓统一为「项目负责人」；`projectOwner` 等内部标识仅为兼容与审计保留，不是对人类的称谓。
+
+## 快速开始
+
+1. 在 DSH 会话里安装（或通过同等的插件管理入口）：
+
+   ```text
+   plugin_manager action=install_bundle target=dsh-agent-cluster@0.1.0
+   ```
+
+2. 打开目标工作区的会话，用 DSH 的模型选择器选好你想让**主控**使用的模型。这个插件里主控叫**项目负责人**：它不是后台服务，而是你在目标工作区发起治理的那个 agent 会话。
+3. 在会话里说：「你现在是这个项目的负责人，去集群治理那边注册一下。」然后直接口述任务。该工作区还没有在岗 `primary` 项目负责人时，**首个参数合法的 `plan`/`start` 会自动认领 `primary`**；同一工作区只有一个 primary，已有在岗负责人时后来会话不会顶替。当前没有单独的「注册」工具；如果面板/名册里还没有出现负责人，让它先发起一个最小任务（如只读规划）完成登记。
+4. 注册后就可以自然对话，例如：「先读一下这个仓库，给我一个执行计划，不要改代码」或「把这个 bug 修掉，只改 `src/`，完成后独立复核」。负责人会自己拆解、下发、复核和收口。
+
+5. 需要批准、回答或验收时，在会话里继续说人话，或在左侧「集群治理」面板的「待决策」里操作。模型会理解当前回合的真人意图并调用 `cluster_user_action`；`verified` 不等于你 `accepted`。
+
+想更换主控：先按 [项目负责人交接 runbook](../docs/implementation/runbooks/project-owner-handover.md) 交清，再在面板「项目负责人名册身份管理」撤销/更任旧主负责人，最后由新会话在目标工作区发起任务自动认领。仅关闭旧会话不保证自动释放主控位。
+
+更完整的安装、主控选择、第一句话、审批和面板说明见[仓库根 README](https://github.com/buger-gif/agent-cluster-governance#readme)。
 
 ## 当前公开面：五个工具
 
@@ -59,7 +81,21 @@
 
 ## 安装
 
-插件**未发布到 npm 或插件市场**；请先 clone 仓库，再从本地 `dsh-plugin/` 目录安装：
+插件已发布 npm 包 [`dsh-agent-cluster@0.1.0`](https://www.npmjs.com/package/dsh-agent-cluster)。优先用插件管理通道安装；插件包不能用 `npm install -g` 或手改 profile 来启用：
+
+- **在 DSH 会话里**：
+
+  ```text
+  plugin_manager action=install_bundle target=dsh-agent-cluster@0.1.0
+  ```
+
+- **非 Desktop 的 CLI profile**：
+
+  ```bash
+  dsh plugin --profile <name> add dsh-agent-cluster@0.1.0
+  ```
+
+也可以从源码/本地目录安装（开发或回滚）：
 
 ```bash
 git clone https://github.com/buger-gif/agent-cluster-governance.git
@@ -72,7 +108,7 @@ cd agent-cluster-governance
 - 运行宿主的 Node 版本以 DSH 安装说明为准；插件开发/测试要求 Node `>=22.5`（`engines.node`）。
 - 运行期零第三方依赖（仅使用 Node 内置模块与 DSH 宿主服务）。
 
-从本地目录安装（任选其一）：
+本地目录安装（任选其一）：
 
 - **Desktop**：打开 **Plugins → Add plugin**，选择本地 `dsh-plugin/` 目录。
 - **在 DSH 中**：调用 `plugin_manager action=install_bundle target=<绝对路径>/dsh-plugin`。
@@ -80,9 +116,23 @@ cd agent-cluster-governance
 
 不要使用 `dsh plugin --profile <name>` 的 `install` 子命令：DSH 会把 `install` 透传给 pnpm install，不会把插件加入 profile 依赖。
 
-安装后 Web GUI 出现「集群治理」入口（当前布局：左侧「全局面板」→「集群治理」；具体以当前客户端为准）。安装/升级/回滚只走上述官方安装通道，不手改 profile 或产物。首次使用需由人类在面板「资源 → 模型强度」手动标记至少一个可用模型的强度；未标记模型不参与自动选型。若任务或宿主会话已显式指定模型（且该模型在目录中可用、角色允许），则不走自动选型，也不要求人工 tier 标注；只有需要插件自动选型的节点依赖人工标记的 tier。其余常规使用无需额外配置；可选配置键以 `dsh-plugin/lib/index.js` 的 `RUNTIME_CONFIG_KEYS` 为准，`stateDir` 默认 `<DSH_HOME>/storages/agent-cluster`。
+安装后 Web GUI 出现「集群治理」入口（当前布局：左侧「全局面板」→「集群治理」；具体以当前客户端为准）。安装/升级/回滚只走上述官方安装通道，不手改 profile 或产物；升级/回滚以插件管理返回的 `application` / `nextStep` 为准。首次使用需由人类在面板「资源 → 模型强度」手动标记至少一个可用模型的强度；未标记模型不参与自动选型。若任务或宿主会话已显式指定模型（且该模型在目录中可用、角色允许），则不走自动选型，也不要求人工 tier 标注；只有需要插件自动选型的节点依赖人工标记的 tier。其余常规使用无需额外配置；可选配置键以 `dsh-plugin/lib/index.js` 的 `RUNTIME_CONFIG_KEYS` 为准，`stateDir` 默认 `<DSH_HOME>/storages/agent-cluster`。
 
-## 行为边界（0.2.0 preview）
+### 插件市场
+
+- **DSH「发现」/ 自定义索引**：启用实验性插件「自定义插件索引」后，把下面的索引源加入「发现」：
+
+  ```text
+  https://raw.githubusercontent.com/buger-gif/agent-cluster-governance/main/dsh-plugin/market/index.json
+  ```
+
+  搜索「集群治理」或 `dsh-agent-cluster` 即可安装。
+
+- **社区市场 `dsh-market`**：其目录由 `awesome-dsh-plugin` 维护，需要社区收录 PR。本插件已把 `dsh.bundle`、`dsh-plugin` topic、`screenshots.json`、PNG 图标、简介和配图准备好；收录要求和流程见[插件市场收录与索引](../docs/implementation/runbooks/market-listing.md)。
+
+插件安装后的详情页使用 `locale/*.json` 的 `meta.title` / `meta.description`，并展示 `docs/DETAIL*.md` 的单张 16:9 流程配图；图片只表达通用治理流程，不含真实任务或内部数据。
+
+## 行为边界（0.1.0 公开预览）
 
 - **`teamId` 交办不进入独立复核**：向现有团队交办单件走常驻 Leader 的 `kind=completed` 报告与终态回执，不等于 `verified` 或真人 `accepted`，不进入工作池的独立复核生命周期；工作台将其显示为「已结束（未独立复核）」，不是受阻/失败。需要逐项独立复核并以 `verified` 收口，请使用 `items` 工作池或 `planId` 工作池。
 - **默认 web profile 的 `ui-cua`**：DSH 0.4 默认 web profile 启用 `ui-cua` 时无需关闭；插件受限节点/成员会自动隐藏或拒绝调用宿主 CUA 工具（`cua` / `cua_run_code`），宿主无可用拦截手段时节点 fail-closed，不会带着可调用 CUA 启动。未登记的其它 own-scoped 宿主工具仍按 `tool_still_visible` fail-closed。
@@ -98,13 +148,13 @@ cd agent-cluster-governance
 
 ```bash
 cd dsh-plugin
-npm install                 # 仅安装开发依赖 acorn（供 gate 复杂度检查），不是安装插件到 profile
+npm ci                      # 仅安装开发依赖 acorn（供 gate 复杂度检查），不是安装插件到 profile
 npm test                    # node --test tests/*.test.js（用例数以当前输出为准）；不依赖 devDependencies
 npm run build               # 将 web/panel.js 内联进 lib/client.js
 bash scripts/gate.sh --quick  # 语法 + 产物一致性 + 技能卫生体检 + 复杂度 + 文档链接 + 单测 + 清单
 ```
 
-干净克隆后先执行 `npm install` 再跑 gate：复杂度检查需要 devDependency `acorn`；该命令只安装开发依赖，不是把插件安装进 DSH profile（插件安装见上一节）。`npm test` 本身不依赖 devDependencies。
+干净克隆后先执行 `npm ci` 再跑 gate：复杂度检查需要 devDependency `acorn`；该命令只安装开发依赖，不是把插件安装进 DSH profile（插件安装见上一节）。`npm test` 本身不依赖 devDependencies。GitHub Actions 在 Node 22/24 上运行同样的全量门禁（[Actions](https://github.com/buger-gif/agent-cluster-governance/actions)）。
 
 `gate.sh --quick` 在单测前自动运行 `node scripts/check_skill_hygiene.js`（版本链/术语/关键语义/体量预算），任一项失败即阻断；改提示词/SKILL 前按 `docs/implementation/runbooks/skill-hygiene.md` 做独立审阅；本快照不含内部审阅台账。本轮文档不固化历史测试计数；测试与门禁是否通过以当前实际输出为准。
 

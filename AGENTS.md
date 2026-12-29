@@ -8,7 +8,7 @@
 给 DeepSeek Harness（DSH）提供可安装、可审计的多 Agent 治理插件：人类只给目标、
 边界与关键审批；项目负责人调度，常驻团队与独立执行体交付，证据与账本留痕。
 
-- 公开工具面：`cluster_task`、`cluster_team`、`cluster_peers`、`cluster_peer_send`。
+- 公开工具面：`cluster_task`、`cluster_team`、`cluster_user_action`、`cluster_peers`、`cluster_peer_send`。
 - 独立复核：生产执行体与复核执行体分离；`verified` 不等于真人 `accepted`。
 - 做对的标准：确定性状态机、可回读证据、fail-closed 边界、低打扰的人类关口。
 - 非目标：不做通用工作流引擎，不做群发/营销，不替代 DSH 宿主本身的安全边界。

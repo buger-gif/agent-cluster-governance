@@ -481,7 +481,7 @@ test("W71 runtime-info 单源：版本与捆绑 SKILL 头同步，公开任务�
   const root = join(process.cwd());
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   assert.equal(pkg.version, RUNTIME_VERSION);
-  assert.equal(RUNTIME_VERSION, "0.2.0");
+  assert.equal(RUNTIME_VERSION, "0.1.0");
   assert.equal(DEFAULTS_VERSION, "2026-12-18.1");
   assert.equal(SKILL_VERSION, "39");
   assert.equal(PLAN_SCHEMA_VERSION, 4);

@@ -1,6 +1,6 @@
 # 存储迁移 Runbook：v1 根目录 → v3 实例目录
 
-> 适用：agent-cluster 0.2.0（未发布 / 开发中），存储契约 v3（`docs/specs/contracts/storage-v3.md`、`docs/specs/contracts/engine-runtime-v3.md`）。
+> 适用：agent-cluster 0.1.0（npm 公开预览 / 开发中），存储契约 v3（`docs/specs/contracts/storage-v3.md`、`docs/specs/contracts/engine-runtime-v3.md`）。
 > 实现：`dsh-plugin/lib/migrations.js`（`migrateLegacyState`）、`dsh-plugin/lib/commit-writer.js`（单写者、链校验、quarantine）、`dsh-plugin/lib/engine.js`（`init()` 内自动迁移）。
 > 一句话原则：**复制不搬移、先校验后切换、失败只读、禁止删 `stateDir` / 手改 `ledger.jsonl`。**
 

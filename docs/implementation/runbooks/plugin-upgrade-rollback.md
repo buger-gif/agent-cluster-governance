@@ -1,13 +1,13 @@
 # 插件安装 / 升级 / 回滚 Runbook
 
-> 适用：agent-cluster 0.2.0（未发布 / 开发中），DSH `0.4.0-rc.1+`（`plugin_manager` 可用的 Web GUI 宿主；旧 0.2.x 不在支持范围、未验证）。
+> 适用：agent-cluster 0.1.0（npm 公开预览 / 开发中），DSH `0.4.0-rc.1+`（`plugin_manager` 可用的 Web GUI 宿主；旧 0.2.x 不在支持范围、未验证）。
 > 实现依据：`dsh-plugin/package.json`（`dsh.manifestVersion`/`bundle.patch`/`client`）、`dsh-plugin/scripts/gate.sh`、`plugin_manager` 的 bundle 安装语义。
 > 一句话原则：**只走 `plugin_manager`、绝对路径安装、`application` 字段为准、升级前备份状态、回滚必须可验证。**
 
 ## 0. 硬约束
 
 - 安装/卸载/启停一律走 `plugin_manager`；**禁止**手改 `~/.dsh/profiles/*/package.json`、`cordis.patch.yml`，也**禁止**在插件目录跑 `pnpm install`。
-- 日常安装目标必须是**绝对目录**（本仓库的 `dsh-plugin/`）；不要用 npm 包名或相对路径。发布件 tarball 的构建/安装/回滚单独见 `package.md`，且以 `plugin_manager` 实际返回为准；被拒时回退绝对目录，不要手拷。
+- 本地开发/回滚以**绝对目录**（本仓库的 `dsh-plugin/`）为主；公开发布后的 registry 安装使用 `dsh-agent-cluster@<version>`，以 `plugin_manager` 实际返回为准。不要用相对路径。发布件 tarball 的构建/安装/回滚单独见 `package.md`；被拒时回退绝对目录，不要手拷。
 - `plugin_manager` 的 `application` 字段是权威：`applied` = 已生效无需重启；其它值按其 `nextStep` 执行（通常需要重启宿主）。不要凭猜测重启或跳过重启。
 - 客户端面板（`web/panel.js`）由 `scripts/build_client.js` 内联进 `lib/client.js`；**改了 `web/` 必须先构建**，否则面板仍是旧产物。`lib/client.js` 不作为手改入口。
 

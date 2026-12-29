@@ -10,7 +10,7 @@
 - 实施规格：`specs/active/0045-native-project-workbench.md`（唯一终局规格；`specs/active/0001-agent-cluster-plugin.md` 为历史总纲，已被 0045 取代）
 - 开发与流程 runbook：`implementation/runbooks/development-workflow.md`
 - 提示词/SKILL 方法：`implementation/runbooks/skill-hygiene.md`、`skill-prompt-lean-bench.md`、`skill-authoring-methodology.md`
-- 其他运行手册：`implementation/runbooks/` 下 project-rule-packs、project-owner-collaboration-and-internalization、project-owner-handover、desktop-validation、plugin-upgrade-rollback、package、storage-migration、quarantine-recovery、panel-build、reminder-mechanisms
+- 其他运行手册：`implementation/runbooks/` 下 project-rule-packs、project-owner-collaboration-and-internalization、project-owner-handover、desktop-validation、plugin-upgrade-rollback、package、market-listing、storage-migration、quarantine-recovery、panel-build、reminder-mechanisms
 
 > 本快照不包含内部验收报告、运行日志、内部进度与审阅台账、历史规格与真实项目材料；完整开发历史不在公开镜像中。需要追溯时以本仓库现行契约、runbook 与测试为准。
 - Agent-native 故事/排期/估算：`implementation/runbooks/agent-native-planning-and-scheduling.md`

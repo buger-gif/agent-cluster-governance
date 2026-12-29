@@ -1,0 +1,92 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Agent Cluster",
+    "zh": "集群治理"
+  },
+  "description": {
+    "en": "Self-hosted plugin index for Agent Cluster, the multi-agent governance plugin for DeepSeek Harness.",
+    "zh": "集群治理（Agent Cluster）自托管插件索引：给 DeepSeek Harness 用的多 Agent 治理插件。"
+  },
+  "metadata": {
+    "categories": {
+      "agent-governance": {
+        "title": {
+          "en": "Agent governance",
+          "zh": "Agent 治理"
+        }
+      }
+    },
+    "labels": {
+      "multi-agent": {
+        "title": {
+          "en": "Multi-agent",
+          "zh": "多 Agent"
+        }
+      },
+      "human-approval": {
+        "title": {
+          "en": "Human approval",
+          "zh": "需真人审批"
+        }
+      },
+      "hash-chain": {
+        "title": {
+          "en": "Hash-chained records",
+          "zh": "hash 链记录"
+        }
+      }
+    },
+    "sortKeys": {}
+  },
+  "plugins": [
+    {
+      "name": "dsh-agent-cluster",
+      "title": {
+        "en": "Agent cluster governance",
+        "zh": "集群治理"
+      },
+      "description": {
+        "en": "Multi-agent governance for DeepSeek Harness. Describe a goal and its boundaries in a workspace; the project owner plans, dispatches work, runs independent verification, and keeps evidence and human approvals in a hash-chained ledger.",
+        "zh": "给 DeepSeek Harness 用的多 Agent 治理插件。在目标工作区里说清目标和边界，项目负责人负责拆解、交办、独立复核与收口，证据和真人审批写入 hash 链账本。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2M4Y2ZmIiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICA8Y2lyY2xlIGN4PSIxMiIgY3k9IjQuNSIgcj0iMi40Ii8+CiAgPGNpcmNsZSBjeD0iNC41IiBjeT0iMTciIHI9IjIuNCIvPgogIDxjaXJjbGUgY3g9IjE5LjUiIGN5PSIxNyIgcj0iMi40Ii8+CiAgPGNpcmNsZSBjeD0iMTIiIGN5PSIxMS41IiByPSIyLjQiLz4KICA8cGF0aCBkPSJNMTIgN3YyLjFNMTAuNCAxMy4yIDYuMiAxNS42TTEzLjYgMTMuMmw0LjIgMi40Ii8+Cjwvc3ZnPgo=",
+      "author": "Agent Cluster contributors",
+      "homepage": "https://github.com/buger-gif/agent-cluster-governance#readme",
+      "repository": {
+        "url": "https://github.com/buger-gif/agent-cluster-governance",
+        "directory": "dsh-plugin"
+      },
+      "metadata": {
+        "category": "agent-governance",
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "deepseek-harness",
+          "agent",
+          "cluster",
+          "governance",
+          "multi-agent"
+        ],
+        "labels": [
+          "multi-agent",
+          "human-approval",
+          "hash-chain"
+        ],
+        "sortKeys": {}
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1798527399,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "^0.4.0-rc.1"
+          }
+        }
+      ]
+    }
+  ]
+}
