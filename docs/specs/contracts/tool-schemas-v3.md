@@ -3,6 +3,8 @@
 > 历史工具名说明：本契约中的 `cluster_*` 旧工具名（除公开五工具 `cluster_task`/`cluster_team`/`cluster_user_action`/`cluster_peers`/`cluster_peer_send` 外）属历史内部工具，不再可调用；现行公开契约见 [tool-schemas-v4.md](tool-schemas-v4.md) 与 [0045](../active/0045-native-project-workbench.md)。
 
 > **历史文档说明**：本文件记录早期 `cluster_*` 工具契约（v3），已退出公开面，仅作设计追溯。当前公开工具面只有 `cluster_task`、`cluster_team`、`cluster_user_action`、`cluster_peers`、`cluster_peer_send`，现行契约见 [tool-schemas-v4.md](tool-schemas-v4.md) 与 [0045](../active/0045-native-project-workbench.md)；`tool-schemas.md` 也是更早历史占位文档，不是当前基线，也不与本文构成现行契约。
+>
+> **已移除的旧回答规则**：旧 `cluster_answer`/`/cluster answer` 中“按自由文本首词或选项标签推断 `approve/abandon/revise`”、工具层自动包装 `answer` 为 `{effect:"revise"}` 的行为已彻底删除。现行问题选项必须显式声明 `effect`，回答只接受结构化 `choice` 或精确选项匹配，见 [engine-approval-v3.md](engine-approval-v3.md) 与 [tool-schemas-v4.md](tool-schemas-v4.md) §4.1；不要把本文旧段当现行实现。
 
 来源：`dsh-plugin/lib/tools.js`（`createClusterTools`）与旧命令模块（均已退出公开面）；本文件只保留历史记录，不代表当前注册工具或交付能力。
 
@@ -193,7 +195,7 @@ engine 抛 `ConstraintError` 时保留 `code/status`（如 `base_revision_mismat
 | `id` | string | 必填 |
 | `questionId` | string | 缺省取 campaign 最近一个 `state==="open"` 的问题 |
 | `choice` | string \| integer \| object | 显式选项：option id/label、0 起下标，或 `{effect:"approve"\|"revise"\|"abandon"}` |
-| `answer` | string | 自由文本说明；工具层包成 `{effect:"revise", answer:<text>}`，绝不当作 approve |
+| `answer` | string | **历史实现（已移除）**：旧工具层曾包装为 `{effect:"revise", answer:<text>}`；现行不接受按文本包装或推断，见 [engine-approval-v3.md](engine-approval-v3.md) |
 
 三个 effect 的渲染：
 
@@ -312,9 +314,7 @@ agent 身份回答需要人类签名的决定时，engine 返回 403 `human_gran
 /cluster observe | models | manual [show <id>] | help
 ```
 
-- `answer`：第二个词若形如问题 id（`q…`）则作为 questionId，否则回答文本；回答首词为
-  `approve/批准/同意/放行`→`{effect:"approve"}`，`abandon/放弃/取消`→`{effect:"abandon"}`，
-  `revise/调整/补充`→`{effect:"revise"}` + 余下文本，否则整段自由文本按 revise。
+- `answer`（历史，已移除）：旧实现曾按首词/标签推断 `approve/abandon/revise`；现行问题回答只接受结构化 `choice` 或精确选项匹配，不再从自由文本推断。
 - `status`：兼容完整 campaign 与 `campaignSummary`（`units` 可能是 `"accepted/total"` 字符串），
   统一用 `campaignUnitProgress` 计算 `单元验收：<accepted>/<total> accepted`；
   `retry`/`reverify` 与工具共用 `preferFullCampaign` + `renderCampaign`，优先完整投影，摘要只作回退。
@@ -334,8 +334,8 @@ agent 身份回答需要人类签名的决定时，engine 返回 403 `human_gran
 | `cluster_constrain.required` | `["id","constraints"]` | `["id"]` | 旧 `constraints[]` 仍可用；新增结构化 action |
 | `cluster_approve` 参数 | `approver` | 删除；新增 `scope`、`expectedExecutionRevision` | `approver` 从未是身份来源，删除不降低安全性 |
 | `cluster_approve` 调用 | `{approver:"human"}` | `{actor}`（来自 exec） | 旧调用方传 `approver` 会被忽略，按 agent 身份 403；这是收紧 |
-| `cluster_answer` 参数 | 无历史测试；REST 用 `choice`+`by` | `choice` 或 `answer`；删除 `by` | agent 身份显式化，自由文本只 revise |
-| `cluster_answer` 安全 | 自由文本可能被 engine 推断 approve | 工具层显式 `{effect:"revise"}` 包裹 | 不可逆操作必须显式 choice，收紧 |
+| `cluster_answer` 参数 | 无历史测试；REST 用 `choice`+`by` | **历史契约（已移除）**；现行为结构化 `choice` 与当前真人 actor | 不再兼容旧自由文本/字符串选项 |
+| `cluster_answer` 安全 | 旧实现曾从自由文本/标签推断 approve | **旧推断与包装已删除** | 现行回答只接受结构化 effect/精确选项，见现行契约 |
 | `cluster_control` 未知 action | `未知 action：x` | `未知 action：x（可选 …）（code=invalid_action, status=422）` | 文本加信息，不减弱拒绝 |
 | 新工具 | — | `cluster_export` | 501 未实现 / 成功导出两态，不伪造 |
 | `cluster_export` 调用身份 | agent 可调用（可把归档写进任意空目录） | 仅 verified human；agent/匿名 403 `human_grant_required` | 安全收紧；人类走面板 `POST /api/export` |
