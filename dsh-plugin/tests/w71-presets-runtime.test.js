@@ -483,7 +483,7 @@ test("W71 runtime-info 单源：版本与捆绑 SKILL 头同步，公开任务�
   assert.equal(pkg.version, RUNTIME_VERSION);
   assert.equal(RUNTIME_VERSION, "0.1.0");
   assert.equal(DEFAULTS_VERSION, "2026-12-18.1");
-  assert.equal(SKILL_VERSION, "39");
+  assert.equal(SKILL_VERSION, "40");
   assert.equal(PLAN_SCHEMA_VERSION, 4);
   const skillText = readBundledSkill();
   assert.equal(bundledSkillPath(), join(root, "skill", "agent-cluster", "SKILL.md"));
@@ -504,7 +504,7 @@ test("W71 runtime-info 单源：版本与捆绑 SKILL 头同步，公开任务�
     assert.equal(re.test(task.description), false, "当前工具 description 不得回灌旧流程噪声");
   }
   assert.equal(RUNTIME_CAPABILITIES.planSchemaVersion, 4);
-  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "39");
+  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "40");
 });
 
 test("W71 inspectSkill 只读状态：missing/current/stale/locally_modified/other_instance；绝不写文件", () => {
@@ -582,7 +582,7 @@ test("W71 /api/state 含只读 runtime；复用同一 runtimeInfo、不写 marke
     assert.equal(state.ok, true);
     assert.equal(state.runtime.version, RUNTIME_VERSION);
     assert.equal(state.runtime.defaultsVersion, DEFAULTS_VERSION);
-    assert.equal(state.runtime.skillVersion, 39);
+    assert.equal(state.runtime.skillVersion, 40);
     assert.equal(state.runtime.skill.status, "current");
     assert.equal(existsSync(join(stateDir, "skill-owner.json")), false, "state 只读探测不得写 marker");
     assert.deepEqual(state.runtime.capabilities.presets, { batch: 1, dag: 1, serial: 1, continuous: 1 });

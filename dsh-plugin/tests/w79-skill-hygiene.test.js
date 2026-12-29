@@ -44,7 +44,7 @@ test("W79: 真实仓库技能卫生体检通过，CLI 输出体检表且 exit 0�
   const result = checkSkillHygiene(repoInput());
   assert.deepEqual(result.findings, [], JSON.stringify(result.findings));
   assert.equal(result.ok, true);
-  assert.equal(result.versions.skill, 39);
+  assert.equal(result.versions.skill, 40);
   assert.equal(result.versions.valuesCore, "4");
   assert.equal(result.versions.manuals.values, 8);
   assert.equal(result.versions.manuals.lead, 10);
@@ -60,7 +60,7 @@ test("W79: 真实仓库技能卫生体检通过，CLI 输出体检表且 exit 0�
   for (const [id, limit] of Object.entries(MANUAL_BYTES_LIMITS)) {
     assert.ok(result.sizes.manuals[id] <= limit, `${id}.md 超 ${limit} bytes`);
   }
-  const summaryLine = /^skill hygiene ok: skill v39, manuals .*SKILL \d+\/9000 bytes, baseline \d+\/900 chars$/;
+  const summaryLine = /^skill hygiene ok: skill v40, manuals .*SKILL \d+\/9000 bytes, baseline \d+\/900 chars$/;
   assert.match(result.summary, summaryLine);
   // 真 CLI 也必须 exit 0 并输出同样形态的体检表（零依赖 / 不依赖 cwd）。
   const out = execFileSync(process.execPath, [SCRIPT], { encoding: "utf8" });

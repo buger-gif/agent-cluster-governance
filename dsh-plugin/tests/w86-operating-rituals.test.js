@@ -19,8 +19,8 @@ const RUNBOOK = readFileSync(new URL("../../docs/implementation/runbooks/project
 const EXEC = { agent: { id: "sess-agent", name: "lead", cwd: "/tmp/agent-ws" } };
 
 test("W86/0041: 默认 SKILL 只留一页任务卡，提示词无噪声、体检绿且体量紧预算；旧经营仪式长课退出默认", () => {
-  assert.equal(SKILL_VERSION, "39");
-  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "39");
+  assert.equal(SKILL_VERSION, "40");
+  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "40");
   assert.equal(parseSkillVersion(SKILL), null);
   assert.match(SKILL, /^# 集群治理 · 项目负责人手册$/m);
   for (const re of [/唯一入口：`cluster_task`/, /`single` 单件/, /`batch` 批次/, /`watch` 值守/, /`auto`（默认）/, /带 `gates` 才等真人关口（`gated`）/, /执行实体只有 `session` 和 `subagent`/, /owner 是角色[^\n]*不是某个 session/, /独立复核由插件自动产生/, /证据先行/, /默认只读[^\n]*`writeScope` 未给就不能写/, /真人授权、禁自签/, /停手写清断点/, /报错看回执 `code`[^\n]*`field=…`[^\n]*「下一步」[^\n]*改一次再试/, /不灌进本手册或工具 description/]) {
@@ -33,7 +33,7 @@ test("W86/0041: 默认 SKILL 只留一页任务卡，提示词无噪声、体检
   assert.ok(bytes <= 9000, `SKILL ${bytes} bytes 超 9000 紧预算`);
   assert.ok(bytes <= 8700, `SKILL ${bytes} bytes 未留出 w81 断言的 300 bytes 余量`);
   const out = execFileSync(process.execPath, ["scripts/check_skill_hygiene.js"], { cwd: PLUGIN_ROOT, encoding: "utf8" });
-  assert.match(out.trim(), /^skill hygiene ok: skill v39, manuals .*SKILL \d+\/9000 bytes, baseline \d+\/900 chars$/m);
+  assert.match(out.trim(), /^skill hygiene ok: skill v40, manuals .*SKILL \d+\/9000 bytes, baseline \d+\/900 chars$/m);
 });
 
 test("W86: project-owner-handover runbook ≤70 行，含六槽/五段式/默认路由/固化候选四列/三段自检", () => {
