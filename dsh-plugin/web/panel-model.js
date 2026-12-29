@@ -178,7 +178,7 @@ function questionOptionViews(rawOptions) {
   const out = [];
   for (const option of rawOptions) {
     if (isPlainObject(option)) {
-      const effect = asStringOrNull(asString(option.effect).trim().toLowerCase());
+      const effect = asStringOrNull(asString(option.effect));
       if (!QUESTION_EFFECTS.has(effect)) continue;
       const label = asSafeText(option.label ?? option.text ?? option.value);
       out.push({

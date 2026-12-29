@@ -2853,7 +2853,7 @@
     var optionViews = [];
     rawOptions.forEach(function (option) {
       if (!option || typeof option !== "object") return;
-      var effect = String(option.effect || "").trim().toLowerCase();
+      var effect = String(option.effect || "");
       if (effect !== "approve" && effect !== "revise" && effect !== "abandon") return;
       var label = String(option.label || option.text || option.value || "");
       optionViews.push({

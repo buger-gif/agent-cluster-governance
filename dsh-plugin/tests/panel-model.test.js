@@ -463,6 +463,8 @@ describe("审批/问题明细与注意力口径", () => {
       options: [
         { id: "approve", label: "继续", effect: "approve" },
         { label: "旧效果", effect: "resume" },
+        { label: "大写", effect: "APPROVE" },
+        { label: "带空格", effect: " approve " },
         "停止",
       ],
     });
@@ -474,7 +476,12 @@ describe("审批/问题明细与注意力口径", () => {
     const legacy = questionView({
       id: "q-legacy",
       state: "open",
-      options: [{ label: "旧效果", effect: "resume" }, "停止"],
+      options: [
+        { label: "旧效果", effect: "resume" },
+        { label: "大写", effect: "APPROVE" },
+        { label: "带空格", effect: " approve " },
+        "停止",
+      ],
     });
     assert.deepEqual(legacy.optionViews, []);
     assert.equal(legacy.legacyOptions, true);

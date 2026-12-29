@@ -1635,6 +1635,13 @@ describe("待决策交互（6cffc68 回归）", () => {
     assert.ok(labels.includes("回到项目负责人会话"), "有负责人会话时提供返回入口");
     assert.equal(fetchStub.calls.some((call) => /\/api\/answer$/.test(call.url)), false);
     dispose();
+
+    const noOwner = { ...legacy, supervisor: undefined, owner: undefined };
+    const second = mountAttention(interactionFetch(), noOwner);
+    const secondLabels = second.root.querySelectorAll(".ac-question")
+      .flatMap((card) => card.querySelectorAll("button").map((button) => button.textContent));
+    assert.equal(secondLabels.includes("回到项目负责人会话"), false, "无负责人会话时不伪造跳转入口");
+    second.dispose();
   });
 
   test("已批准/已回答的空壳不再计入待决策 n（点击后必须消失）", () => {
