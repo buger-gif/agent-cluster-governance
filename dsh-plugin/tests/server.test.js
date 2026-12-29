@@ -1282,6 +1282,16 @@ test("server: /api/answer 保留 effect/optionId/choice 结构化参数，不把
   assert.equal(conflict.statusCode, 422);
   assert.equal(JSON.parse(conflict.body).code, "answer_conflict");
   assert.equal(calls.length, beforeConflict, "顶层与 choice 同名冲突不得静默覆盖后触达 engine");
+
+  const optionConflict = makeRes();
+  await server.handle(makePost({
+    token: server.token, origin,
+    url: "/plugins/agent-cluster/api/answer",
+    body: { id: "c1", questionId: "q1", choice: { id: "approve" }, optionId: "abandon" },
+  }), optionConflict);
+  assert.equal(optionConflict.statusCode, 422);
+  assert.equal(JSON.parse(optionConflict.body).code, "answer_conflict");
+  assert.equal(calls.length, beforeConflict, "顶层 optionId 与 choice.id 冲突不得触达 engine");
 });
 
 test("server: /api/answer 真实 engine 多选择器冲突与顶层覆盖都 fail-closed", async (t) => {

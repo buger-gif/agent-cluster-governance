@@ -1138,7 +1138,7 @@ export function apply(ctx, config = {}, deps = {}) {
           log(`projectOwner goal surface agent/created failed: ${String(error?.message || error).slice(0, 200)}`);
         }
         try {
-          // runner 预保留 childId 的节点：在宿主驱动首条请求前先装准确工具面，消除 37→5 的时序窗口。
+          // runner 预保留 childId 的节点：在宿主驱动首条请求前先装准确工具面（如 workerReadonly 4 件），消除全量→角色的时序窗口。
           const surface = await runtime.runner?.prepareReservedNodeSurface?.(agent);
           if (surface && surface.handled === true && surface.ok === false) {
             log(`runner reserved node surface creation gate failed (${agent.id || "?"})`);

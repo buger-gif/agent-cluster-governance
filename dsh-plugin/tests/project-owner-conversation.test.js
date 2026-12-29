@@ -556,6 +556,9 @@ test("回答不再按文本猜 effect：否定/含糊文本被拒绝且不批准
   for (const choice of [
     { effect: "approve", id: "approve", label: "放弃" },
     { id: "approve", label: "放弃" },
+    { effect: "approve", optionId: "abandon" },
+    { effect: "approve", index: 1, label: "批准" },
+    { id: "approve", optionId: "abandon" },
   ]) {
     const multi = env.engine.answerQuestion(campaign.id, questionId, { choice, by: "human" });
     assert.equal(multi.ok, false, JSON.stringify(multi));

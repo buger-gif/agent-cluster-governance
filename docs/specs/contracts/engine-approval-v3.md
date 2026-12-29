@@ -160,7 +160,7 @@ pending ── approve(human) ──▶ granted ── launch(proof ok) ──�
 
 | 输入 | 匹配方式 | 结果 |
 | --- | --- | --- |
-| `{effect:"approve"}` | effect | 取该 effect（若同时给 id/label/index，必须指向同 effect 的选项） |
+| `{effect:"approve"}` | effect | 取该 effect；若同时给 id/optionId/label/index，必须都指向同一选项 |
 | `{id:"approve"}` | option.id | `matched:"id"` |
 | `{optionId:"approve"}` | option.id（optionId 别名） | `matched:"id"` |
 | `{label:"批准"}` | option.label | `matched:"label"` |
