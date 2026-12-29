@@ -1,0 +1,43 @@
+name: Publish npm package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish dsh-agent-cluster
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: dsh-plugin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dsh-plugin/package-lock.json
+      - name: Show toolchain
+        run: |
+          node --version
+          npm --version
+      - name: Install dev dependencies
+        run: npm ci
+      - name: Run gate
+        run: bash scripts/gate.sh --quick
+      - name: Check package contents
+        run: npm pack --dry-run
+      - name: Publish to npm via trusted publishing
+        run: npm publish --provenance --access public

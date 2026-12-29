@@ -182,6 +182,7 @@ bash scripts/gate.sh --quick
 - `npm run build` 把 `web/panel.js` 内联进 `lib/client.js`；修改 `web/` 后必须重建。门禁会校验构建产物与源一致。
 - `bash scripts/gate.sh --quick` 会跑语法、面板产物、技能卫生、复杂度、文档链接、单测和插件清单；`--quick` 只是标注未跑真实 DSH 实例端到端，不是跳过单测。
 - GitHub Actions 在 Node 22/24 上运行同样的全量门禁；工作流见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
+- npm 发布走 [`.github/workflows/publish.yml`](.github/workflows/publish.yml)（npm Trusted Publishing / OIDC，手动 `workflow_dispatch`，仅允许 `main`）；需先在 npmjs.com 为 `dsh-agent-cluster` 配置一次 trusted publisher（workflow 填 `publish.yml`），之后发布无需 `NPM_TOKEN`，也无需本地 2FA。
 - 打包、tarball 校验、安装和回滚维护流程见 [package runbook](docs/implementation/runbooks/package.md)。发布前应使用干净克隆、`npm ci` 和全量门禁复核。
 
 要求 Node `>=22.5`（开发/测试）；真实宿主联调需安装 DSH `0.4.0-rc.1+`（见 `engines.dsh`）。DSH `0.4.0-rc.1` 自身要求 Node `^24.22.3` 或 `>=26.13.1`。
