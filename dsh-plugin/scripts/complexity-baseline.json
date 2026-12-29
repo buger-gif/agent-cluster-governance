@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-29T03:51:04.668Z",
+  "generatedAt": "2026-12-29T05:42:58.170Z",
   "limits": {
     "functionCC": 25,
     "functionLines": 120,
@@ -26,7 +26,7 @@
     "lib/engine-attempt-helpers.js": 88,
     "lib/engine-attempt-outcome.js": 683,
     "lib/engine-attempt.js": 359,
-    "lib/engine.js": 20416,
+    "lib/engine.js": 20404,
     "lib/evidence-path.js": 80,
     "lib/host-results.js": 19,
     "lib/index.js": 1528,
@@ -66,7 +66,7 @@
     "lib/role-tool-descriptions.js": 109,
     "lib/role-tool-profile.js": 166,
     "lib/runner-subagent-activation.js": 58,
-    "lib/runner.js": 4943,
+    "lib/runner.js": 4953,
     "lib/runtime-info.js": 162,
     "lib/server.js": 3223,
     "lib/session-wake.js": 38,

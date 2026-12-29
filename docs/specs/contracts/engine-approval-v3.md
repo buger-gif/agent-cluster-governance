@@ -154,7 +154,7 @@ pending ── approve(human) ──▶ granted ── launch(proof ok) ──�
   "outputEffect": "approve|revise|abandon", "answeredBy": "owner:local", "answeredAt": "…" }
 ```
 
-`options` 归一化：字符串数组按旧语义推断 effect（`批准/同意/放行/approve` → approve；`放弃/取消/停止/abandon` → abandon；其余 → revise），并生成 `{id:"o1",label,effect}`；结构化对象保留 `id/label/effect`。
+`options` 归一化：问题选项必须是显式 `{id?, label, effect}` 对象，`effect` 只能是 `approve/revise/abandon`；`ask` 对旧字符串数组、缺失 effect 或非法 effect 返回 422 `question_options_invalid`，不再按标签推断。已存在的旧问题里字符串/缺 effect 的选项不会进入可选集合；模型仍可提交显式 `effect`。
 
 ### 3.2 解析规则（`resolveQuestionEffect`）
 
@@ -285,7 +285,7 @@ NODE:     pending→{running,deferred,failed,cancelled}
 ## 9. 兼容性说明（旧测试/旧调用）
 
 1. `approve(id,{approver:"human"})`（无 actor）保留，grant `legacy:true`、无 proof；`humanApproved=true`。
-2. `answerQuestion(id,qid,{answer, by:"human"})` 签名保留；旧字符串选项、精确 id/label/effect 与索引选择仍可用；自由文本不再推断 effect，未精确匹配返回 422 `answer_ambiguous`。模型工具应提交 `choice` 的 `effect`/`optionId`；`resumed` 仍只计 unit 节点（`resumedTotal` 给全量）。
+2. `answerQuestion(id,qid,{answer, by:"human"})` 签名保留；显式 effect 的结构化选项、精确 id/label/effect 与索引选择仍可用；旧字符串选项不再兼容；自由文本不再推断 effect，未精确匹配返回 422 `answer_ambiguous`。模型工具应提交 `choice` 的 `effect`/`optionId`；`resumed` 仍只计 unit 节点（`resumedTotal` 给全量）。
 3. `resume()` 在 awaiting-human 无 grant 时返回原文错误串，行为不变。
 4. 自决策只允许 r2 且 autonomy 非 strict；grant `approver` 绝不写 `"human"`。
 5. 所有时间走 `engine.nowMs()`/`isoNow()`（可注入 `config.now`）；请求 TTL 默认 24h、问题 TTL 默认 48h（`policy.questionTimeoutMs` 可改，夹在 60s–7d）。

@@ -2744,8 +2744,18 @@ export class NodeRunner {
     return { handled: true, ok: true, receipt };
   }
 
+  /** 只有本地 continuable provider 才接受预留 childId；非 continuable 回退旧激活路径。 */
+  providerSupportsReservedChild(subagents, provider) {
+    if (typeof subagents?.getProvider !== "function") return true;
+    const found = subagents.getProvider(provider);
+    return !found || found.continuable === true;
+  }
+
   /** 预留 childId 并启动子代理；agent/created 可趁宿主等待期先装节点工具面。 */
   async startReservedNodeActivation({ subagents, attempt, node, role, deny, spec }) {
+    if (!this.providerSupportsReservedChild(subagents, spec.provider)) {
+      return startSubagentActivation(subagents, buildSubagentActivationSpec(spec));
+    }
     const childId = randomUUID();
     this.reserveNodeChildSurface(childId, { attempt, node, role, deny });
     try {

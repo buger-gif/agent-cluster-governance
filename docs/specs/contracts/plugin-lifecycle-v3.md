@@ -48,7 +48,7 @@
 | `policy` | `{}` | 深合并到 `DEFAULT_POLICY`（`maxParallel`、`canary`、`retryLimit`、`modelPolicy`、`nodeMode`、`timeoutMs`、`attention`、`verifierIndependentFamily`、`allowCreateWorkspace`） |
 | `factory` | `{}` | 必须是普通对象，原样交给 engine 的工厂配置 |
 | `modelCatalog` / `modelPriors` | `[]` | 必须是数组；模型能力仍由插件推断并标注证据 |
-| `subagentProvider` | `"agent-cluster"` | 非空字符串，runner 用它指定 provider |
+| `subagentProvider` | `"agent-cluster"` | 非空字符串，runner 用它指定 provider。continuable 的本地 provider（默认 `agent-cluster`、DSH 内置 `spawn`/`fork`）可预留 childId 在首请求前裁剪；非 continuable provider 自动回退旧激活路径（不传 childId） |
 
 兼容透传键（仅当显式配置时进入快照）：`maxActiveSessions`、`effectiveK`、`maxParallel`。出于容量优先级考虑，`maxActiveSessions` 不再出现在默认对象里（否则会顶掉 `capacity.effectiveK`）；默认 `capacity.effectiveK=4` 与 NodeRunner 默认 4 等价，旧行为不变。
 

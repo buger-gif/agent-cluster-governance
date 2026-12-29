@@ -707,35 +707,15 @@ function jsonValueEqual(a, b) {
   return canonicalJson(a === undefined ? null : a) === canonicalJson(b === undefined ? null : b);
 }
 
-function approvePattern(text) {
-  return /(批准|同意|放行|授权|approve|approved)/i.test(text)
-    && !/不\s*(批准|同意|放行|授权)/.test(text);
-}
-
-/** 问题选项标签 → 默认 effect；仅用于未声明 effect 的问题选项归一化，不解析人类回答。 */
-function inferQuestionEffect(value) {
-  const text = String(value ?? "").trim();
-  if (!text) return "revise";
-  if (/(放弃|取消|停止|终止|中止|abandon|abort|cancel)/i.test(text)) return "abandon";
-  if (approvePattern(text)) return "approve";
-  return "revise";
-}
-
-/** 选项归一：旧字符串数组与结构化 `{id,label,effect}` 都接受，effect 缺失时按文本推断。 */
+/** 选项归一：只保留显式 `{id,label,effect}` 且 effect 合法的选项；不再按标签推断。 */
 function normalizeQuestionOptions(options) {
   if (!Array.isArray(options)) return [];
-  return options.slice(0, 12).map((option, index) => {
-    if (option && typeof option === "object") {
-      const rawEffect = typeof option.effect === "string" ? option.effect : null;
-      const effect = QUESTION_EFFECTS.has(rawEffect)
-        ? rawEffect
-        : inferQuestionEffect(rawEffect ?? option.label ?? option.id);
-      const id = typeof option.id === "string" && option.id ? option.id : `o${index + 1}`;
-      const label = typeof option.label === "string" && option.label ? option.label : String(option.id ?? id);
-      return { id, label, effect };
-    }
-    const label = String(option);
-    return { id: `o${index + 1}`, label, effect: inferQuestionEffect(label) };
+  return options.slice(0, 12).flatMap((option, index) => {
+    if (!option || typeof option !== "object" || Array.isArray(option)) return [];
+    if (!QUESTION_EFFECTS.has(option.effect)) return [];
+    const id = typeof option.id === "string" && option.id ? option.id : `o${index + 1}`;
+    const label = typeof option.label === "string" && option.label ? option.label : String(option.id ?? id);
+    return [{ id, label, effect: option.effect }];
   });
 }
 
@@ -13739,6 +13719,14 @@ export class ClusterEngine {
     if (closed) return closed;
     const campaign = this.store.getCampaign(campaignId);
     if (!campaign) return { ok: false, error: "campaign not found" };
+    if (!Array.isArray(options) || options.some((option) => (
+      !option || typeof option !== "object" || Array.isArray(option) || !QUESTION_EFFECTS.has(option.effect)
+    ))) {
+      return {
+        ok: false, code: "question_options_invalid", status: 422,
+        error: "问题选项必须显式提供对象选项 {id?,label,effect}，effect 只能是 approve/revise/abandon",
+      };
+    }
     const id = `q-${sha256(canonicalJson({ text: String(text), at: this.isoNow() })).slice(0, 10)}`;
     const normalizedOptions = normalizeQuestionOptions(options);
     const now = this.nowMs();
@@ -13747,7 +13735,7 @@ export class ClusterEngine {
       id,
       kind,
       text: String(text),
-      // 结构化选项（旧字符串数组会被规范成 {id,label,effect}，解析旧文本/索引仍自适应）
+      // 选项必须显式声明 effect；索引/精确 id/label 仍可用于回答已存在的新结构问题。
       options: normalizedOptions,
       optionLabels: normalizedOptions.map((option) => option.label),
       defaultAnswer,

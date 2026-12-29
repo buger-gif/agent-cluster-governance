@@ -75,6 +75,7 @@ export function createHost(options = {}) {
     subagents: false,
     subagentHoldResult: false,
     subagentHonorChildId: false,
+    subagentProviderContinuable: true,
     subagentStartError: null,
     subagentText: DEFAULT_OUTPUT,
     subagentResult: null,
@@ -463,6 +464,9 @@ export function createHost(options = {}) {
 
   if (settings.subagents) {
     services.set("subagents", {
+      getProvider(name) {
+        return { name, continuable: settings.subagentProviderContinuable === true };
+      },
       ...(settings.subagentsDescendants !== undefined
         ? { async listDescendants() { return settings.subagentsDescendants; } }
         : {}),

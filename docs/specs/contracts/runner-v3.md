@@ -120,8 +120,10 @@ engine 侧把这些原因写进 `node.error`、`node.result.error` 与账本 `no
 "创建时即带预设"的入口，因此存在"子代理已启动、预设尚未写入"的极短窗口；写失败会 `dispose()` 并拒绝，
 不会继续执行，更不会降级回 session（`RunnerError` 永远不触发 fallback）。`childId` 也必须能被
 `resolveAgent` 解析出 `agent.session`，否则按 `session_object_unavailable` fail-closed（见 §9-2）。
-工具面不同：runner 现在先预留 `childId` 并登记节点画像，宿主在 `agent/created` 等待异步监听器完成，
-插件据此在首条请求前安装准确工具面；仅旧宿主忽略预留 `childId` 时才保留下述 `nodeSurfaceWindow` 窗口。
+工具面不同：provider 为本地 continuable 时，runner 先预留 `childId` 并登记节点画像，宿主在
+`agent/created` 等待异步监听器完成，插件据此在首条请求前安装准确工具面；非 continuable provider
+或旧宿主忽略预留 `childId` 时回退旧激活路径，并保留下述 `nodeSurfaceWindow` 窗口。DSH 内置
+`spawn`/`fork` 与插件默认 `agent-cluster` 均为 continuable。
 
 ## 3. 执行生命周期
 
@@ -235,7 +237,7 @@ slot 在 `finally` 释放；attempt 在 `executeUnlocked` 的 `finally` 从活�
 | `error` | string | 失败原因；只读复核失败时追加明细 |
 | `readonlyFailure` / `readonlyFailureDetail` | string / object | 只读复核失败的 code 与 details |
 | `nodeSurface` | object / 缺省 | 节点人机交互面裁剪回执：`{mechanism:"tools.restrict",scope:"node-agent",denied[],verifiedAbsent[],unverified[],resolution,appliedAt}`；裁剪成功才携带。受管成员同步裁剪另有 `guarded[]`（restrict 无法移除的 agent-scoped 工具，如 `subagent`，改用宿主 `tools.guard` 按名拦截并用 `tools.guardReason` 回读确认不可调用；guard 注册/回读失败 fail-closed，不写入 `verifiedAbsent`）；异步 `applyNodeSurface` 成功回执同样带 `guarded[]`（`ignored` 中不可移除但已 guard 的工具） |
-| `nodeSurfaceWindow` | object / 缺省 | 仅旧宿主忽略预留 `childId` 时：`{reason:"activation_has_no_surface_param",mode:"subagent",sessionId,at}` 表示「已激活、未裁剪」的窗口；支持预留 `childId` 的宿主在 `agent/created` 前已裁剪，不产生该窗口 |
+| `nodeSurfaceWindow` | object / 缺省 | 非 continuable provider 或旧宿主忽略预留 `childId` 时：`{reason:"activation_has_no_surface_param",mode:"subagent",sessionId,at}` 表示「已激活、未裁剪」的窗口；支持预留 `childId` 的路径在 `agent/created` 前已裁剪，不产生该窗口 |
 | `nodeSurfaceFailure` / `nodeSurfaceFailureDetail` | string / object | 裁剪 fail-closed 失败时的 code（`node_surface_unavailable`）与 details（`reason`、`sessionId`、`stillVisible?`）；runner 以 `RunnerError` 抛出，engine catch 转成 outcome 同名字段 |
 | `startedAt` / `durationMs` | number | 使用注入 clock 的 `now()`，测试里可确定性断言 |
 

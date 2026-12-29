@@ -197,7 +197,15 @@ test("autonomy: 可逆问题按默认答案自动推进（defaulted），不阻�
     await engine.init();
     const { campaign } = await engine.startCampaign(baseRequest());
     await settle(engine, campaign.id);
-    const result = engine.ask(campaign.id, { text: "用 A 还是 B？", options: ["A", "B"], defaultAnswer: "A", reversible: true });
+    const result = engine.ask(campaign.id, {
+      text: "用 A 还是 B？",
+      options: [
+        { id: "a", label: "A", effect: "revise" },
+        { id: "b", label: "B", effect: "revise" },
+      ],
+      defaultAnswer: "A",
+      reversible: true,
+    });
     assert.equal(result.ok, true);
     assert.equal(result.question.state, "defaulted");
     assert.equal(result.question.answer, "A");

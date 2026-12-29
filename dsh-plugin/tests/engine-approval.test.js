@@ -428,7 +428,7 @@ test("answerQuestion: abandon 关闭范围（campaign/nodes cancelled）", async
   }
 });
 
-test("answerQuestion: 旧字符串选项兼容（整数 0 基、数字串 1 基、文本/label）", async () => {
+test("ask: 问题选项必须显式 effect，旧字符串数组拒绝；结构化索引仍可用", async () => {
   const { dir, cleanup } = withTempDir("ac-approval-answer-legacy-");
   const { engine } = makeEngine(dir, makeRunner());
   try {
@@ -436,10 +436,28 @@ test("answerQuestion: 旧字符串选项兼容（整数 0 基、数字串 1 基�
     const legacyOptions = ["批准", "调整范围", "放弃"];
 
     const first = engine.ask(campaign.id, { text: "选择处理方式", options: legacyOptions, reversible: true });
-    assert.equal(first.ok, true);
-    assert.deepEqual(first.question.options.map((option) => option.label), legacyOptions);
+    assert.equal(first.ok, false);
+    assert.equal(first.code, "question_options_invalid");
+    assert.equal((engine.get(campaign.id).questions || []).length, 0, "拒绝时不创建问题");
+    const missingEffect = engine.ask(campaign.id, {
+      text: "缺 effect",
+      options: [{ id: "approve", label: "批准" }],
+      reversible: true,
+    });
+    assert.equal(missingEffect.ok, false);
+    assert.equal(missingEffect.code, "question_options_invalid");
+    assert.equal((engine.get(campaign.id).questions || []).length, 0, "缺 effect 也不能按标签猜");
 
-    const byIndex = await engine.answerQuestion(campaign.id, first.question.id, {
+    const structuredOptions = [
+      { id: "approve", label: "批准", effect: "approve" },
+      { id: "revise", label: "调整范围", effect: "revise" },
+      { id: "abandon", label: "放弃", effect: "abandon" },
+    ];
+    const firstStructured = engine.ask(campaign.id, { text: "选择处理方式", options: structuredOptions, reversible: true });
+    assert.equal(firstStructured.ok, true);
+    assert.deepEqual(firstStructured.question.options.map((option) => option.label), legacyOptions);
+
+    const byIndex = await engine.answerQuestion(campaign.id, firstStructured.question.id, {
       answer: 1,
       actor: panelActor(),
     });
@@ -447,7 +465,7 @@ test("answerQuestion: 旧字符串选项兼容（整数 0 基、数字串 1 基�
     assert.equal(byIndex.effect, "revise");
     assert.equal(byIndex.question.effectiveAnswer.matched, "index");
 
-    const second = engine.ask(campaign.id, { text: "再选一次", options: legacyOptions, reversible: true });
+    const second = engine.ask(campaign.id, { text: "再选一次", options: structuredOptions, reversible: true });
     const byText = await engine.answerQuestion(campaign.id, second.question.id, {
       answer: "1",
       actor: panelActor(),
@@ -465,7 +483,14 @@ test("answerQuestion: 未知自由文本拒绝 answer_ambiguous、问题保持 o
   const { engine } = makeEngine(dir, makeRunner());
   try {
     const campaign = await startStrictR2(engine);
-    const asked = engine.ask(campaign.id, { text: "补充说明？", options: ["批准", "放弃"], reversible: true });
+    const asked = engine.ask(campaign.id, {
+      text: "补充说明？",
+      options: [
+        { id: "approve", label: "批准", effect: "approve" },
+        { id: "abandon", label: "放弃", effect: "abandon" },
+      ],
+      reversible: true,
+    });
     const result = await engine.answerQuestion(campaign.id, asked.question.id, {
       answer: "我再想想",
       actor: panelActor(),
@@ -511,7 +536,14 @@ test("answerQuestion: 过期问题被 expireQuestions 拒绝（question_became_e
   const { engine, clock } = clockEngine(dir);
   try {
     const campaign = await startStrictR2(engine);
-    const asked = engine.ask(campaign.id, { text: "限时确认", options: ["批准", "放弃"], reversible: true });
+    const asked = engine.ask(campaign.id, {
+      text: "限时确认",
+      options: [
+        { id: "approve", label: "批准", effect: "approve" },
+        { id: "abandon", label: "放弃", effect: "abandon" },
+      ],
+      reversible: true,
+    });
     clock.ms += 48 * 60 * 60 * 1000 + 1000;
     const expired = engine.expireQuestions(engine.get(campaign.id));
     assert.deepEqual(expired, [asked.question.id]);
@@ -532,8 +564,9 @@ test("expireQuestions: 只标 open 且过期的，逐条落账", async () => {
   const { engine, clock } = clockEngine(dir);
   try {
     const campaign = await startStrictR2(engine);
-    const first = engine.ask(campaign.id, { text: "一", options: ["批准"], reversible: true });
-    const second = engine.ask(campaign.id, { text: "二", options: ["批准"], reversible: true });
+    const approveOption = [{ id: "approve", label: "批准", effect: "approve" }];
+    const first = engine.ask(campaign.id, { text: "一", options: approveOption, reversible: true });
+    const second = engine.ask(campaign.id, { text: "二", options: approveOption, reversible: true });
     first.question.expiresAt = clock.ms - 1;
     second.question.expiresAt = clock.ms + 60 * 60 * 1000;
     const expired = engine.expireQuestions(engine.get(campaign.id));
@@ -550,7 +583,14 @@ test("cancel: 关闭 pending 审批与 open 问题，重复取消报错", async 
   const { engine } = makeEngine(dir, makeRunner());
   try {
     const campaign = await startStrictR2(engine);
-    const asked = engine.ask(campaign.id, { text: "还继续吗", options: ["批准", "放弃"], reversible: true });
+    const asked = engine.ask(campaign.id, {
+      text: "还继续吗",
+      options: [
+        { id: "approve", label: "批准", effect: "approve" },
+        { id: "abandon", label: "放弃", effect: "abandon" },
+      ],
+      reversible: true,
+    });
     const result = await engine.cancel(campaign.id);
     assert.equal(result.ok, true);
     const after = engine.get(campaign.id);

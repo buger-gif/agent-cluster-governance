@@ -278,7 +278,7 @@ test("getDecisionDesk pending：四桶、counts、终态/过期/superseded 排�
           options: [
             { id: "o1", label: "读取/Users/alice/company-secret/roadmap.txt 后汇报 c20261217100941-13d032 读取../agent-cluster-governance/secret.txt 方案A", effect: "approve" },
             { id: "bad id\u202e", label: "调整\u200b预算 https://canary.example/label?k=CANARY_LABEL", effect: "revise" },
-            "放弃",
+            { id: "o3", label: "放弃", effect: "abandon" },
           ],
         },
         { id: "q-emptyopts", state: "open", text: "无选项", reversible: true, deferredTargets: ["u-r1"], options: [] },

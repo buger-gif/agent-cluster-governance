@@ -455,6 +455,23 @@ test("runner(subagent)：预留 childId 在 agent/created 前裁剪，首请求�
   assert.equal(host.calls.toolRestrict[0].agentId, reservedId, "首次裁剪必须作用在预留 child 上");
 });
 
+test("runner(subagent)：非 continuable provider 回退旧激活路径，不预留 childId", async (t) => {
+  const { host, runner } = setupRunner(t, {
+    subagents: true,
+    subagentProviderContinuable: false,
+    parentAgentBySession: { "child-1": { id: "child-1" } },
+  });
+  const outcome = await runner.execute({
+    campaign: makeCampaign(),
+    node: makeNode({ sessionMode: "subagent" }),
+  });
+  assert.equal(outcome.status, "completed");
+  assert.equal(host.calls.activate.length, 1);
+  assert.equal("childId" in host.calls.activate[0], false, "非 continuable provider 不得传预留 childId");
+  assert.equal(outcome.sessionId, "child-1");
+  assert.equal(outcome.nodeSurfaceWindow?.reason, "activation_has_no_surface_param");
+});
+
 test("runner(subagent)：裁剪失败 → 节点失败并释放子代理，不 await 其结果", async (t) => {
   const { host, runner } = setupRunner(t, {
     subagents: true, toolRestrictNoop: true, parentAgentBySession: { "child-1": { id: "child-1" } },
