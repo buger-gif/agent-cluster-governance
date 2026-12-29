@@ -170,7 +170,7 @@ pending ── approve(human) ──▶ granted ── launch(proof ok) ──�
 | 空值 | 不推断，返回 422 `answer_ambiguous`，问题保持 open | `matched:"unknown"` |
 
 未知自由文本不进入状态写入（问题保持 open、不落 grant、不改节点状态）。若 `effect` 与 `id/label/index`
-指向的选项冲突，返回 422 `answer_conflict`；`effect` 非枚举值返回 422 `answer_effect_invalid`。
+指向的选项冲突，或多个选择器互相矛盾，返回 422 `answer_conflict`；`effect` 非枚举值返回 422 `answer_effect_invalid`。
 项目负责人模型应先理解用户意图，再提交结构化 `effect` 或 `optionId`（`answer` 仅作原话记录或精确选项文本）。
 
 ### 3.3 effect 语义

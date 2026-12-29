@@ -547,6 +547,19 @@ test("回答不再按文本猜 effect：否定/含糊文本被拒绝且不批准
   assert.equal(current.nodes.find((node) => node.id === "u1").status, "deferred");
   assert.equal(current.approvals.filter((item) => item.state === "grant").length, 0);
 
+  // 多个选择器互相矛盾时不能只取第一个命中项：逐项比对，冲突即拒绝。
+  for (const choice of [
+    { effect: "approve", id: "approve", label: "放弃" },
+    { id: "approve", label: "放弃" },
+  ]) {
+    const multi = env.engine.answerQuestion(campaign.id, questionId, { choice, by: "human" });
+    assert.equal(multi.ok, false, JSON.stringify(multi));
+    assert.equal(multi.code, "answer_conflict");
+    current = env.engine.store.getCampaign(campaign.id);
+    assert.equal(current.questions.find((item) => item.id === questionId).state, "open");
+    assert.equal(current.approvals.filter((item) => item.state === "grant").length, 0);
+  }
+
   // 模型理解用户意图后提交 effect，而不是让引擎从文字猜。
   const approved = await runUserAction(env, {
     action: "answer", questionId, effect: "approve", optionId: "approve", intent: "用户同意批准延期工作",

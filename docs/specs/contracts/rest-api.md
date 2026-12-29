@@ -240,7 +240,7 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 
 - 只允许 verified human：403 `answer_requires_human`。
 - 入参：`{id, questionId?, answer?, choice?, effect?, optionId?}`；缺 `questionId` 取最近一个 `state==="open"` 的问题；没有 open → 422 `no_open_question`；campaign 不存在 → 404 `campaign_not_found`。
-- 结构化选择：`choice` 可为对象（`{effect|id|label|index}`），也可用顶层 `effect`/`optionId`；同时给出 `effect` 与选项选择器时必须一致，冲突返回 422 `answer_conflict`。自由文本 `answer` 只做精确 id/label/effect 匹配；未匹配返回 422 `answer_ambiguous`，问题保持 open、不落 grant。引擎不再从自由文本推断 effect（工具语义同源，见 `tool-schemas-v4.md` §4.1）。
+- 结构化选择：`choice` 可为对象（`{effect|id|label|index}`），也可用顶层 `effect`/`optionId`；同时给出 `effect` 与选项选择器时必须一致，多个选择器互相矛盾或顶层覆盖不同的 `choice` 同名字段都返回 422 `answer_conflict`。自由文本 `answer` 只做精确 id/label/effect 匹配；未匹配返回 422 `answer_ambiguous`，问题保持 open、不落 grant。引擎不再从自由文本推断 effect（工具语义同源，见 `tool-schemas-v4.md` §4.1）。
 
 ### 5.9 `POST /api/attach`
 

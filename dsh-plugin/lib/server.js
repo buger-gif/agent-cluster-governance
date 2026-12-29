@@ -175,6 +175,35 @@ function httpError(status, code, message, details) {
   return new HttpError(status, code, message, details);
 }
 
+/** /api/answer 只做字段合并：顶层 effect/optionId 与 choice 同名冲突直接 422，不静默覆盖。 */
+function answerChoiceFromBody(body = {}) {
+  const source = isPlainObject(body) ? body : {};
+  const rawChoice = isPlainObject(source.choice) ? source.choice : null;
+  const rawAnswer = typeof source.answer === "string"
+    ? source.answer
+    : typeof source.choice === "string" ? source.choice : "";
+  let choice = rawChoice || rawAnswer;
+  if (source.effect !== undefined && source.effect !== null) {
+    const effect = String(source.effect);
+    if (rawChoice && rawChoice.effect !== undefined && rawChoice.effect !== null
+      && String(rawChoice.effect) !== effect) {
+      throw httpError(422, "answer_conflict", "顶层 effect 与 choice.effect 不一致");
+    }
+    choice = { ...(rawChoice || {}), effect };
+  }
+  if (source.optionId !== undefined && source.optionId !== null) {
+    const id = String(source.optionId);
+    const existing = [rawChoice?.id, rawChoice?.optionId].filter((value) => value !== undefined && value !== null);
+    if (existing.some((value) => String(value) !== id)) {
+      throw httpError(422, "answer_conflict", "顶层 optionId 与 choice 的选择器不一致");
+    }
+    choice = { ...(choice && typeof choice === "object" ? choice : {}), id };
+  }
+  const recordedAnswer = rawAnswer
+    || (rawChoice && rawChoice.answer !== undefined && rawChoice.answer !== null ? String(rawChoice.answer) : "");
+  return { choice, answer: recordedAnswer || null };
+}
+
 function asArray(value) {
   return Array.isArray(value) ? value : [];
 }
@@ -1116,21 +1145,9 @@ export class PanelServer {
       const open = (campaign.questions || []).filter((q) => q.state === "open");
       const questionId = String(body?.questionId || open[open.length - 1]?.id || "");
       if (!questionId) return this.send(res, 422, { ok: false, code: "no_open_question", error: "no open question" });
-      const rawChoice = body?.choice && typeof body.choice === "object" && !Array.isArray(body.choice) ? body.choice : null;
-      const rawAnswer = typeof body?.answer === "string"
-        ? body.answer
-        : typeof body?.choice === "string" ? body.choice : "";
-      let choice = rawChoice || rawAnswer;
-      if (body?.effect !== undefined && body?.effect !== null) {
-        choice = { ...(rawChoice || {}), effect: String(body.effect) };
-      }
-      if (body?.optionId !== undefined && body?.optionId !== null) {
-        choice = { ...(choice && typeof choice === "object" ? choice : {}), id: String(body.optionId) };
-      }
-      const recordedAnswer = rawAnswer
-        || (rawChoice && rawChoice.answer !== undefined && rawChoice.answer !== null ? String(rawChoice.answer) : "");
+      const { choice, answer } = answerChoiceFromBody(body);
       const result = this.engine.answerQuestion(id, questionId, {
-        answer: recordedAnswer || null,
+        answer,
         choice,
         by: actor.principalId,
         actor,

@@ -740,7 +740,37 @@ function normalizeQuestionOptions(options) {
 }
 
 /**
- * 解析人类回答：只接受结构化 {id|label|index|effect}、0 基索引、问题声明的精确
+ * 收集对象回答里所有显式选择器（id/optionId/label/index）：任一选择器找不到选项
+ * 都判 unknown，多个选择器指向不同 effect 判 conflict；不忽略后续字段。
+ */
+function collectChoiceSelection(options, choice) {
+  const specs = [];
+  if (choice.id !== undefined && choice.id !== null) specs.push({ kind: "id", raw: choice.id });
+  if (choice.optionId !== undefined && choice.optionId !== null) specs.push({ kind: "id", raw: choice.optionId });
+  if (choice.label !== undefined && choice.label !== null) specs.push({ kind: "label", raw: choice.label });
+  if (choice.index !== undefined && choice.index !== null) specs.push({ kind: "index", raw: choice.index });
+  if (!specs.length) return { selected: null, matched: null };
+  const selected = [];
+  let matched = null;
+  for (const { kind, raw } of specs) {
+    let option = null;
+    if (kind === "index") {
+      option = Number.isInteger(raw) && raw >= 0 && raw < options.length ? options[raw] : null;
+    } else if (typeof raw === "string" && raw) {
+      option = options.find((item) => (kind === "id" ? item.id === raw : item.label === raw)) || null;
+    }
+    if (!option) return { selected: null, matched: "unknown" };
+    if (!matched) matched = kind;
+    selected.push(option);
+  }
+  if (new Set(selected.map((item) => item.effect)).size > 1) {
+    return { selected: selected[0], matched: "conflict" };
+  }
+  return { selected: selected[0], matched };
+}
+
+/**
+ * 解析人类回答：只接受结构化 {id|optionId|label|index|effect}、0 基索引、问题声明的精确
  * id/label/effect，以及数字字符串（1 基菜单语义）。自由文本不推断 effect。
  */
 function resolveQuestionEffect(question, choice) {
@@ -750,25 +780,22 @@ function resolveQuestionEffect(question, choice) {
     if (hasEffect && !QUESTION_EFFECTS.has(choice.effect)) {
       return { effect: "revise", option: null, matched: "invalid" };
     }
-    const id = typeof choice.id === "string" ? choice.id : null;
-    const label = typeof choice.label === "string" ? choice.label : null;
-    const index = Number.isInteger(choice.index) ? choice.index : null;
-    const option = (id && options.find((item) => item.id === id))
-      || (label && options.find((item) => item.label === label))
-      || (index !== null && index >= 0 && index < options.length ? options[index] : null)
-      || null;
+    const selection = collectChoiceSelection(options, choice);
+    if (selection.matched === "unknown") return { effect: "revise", option: null, matched: "unknown" };
+    if (selection.matched === "conflict") return { effect: "revise", option: selection.selected, matched: "conflict" };
     if (hasEffect) {
-      const selected = id || label || index !== null;
-      if (selected) {
-        if (!option) return { effect: "revise", option: null, matched: "unknown" };
-        if (option.effect !== choice.effect) return { effect: "revise", option, matched: "conflict" };
-        return { effect: choice.effect, option, matched: id ? "id" : label ? "label" : "index" };
+      if (selection.selected) {
+        if (selection.selected.effect !== choice.effect) {
+          return { effect: "revise", option: selection.selected, matched: "conflict" };
+        }
+        return { effect: choice.effect, option: selection.selected, matched: selection.matched };
       }
       const matchedOption = options.find((item) => item.effect === choice.effect) || null;
       return { effect: choice.effect, option: matchedOption, matched: "effect" };
     }
-    if (option) return { effect: option.effect, option, matched: id ? "id" : label ? "label" : "index" };
-    if (id || label || index !== null) return { effect: "revise", option: null, matched: "unknown" };
+    if (selection.selected) {
+      return { effect: selection.selected.effect, option: selection.selected, matched: selection.matched };
+    }
     if (choice.answer !== undefined) return resolveQuestionEffect(question, choice.answer);
     return { effect: "revise", option: null, matched: "unknown" };
   }

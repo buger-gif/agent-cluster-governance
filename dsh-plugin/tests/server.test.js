@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describeForPanel, PanelServer } from "../lib/server.js";
 import { campaignSummary } from "../lib/ledger.js";
+import { makeEngine as makeRealEngine, makeRunner, withTempDir } from "./fake-runner.mjs";
 
 const TOKEN_HEADER = "x-agent-cluster-token";
 
@@ -1260,6 +1261,86 @@ test("server: /api/answer 保留 effect/optionId/choice 结构化参数，不把
   assert.equal(structured.statusCode, 200, structured.body);
   assert.deepEqual(calls[1][2].choice, { effect: "approve", id: "approve", answer: "同意" });
   assert.equal(calls[1][2].answer, "同意", "choice 对象里的 answer 只作原话记录");
+
+  const selectorConflict = makeRes();
+  await server.handle(makePost({
+    token: server.token, origin,
+    url: "/plugins/agent-cluster/api/answer",
+    body: { id: "c1", questionId: "q1", choice: { effect: "approve", id: "approve", label: "放弃" } },
+  }), selectorConflict);
+  assert.equal(selectorConflict.statusCode, 200);
+  assert.deepEqual(calls[2][2].choice, { effect: "approve", id: "approve", label: "放弃" },
+    "服务端不能丢失后续选择器；由 engine 逐项判定冲突");
+
+  const beforeConflict = calls.length;
+  const conflict = makeRes();
+  await server.handle(makePost({
+    token: server.token, origin,
+    url: "/plugins/agent-cluster/api/answer",
+    body: { id: "c1", questionId: "q1", choice: { effect: "abandon" }, effect: "approve" },
+  }), conflict);
+  assert.equal(conflict.statusCode, 422);
+  assert.equal(JSON.parse(conflict.body).code, "answer_conflict");
+  assert.equal(calls.length, beforeConflict, "顶层与 choice 同名冲突不得静默覆盖后触达 engine");
+});
+
+test("server: /api/answer 真实 engine 多选择器冲突与顶层覆盖都 fail-closed", async (t) => {
+  const { dir, cleanup } = withTempDir("ac-server-answer-real-");
+  const { engine } = makeRealEngine(dir, makeRunner());
+  await engine.init();
+  t.after(() => { engine.disposed = true; cleanup(); });
+  const at = "2026-01-01T00:00:00.000Z";
+  engine.store.saveCampaign({
+    id: "c-answer-real", objective: "真实 answer 路由冲突", status: "awaiting-human",
+    createdAt: at, updatedAt: at, workspaceId: dir,
+    supervisor: { sessionId: "s-owner", name: "负责人" }, owner: { sessionId: "s-owner", name: "负责人" },
+    singleInterface: { sessionId: "s-owner" },
+    nodes: [{ id: "u1", kind: "unit", status: "deferred", deferred: true }],
+    units: [{ id: "u1", status: "deferred" }], reports: [], approvals: [], questions: [], events: [],
+    plan: { revision: 1 }, policy: {}, policyVersion: "pv-server-answer", executionRevision: "exec-server-answer",
+    constraintRevision: "cr_0123456789abcdef",
+    constraintState: { revision: "cr_0123456789abcdef", hash: "hash", active: [], history: [] },
+    taskSpec: { writeMode: "readOnly", risk: "r2" },
+  }, "campaign.saved", {});
+  const asked = engine.ask("c-answer-real", {
+    text: "是否批准延期工作？",
+    options: [
+      { id: "approve", label: "批准", effect: "approve" },
+      { id: "abandon", label: "放弃", effect: "abandon" },
+    ],
+    reversible: false, deferral: true, deferredTargets: ["u1"],
+  });
+  assert.equal(asked.ok, true);
+  const questionId = asked.question.id;
+  const server = makeServer({ engine });
+  const post = async (body) => {
+    const res = makeRes();
+    await server.handle(makePost({
+      token: server.token, origin: "http://127.0.0.1:58103",
+      url: "/plugins/agent-cluster/api/answer", body,
+    }), res);
+    return { status: res.statusCode, payload: JSON.parse(res.body) };
+  };
+  const bad = [
+    { id: "c-answer-real", questionId, choice: { effect: "approve", id: "approve", label: "放弃" } },
+    { id: "c-answer-real", questionId, choice: { id: "approve", label: "放弃" } },
+    { id: "c-answer-real", questionId, choice: { effect: "abandon" }, effect: "approve" },
+  ];
+  for (const body of bad) {
+    const result = await post(body);
+    assert.equal(result.status, 422, JSON.stringify(result));
+    assert.equal(result.payload.code, "answer_conflict");
+    const current = engine.store.getCampaign("c-answer-real");
+    assert.equal(current.questions.find((item) => item.id === questionId).state, "open");
+    assert.equal(current.nodes.find((node) => node.id === "u1").status, "deferred");
+    assert.equal(current.approvals.filter((item) => item.state === "grant").length, 0);
+  }
+  const approved = await post({
+    id: "c-answer-real", questionId, choice: { effect: "approve", id: "approve" },
+  });
+  assert.equal(approved.status, 200, JSON.stringify(approved));
+  assert.equal(approved.payload.effect, "approve");
+  assert.equal(engine.store.getCampaign("c-answer-real").nodes.find((node) => node.id === "u1").status, "pending");
 });
 
 test("server: 错误码契约（invalid_json / 404 / 409 / invalid_action）", async () => {

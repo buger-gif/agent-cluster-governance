@@ -25,7 +25,7 @@
     "lib/engine-attempt-helpers.js": 88,
     "lib/engine-attempt-outcome.js": 683,
     "lib/engine-attempt.js": 359,
-    "lib/engine.js": 20350,
+    "lib/engine.js": 20377,
     "lib/host-results.js": 19,
     "lib/index.js": 1518,
     "lib/ledger.js": 604,
@@ -103,8 +103,8 @@
   },
   "functions": {
     "lib/server.js::route": {
-      "cc": 288,
-      "lines": 492
+      "cc": 270,
+      "lines": 480
     },
     "web/panel-model.js::deskFallbackPending": {
       "cc": 189,
