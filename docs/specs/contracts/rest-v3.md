@@ -7,7 +7,7 @@
 
 插件不开监听端口。所有 HTTP 能力挂在 DSH webServer 的同源前缀路由下，由宿主进程转发。
 
-> **公开面说明**：Agent 任务/团队闭环只经 `cluster_task`/`cluster_team` 等四个公开工具（`tool-schemas-v4.md`）；旧 `cluster_*` 工具与 `/cluster` 命令已退出公开面。`/api/start`、`/api/control` 等保留为面板/人类与诊断通道的现行行为，不是 Agent 公开工具。`GET /api/state` 顶层含 `workbench/workCards[]/tasks[]/projects[]`（只读派生，失败时 `workbench:null`、数组为空）；最终接受/审批/不可逆签认仍只走真实人类入口与既有鉴权。
+> **公开面说明**：Agent 任务/团队闭环只经 `cluster_task`/`cluster_team`/`cluster_user_action` 等五个公开工具（`tool-schemas-v4.md`）；旧 `cluster_*` 工具与 `/cluster` 命令已退出公开面。`/api/start`、`/api/control` 等保留为面板/人类与诊断通道的现行行为，不是 Agent 公开工具。`GET /api/state` 顶层含 `workbench/workCards[]/tasks[]/projects[]`（只读派生，失败时 `workbench:null`、数组为空）；最终接受/审批/不可逆签认仍只走真实人类入口与既有鉴权。
 
 ## 1. 前缀、注入与请求体
 

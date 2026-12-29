@@ -1,6 +1,6 @@
 # 0001 — Agent 集群治理插件（现行）
 
-> **现行公开面提示**：本文保留 0001 的实现与历史口径，不再作为当前工具/命令清单。现行公开面只有四个工具 `cluster_task`、`cluster_team`、`cluster_peers`、`cluster_peer_send`，动作与权限以 [`0045 — 原生项目工作台与简单任务流`](0045-native-project-workbench.md) 和公开契约 [`tool-schemas-v4.md`](../contracts/tool-schemas-v4.md) 为准。本文提到的旧管理工具与 `/cluster` 命令均已退出公开面；若与 0045 冲突，一律以 0045 为准。
+> **现行公开面提示**：本文保留 0001 的实现与历史口径，不再作为当前工具/命令清单。现行公开面只有五个工具 `cluster_task`、`cluster_team`、`cluster_user_action`、`cluster_peers`、`cluster_peer_send`，动作与权限以 [`0045 — 原生项目工作台与简单任务流`](0045-native-project-workbench.md) 和公开契约 [`tool-schemas-v4.md`](../contracts/tool-schemas-v4.md) 为准。本文提到的旧管理工具与 `/cluster` 命令均已退出公开面；若与 0045 冲突，一律以 0045 为准。
 
 - 状态：active
 - 状态：历史总纲（已被 0045 取代）

@@ -93,6 +93,25 @@ function makeAgents(calls = [], { fail = null } = {}) {
   return { get: (id) => (id === "sess-sup" ? agent : null) };
 }
 
+function reportOwnerMessage(text, id) {
+  return { id, role: "user", content: [{ type: "text", text }], source: { kind: "user", rpcId: `rpc-${id}` } };
+}
+
+function reportOwnerTurnAgent(message, { sessionId = "sess-owner", turn = 1 } = {}) {
+  return {
+    id: sessionId,
+    sessionId,
+    session: {
+      id: sessionId,
+      snapshotEvents: () => [
+        { type: "turn/start", data: { turn } },
+        { type: "user/message", data: message },
+        { type: "step/start", data: { turn, step: 1 } },
+      ],
+    },
+  };
+}
+
 const HUMAN_ACTOR = Object.freeze({
   principalId: "human:alice",
   kind: "human",
@@ -261,42 +280,36 @@ test("report-safe: ackReport 只允许 verified human，重复确认幂等且只
 });
 
 // ---------------------------------------------------------------------------
-// 5.1 ackReportByHumanMessage：会话里直接签，只认宿主注入的用户消息
+// 5.1 cluster_user_action ack_report：只认当前回合真实用户消息，不按文本找 reportId
 // ---------------------------------------------------------------------------
-test("report-safe: ackReportByHumanMessage 只认原生 user 消息且正文含 reportId", async () => {
+test("report-safe: ack_report 走 cluster_user_action；只认当前回合真实用户消息，重复确认幂等", async () => {
   const env = makeEnv();
   const { engine, store } = env;
   try {
-    const campaign = makeCampaign();
+    const campaign = makeCampaign({ workspaceId: "ws-report-safe", supervisor: { sessionId: "sess-owner" } });
     store.saveCampaign(campaign);
+    const claimed = engine.claimProjectOwner({ workspaceId: "ws-report-safe", sessionId: "sess-owner", agentName: "report owner" });
+    assert.equal(claimed.ok, true, JSON.stringify(claimed));
     assert.equal(engine.report(campaign, "p0", "请确认后继续").ok, true);
     await flush();
     const report = store.getCampaign(campaign.id).reports.at(-1);
     const reportId = report.id;
 
-    const missing = engine.ackReportByHumanMessage({ campaignId: campaign.id, reportId });
-    assert.equal(missing.ok, false);
-    assert.equal(missing.code, "human_confirmation_required");
-
-    engine.recordInboxMessage({
-      id: "msg-agent-1",
-      source: { kind: "agent" },
-      text: `确认 ${reportId}`,
-      createdAt: new Date(Date.parse(report.at) + 1).toISOString(),
+    const agentOnly = await engine.executeProjectOwnerUserAction({
+      agent: reportOwnerTurnAgent({ ...reportOwnerMessage("确认", "msg-agent-1"), source: { kind: "agent", rpcId: "rpc-agent" } }),
+      args: { action: "ack_report", reportId, intent: "用户确认了汇报" },
     });
-    const fromAgent = engine.ackReportByHumanMessage({ campaignId: campaign.id, reportId });
-    assert.equal(fromAgent.ok, false, "agent 注入的消息不算人类确认");
+    assert.equal(agentOnly.ok, false, "agent 来源消息不算人类确认");
+    assert.equal(agentOnly.code, "human_turn_required");
+    assert.equal(store.getCampaign(campaign.id).reports.find((item) => item.id === reportId).ackState, "unacked");
 
-    engine.recordInboxMessage({
-      id: "msg-user-1",
-      source: { kind: "user" },
-      text: `好的，确认 ${reportId} 可以继续`,
-      createdAt: new Date(Date.parse(report.at) + 2000).toISOString(),
+    // 用户消息正文不含 reportId；动作与目标由模型理解后提交。
+    const signed = await engine.executeProjectOwnerUserAction({
+      agent: reportOwnerTurnAgent(reportOwnerMessage("好的，确认继续", "msg-user-1")),
+      args: { action: "ack_report", reportId, intent: "用户确认收到该汇报，可以继续" },
     });
-    const signed = engine.ackReportByHumanMessage({ campaignId: campaign.id, reportId });
-    assert.equal(signed.ok, true);
+    assert.equal(signed.ok, true, JSON.stringify(signed));
     assert.equal(signed.alreadyAcked, false);
-    assert.equal(signed.messageId, "msg-user-1");
     const acked = store.getCampaign(campaign.id).reports.find((item) => item.id === reportId);
     assert.equal(acked.ackState, "acked");
     assert.equal(acked.ackMessageId, "msg-user-1");
@@ -306,27 +319,33 @@ test("report-safe: ackReportByHumanMessage 只认原生 user 消息且正文含 
     assert.equal(event.payload.messageId, "msg-user-1");
     assert.equal(event.payload.via, "conversation");
 
-    const duplicate = engine.ackReportByHumanMessage({ campaignId: campaign.id, reportId });
+    const duplicate = await engine.executeProjectOwnerUserAction({
+      agent: reportOwnerTurnAgent(reportOwnerMessage("好的，确认继续", "msg-user-1")),
+      args: { action: "ack_report", reportId, intent: "用户确认收到该汇报，可以继续" },
+    });
     assert.equal(duplicate.ok, true);
     assert.equal(duplicate.alreadyAcked, true);
-    assert.equal(countEvents(duplicate.campaign, "campaign.report.acked"), 1);
+    assert.equal(countEvents(store.getCampaign(campaign.id), "campaign.report.acked"), 1);
   } finally {
     env.cleanup();
   }
 });
 
 // ---------------------------------------------------------------------------
-// 5.2 gate-blocked 的 P0 也能签：签字即解除停批并续跑（W51 实测回归）
+// 5.2 gate-blocked 的 P0 也能签：确认即解除停批并续跑（W51 实测回归）
 // ---------------------------------------------------------------------------
-test("report-safe: 停批后的 P0 仍可由会话确认，确认即解除 report_gate 并续跑", async () => {
+test("report-safe: 停批后的 P0 仍可由会话动作确认，确认即解除 report_gate 并续跑", async () => {
   const env = makeEnv();
   const { engine, store } = env;
   try {
     const campaign = makeCampaign({
+      workspaceId: "ws-report-safe",
+      supervisor: { sessionId: "sess-owner" },
       nodes: [{ id: "u1", status: "pending" }],
       units: [{ id: "u1", status: "pending" }],
     });
     store.saveCampaign(campaign);
+    assert.equal(engine.claimProjectOwner({ workspaceId: "ws-report-safe", sessionId: "sess-owner", agentName: "report owner" }).ok, true);
     assert.equal(engine.report(campaign, "p0", "停批前的确认").ok, true);
     await flush();
     const report = store.getCampaign(campaign.id).reports.at(-1);
@@ -338,19 +357,17 @@ test("report-safe: 停批后的 P0 仍可由会话确认，确认即解除 repor
     const blocked = store.getCampaign(campaign.id);
     assert.equal(blocked.status, "blocked");
     assert.equal(blocked.reports.find((item) => item.id === report.id).ackState, "gate-blocked");
+    engine.schedule = () => {};
 
-    engine.recordInboxMessage({
-      id: "msg-user-gate-1",
-      source: { kind: "user" },
-      text: `确认 ${report.id}`,
-      createdAt: new Date().toISOString(),
+    const signed = await engine.executeProjectOwnerUserAction({
+      agent: reportOwnerTurnAgent(reportOwnerMessage("我确认收到，继续", "msg-user-gate-1")),
+      args: { action: "ack_report", reportId: report.id, intent: "用户确认收到 P0 汇报，可以继续" },
     });
-    const signed = engine.ackReportByHumanMessage({ campaignId: campaign.id, reportId: report.id });
     assert.equal(signed.ok, true, JSON.stringify(signed));
     assert.equal(signed.report.ackState, "acked");
     assert.equal(signed.report.ackMessageId, "msg-user-gate-1");
     const after = store.getCampaign(campaign.id);
-    assert.equal(["planned", "running"].includes(after.status), true, `签字后应解除停批并续跑（actual=${after.status}）`);
+    assert.equal(["planned", "running"].includes(after.status), true, `确认后应解除停批并续跑（actual=${after.status}）`);
     assert.equal(after.blocked, null);
     assert.equal(after.blockedReason, null);
     const events = after.events.map((event) => event.kind);

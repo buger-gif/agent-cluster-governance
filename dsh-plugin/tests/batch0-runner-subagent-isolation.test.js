@@ -8,7 +8,7 @@ function makeTools() {
   const catalog = [
     "bash", "read", "glob", "grep", "write", "edit", "apply_patch", "read_image",
     "subagent", "subagent_fork", "send_message", "list_agents", "interrupt_agent", "workflow", "plugin_manager",
-    "cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send", "session_send", "session_list",
+    "cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send", "session_send", "session_list",
     "get_goal", "create_goal", "update_goal", "schedule_create", "schedule_edit", "schedule_list",
     "schedule_view", "ask_user_question", "present", "workspace_open", "workspace_list", "skill",
     "todo_write", "job_output", "job_kill", "job_list", "web_fetch", "web_search", "publish_dummy",

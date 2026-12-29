@@ -40,11 +40,11 @@ test("W81-A: 提示词不带版本噪声，体检绿且 SKILL 留 ≥300 bytes �
   const result = checkSkillHygiene(input);
   assert.deepEqual(result.findings, [], JSON.stringify(result.findings));
   assert.equal(result.ok, true);
-  assert.equal(result.versions.skill, 38);
+  assert.equal(result.versions.skill, 39);
   assert.equal(result.versions.manuals.lead, 10);
   assert.equal(result.versions.manuals.values, 8);
-  assert.equal(SKILL_VERSION, "38");
-  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "38");
+  assert.equal(SKILL_VERSION, "39");
+  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "39");
   assert.match(SKILL, /^# 集群治理 · 项目负责人手册$/m);
   assert.match(LEAD, /^<!-- manual: id=lead role=lead version=10 -->$/m);
   assert.match(VALUES, /^<!-- manual: id=values role=values version=8 -->$/m);

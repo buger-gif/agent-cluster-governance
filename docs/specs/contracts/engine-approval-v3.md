@@ -17,12 +17,15 @@ canSignHumanGrant(actor) = actor.kind === "human"
 engine 只在两个入口做签发判定：`approve()` 和 `answerQuestion()`（后者仅在需要人类签名时）。
 原生会话消息的真人 actor 由 `isNativeHumanActor` 显式识别（见 `actor-v3.md` §4.4）；
 `canSignHumanGrant` 仍只认面板 actor。两者都必须在 grant/账本留下可回查消息 id。
+项目负责人模型调用 `cluster_user_action` 时，engine 先核验 active 负责人与当前回合宿主原生用户消息，
+再用该消息构造 native actor；`intent` 是模型对用户意图的转述，与动作、消息 id、工具调用 id 一起记账，
+引擎不按人类文本关键词判断意图。`停`/`恢复` 仍是独立的精确短令安全旁路。
 
 | 调用形态 | `actor` | engine 结论 | 结果 |
 | --- | --- | --- | --- |
 | 面板批准 | `owner:local / human / panel / verified` | `humanSigner` | 可签发人类 grant |
-| 项目负责人会话原生消息 | `human:message:<id> / human / conversation / unverified` + 内部消息标记 | `nativeSigner`（仅来源为宿主 `user+rpcId`） | 可签发人类 grant；记录 `via:"conversation"` 与 `messageId` |
-| 工具 / 命令 / 系统 | `agent / tool|command|system / host` | 非 signer | `403 human_grant_required` |
+| 项目负责人会话原生消息（由 `cluster_user_action` 携带） | `human:message:<id> / human / conversation / unverified` + 内部消息标记 | `nativeSigner`（仅当 active 负责人且当前回合有宿主 `user+rpcId` 消息） | 可签发人类 grant；记录 `via:"conversation"`、`messageId`、`intent`、`toolCallId` |
+| 工具 / 命令 / 系统（未携带当前回合真人消息的普通调用） | `agent / tool|command|system / host` | 非 signer | `403 human_grant_required` |
 | body 自证（`approver:"human"` 但带 actor） | `anonymous / agent / body / unverified` | 非 signer | `403 human_grant_required` |
 | 旧路径：无 `actor`、`approver === "human"` | 无 | `legacyHuman` | 签发 `grant.legacy = true` 的兼容 grant |
 | agent 自决策（仅 r2 + autonomy auto/guided） | 无（system） | `selfDecide` | `approver:"self:supervisor"`、`selfDecided:true`、`humanApproved:false` |
@@ -32,7 +35,9 @@ engine 只在两个入口做签发判定：`approve()` 和 `answerQuestion()`（
 1. `grant.approver` **永不**被写成 `"human"`，除非它来自旧路径（`legacy:true`）或 `signer.principalId === "human"`（不存在）。
 2. `humanApproved` 只在人类签名/旧路径放行时为 `true`；自决策后仍为 `false`。
 3. `answerQuestion` 的不可逆/延期决定（`deferral`、`reversible !== true`、任一目标 r3）必须人类签名；agent/body 身份在没有 signer 时直接 403，不落任何状态。
-4. 原生会话消息必须带消息 id 与非空 `source.rpcId`；重复消息/重复指令不产生第二次 grant。
+4. 原生会话消息必须带消息 id 与非空 `source.rpcId`；当前回合无真人消息、只有旧回合/插件/
+   定时任务消息时不得构造 native actor。同一真人消息可在同一回合显式授权多个不同动作；
+   每个动作都要由模型调用工具提交明确目标，批准同一待批请求的状态机幂等/冲突仍由 engine 判定。
 
 ## 2. grant 数据结构与复核
 

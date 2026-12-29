@@ -8,7 +8,7 @@
 
 ## 这是什么
 
-- **公开面只有 4 个工具**：`cluster_task`（交办/规划/领取/交付/汇报/停止）、`cluster_team`（设撤团队）、`cluster_peers`（目录/收件箱）、`cluster_peer_send`（受限点对点协作）。旧 campaign 工具与独立汇报工具已退出公开面。
+- **公开面只有 5 个工具**：`cluster_task`（交办/规划/领取/交付/汇报/停止）、`cluster_team`（设撤团队）、`cluster_user_action`（项目负责人理解人类本轮意图后执行人工裁决/任务控制；引擎核验当前回合真实用户消息并留痕，不再按文本关键字猜指令）、`cluster_peers`（目录/收件箱）、`cluster_peer_send`（受限点对点协作）。旧 campaign 工具与独立汇报工具已退出公开面。
 - **任务构型由字段推出**：`single` 单件、`items` 批量工作池、`schedule` 周期值守（watch）、`gates` 真人关口（gated）；`plan → start(planId)` 支持先规划后执行。
 - **独立复核优先**：`delivered` 只是待独立复核；插件自动安排不同执行实体复核，通过记 `verified` 并不等于真人 `accepted`。
 - **确定性与安全边界**：写域、审批、真人签字、停止条件、预算与并发上限由插件与项目规则共同约束；agent 不代签。
@@ -16,7 +16,7 @@
 
 当前实施状态、未完成项与验收口径以 [`dsh-plugin/README.md`](dsh-plugin/README.md) 与 [`docs/INDEX.md`](docs/INDEX.md) 为准；不宣称未经验收的生产可用。
 
-> **公开工具面只有四个**：`cluster_task`、`cluster_team`、`cluster_peers`、`cluster_peer_send`。仓库 `docs/specs/contracts/` 的 v3/旧契约与部分历史 runbook 中出现的其他 `cluster_*` 是历史内部工具名，不再是可调用公开面，仅作历史设计依据；现行契约以 `tool-schemas-v4.md` 与 `0045` 为准。
+> **公开工具面只有五个**：`cluster_task`、`cluster_team`、`cluster_user_action`、`cluster_peers`、`cluster_peer_send`。仓库 `docs/specs/contracts/` 的 v3/旧契约与部分历史 runbook 中出现的其他 `cluster_*` 是历史内部工具名，不再是可调用公开面，仅作历史设计依据；现行契约以 `tool-schemas-v4.md` 与 `0045` 为准。
 
 ## 目录
 

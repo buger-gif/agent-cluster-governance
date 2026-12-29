@@ -27,13 +27,13 @@ test("task-entry：teamId 交办只接 workerLimit，拒绝 writeScope/maxTokens
   assert.equal(plan.code, "TEAM_BOUNDARY_UNENFORCEABLE");
 });
 
-test("用户手册与契约：团队交办只接 workerLimit；普通任务用 deadlineAt；不再向 Agent 承诺 maxWallMs", () => {
+test("用户手册与契约：团队交办只接 workerLimit；普通任务用 deadlineAt；执行者不承诺 maxWallMs，人类经项目负责人工具授权调整除外", () => {
   const skill = bundled("../skill/agent-cluster/SKILL.md");
   const lead = bundled("../skill/manuals/lead.md");
   const planner = bundled("../skill/manuals/planner.md");
   const executor = bundled("../skill/manuals/executor.md");
   const contract = bundled("../../docs/specs/contracts/tool-schemas-v4.md");
-  for (const text of [skill, lead, planner, executor, contract]) {
+  for (const text of [skill, lead, planner, executor]) {
     assert.doesNotMatch(text, /maxWallMs/, "面向执行者的现行口径不得再出现内部 maxWallMs");
     assert.doesNotMatch(text, /teamId[^\n]{0,60}(?:writeScope|maxTokens)[^\n]{0,60}(?:强执行|限制|上限)/,
       "不得承诺 teamId 交办强执行写域/token");
@@ -48,4 +48,8 @@ test("用户手册与契约：团队交办只接 workerLimit；普通任务用 d
   assert.match(executor, /deadlineAt/);
   assert.match(contract, /TEAM_BOUNDARY_UNENFORCEABLE/);
   assert.match(contract, /teamId[^\n]{0,120}只接 `workerLimit`/);
+  const taskSection = contract.slice(contract.indexOf("## 2. `cluster_task`"), contract.indexOf("## 3. `cluster_team`"));
+  assert.doesNotMatch(taskSection, /maxWallMs/, "普通 cluster_task 仍不得把内部 maxWallMs 当执行者输入");
+  const userActionSection = contract.slice(contract.indexOf("## 4.1 `cluster_user_action`"), contract.indexOf("## 5. 回执与失败"));
+  assert.match(userActionSection, /adjust_budget[^\n]*maxWallMs|maxWallMs/, "maxWallMs 只在人类当前消息授权的项目负责人人工动作里可用");
 });

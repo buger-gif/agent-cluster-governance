@@ -19,7 +19,7 @@ export const DEFAULTS_VERSION = "2026-12-18.1";
 /** 已知 defaultsVersion 列表（只增不改；未知值 fail-closed）。 */
 export const KNOWN_DEFAULTS_VERSIONS = Object.freeze([DEFAULTS_VERSION]);
 /** 本插件携带的 SKILL 内部版本号；不写进给项目负责人的提示词正文。 */
-export const SKILL_VERSION = "38";
+export const SKILL_VERSION = "39";
 /** 计划契约 additive v4。 */
 export const PLAN_SCHEMA_VERSION = 4;
 

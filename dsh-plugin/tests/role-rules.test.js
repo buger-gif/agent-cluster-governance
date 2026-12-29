@@ -65,7 +65,7 @@ test("roleForNode 只按已声明 kind/teamRole 映射；未知节点 fail-close
 
 test("nodeVisibleTools 与 nodeSurfaceDenyFor 按 ROLE_RULES 派生可见面（不是全列再拒）", () => {
   assert.deepEqual([...LEAD_ALLOWED_TOOLS], ["subagent", "send_message", "list_agents", "cluster_task", "cluster_peers", "cluster_peer_send"]);
-  assert.deepEqual(nodeVisibleTools("projectOwner"), ["cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send"]);
+  assert.deepEqual(nodeVisibleTools("projectOwner"), ["cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send"]);
   assert.deepEqual(nodeVisibleTools("leader"), ["subagent", "send_message", "list_agents", "cluster_task", "cluster_peers", "cluster_peer_send"]);
   assert.deepEqual(nodeVisibleTools("campaignLead"), ["subagent", "send_message", "list_agents", "cluster_task", "cluster_peers", "cluster_peer_send"]);
   assert.deepEqual(nodeVisibleTools("worker"), []);

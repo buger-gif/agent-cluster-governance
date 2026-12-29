@@ -163,7 +163,7 @@ const TASK_PARAMETERS = {
     },
     gates: {
       type: "array", items: { type: "string", enum: ["high_risk", "project_final"] },
-      description: "可选：非空真人关口数组，仅 high_risk（开工前须真人批准）与 project_final（全部工作 verified 后、最终收口前须真人批准），可并用；stage_final 不支持。真人可在项目负责人会话里回复「批准 <任务ID>」或到面板审批卡放行；无新 agent 审批入口。不可与 schedule/teamId/planId 同用；items+gates 为 gated batch。",
+      description: "可选：非空真人关口数组，仅 high_risk（开工前须真人批准）与 project_final（全部工作 verified 后、最终收口前须真人批准），可并用；stage_final 不支持。真人可在项目负责人会话表达后由模型调用 cluster_user_action 批准，或到面板审批卡放行；agent 不能自签。不可与 schedule/teamId/planId 同用；items+gates 为 gated batch。",
     },
     workspaceId: { type: "string", description: "仅跨区特殊临时会话（start）：目标工作区 id。目标区已有在岗项目负责人时拒绝并指回 cluster_peer_send；目标区确无项目负责人且必须当地完成时才传它，并同时传 objective/reason/expiresAt/sponsor 与可选 writeScope；不接受 goal/doneWhen/items/teamId 等普通交办字段。普通本地交办省略。" },
     objective: { type: "string", description: "仅跨区特殊临时会话必填：这次当地工作要达成的结果。" },

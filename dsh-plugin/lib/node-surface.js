@@ -59,9 +59,13 @@ const TEAM_MANAGEMENT = ["cluster_team"];
 /** 任务入口：节点不得从 cluster_task 反向指挥项目，具体动作由工具按角色拒绝。 */
 const GOVERNANCE = ["cluster_task"];
 
+/** 人类裁决动作：只由项目负责人理解用户意图后调用，节点/Leader/成员一律不得代签。 */
+const OWNER_HUMAN_ACTIONS = ["cluster_user_action"];
+
 /** 节点会话必须裁掉的工具名（冻结；含宿主 CUA own 工具；新增交互类工具时同步这里并补测试）。 */
 export const NODE_DENIED_TOOLS = Object.freeze([
-  ...HUMAN_FACING, ...BYPASS_MESSAGING, ...UNMANAGED_FANOUT, ...PEER_COMM, ...TEAM_MANAGEMENT, ...GOVERNANCE, ...CUA_HOST_TOOLS,
+  ...HUMAN_FACING, ...BYPASS_MESSAGING, ...UNMANAGED_FANOUT, ...PEER_COMM, ...TEAM_MANAGEMENT,
+  ...GOVERNANCE, ...OWNER_HUMAN_ACTIONS, ...CUA_HOST_TOOLS,
 ]);
 
 export const NODE_DENIED_TOOL_GROUPS = Object.freeze({
@@ -70,7 +74,8 @@ export const NODE_DENIED_TOOL_GROUPS = Object.freeze({
   unmanagedFanout: Object.freeze([...UNMANAGED_FANOUT]),
   peerComm: Object.freeze([...PEER_COMM]),
   teamManagement: Object.freeze([...TEAM_MANAGEMENT]),
-  governance: Object.freeze([...GOVERNANCE]), computerUse: Object.freeze([...CUA_HOST_TOOLS]),
+  governance: Object.freeze([...GOVERNANCE]), ownerHumanActions: Object.freeze([...OWNER_HUMAN_ACTIONS]),
+  computerUse: Object.freeze([...CUA_HOST_TOOLS]),
 });
 
 export const NODE_SURFACE_CODE = "node_surface_unavailable";

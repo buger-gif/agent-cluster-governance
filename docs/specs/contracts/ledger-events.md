@@ -92,7 +92,7 @@
 | `approval.self-decided-rejected` | 自决被策略拒绝 | `reason` |
 | `approval.grant-verification-failed` | grant 校验失败 | `requestId`、`reason` |
 
-> `approval.granted` 有三条代码路径（问题 approve 恢复延后节点 / 面板审批 / 项目负责人会话原生消息），字段并集如上；`approver` 只认签名者 principalId（会话消息为 `human:message:<id>`），agent 代签会 403 且不落账。
+> `approval.granted` 有三条代码路径（问题 approve 恢复延后节点 / 面板审批 / 项目负责人模型经 `cluster_user_action` 携带当前回合原生用户消息），字段并集如上；`approver` 只认签名者 principalId（会话消息为 `human:message:<id>`），agent 代签会 403 且不落账。
 
 ### 2.5 question.*
 
@@ -157,9 +157,9 @@ campaign.saved
 | kind | 触发 | payload 要点 |
 | --- | --- | --- |
 | `campaign.delivered` | 内部交付路径 `engine.deliver` | `{evidenceHash, acceptanceOwner, by, planRevision, pendingItems}` |
-| `campaign.accepted` | 人类验收入口 / 会话口述验收 | `{by, messageId?, ackNonce?, quoteHash?, acceptedAt, goal}`；原生会话 `by="human:message:<id>"`、`messageId` 为宿主消息 id；`quoteHash` 只为可选审计记录，不校验原文 |
-| `campaign.rejected` | 人类拒绝入口 / 会话口述拒收 | `{by, messageId?, ackNonce?, quoteHash?, reason?, revision}`；原生会话归因同上 |
-| `campaign.report.acked` | 人类在面板/会话确认报告已读 | `{reportId, ackNonce?, by, messageId?, via?}`；会话确认 `via:"conversation"` |
+| `campaign.accepted` | `cluster_user_action` accept_delivery / 既有 engine 验收路径 | `{by, messageId?, ackNonce?, quoteHash?, acceptedAt, goal}`；原生会话 `by="human:message:<id>"`、`messageId` 为宿主消息 id；`quoteHash` 只为可选审计记录，不校验原文 |
+| `campaign.rejected` | `cluster_user_action` reject_delivery / 既有 engine 拒收路径 | `{by, messageId?, ackNonce?, quoteHash?, reason?, revision}`；原生会话归因同上 |
+| `campaign.report.acked` | 人类在面板或项目负责人模型调用 `cluster_user_action` ack_report 确认报告已读 | `{reportId, ackNonce?, by, messageId?, via?}`；会话确认 `via:"conversation"` |
 | `campaign.supervisor.rebound` | 监工/项目负责人会话重绑 | `{from, to, sessionId}` |
 | `goal.completed` | goal 双条件成立 | `{goalId, at}` |
 | `goal.premature_complete` | 提前 complete 被拦下并重开 | `{goalId, at, remaining?}` |
@@ -251,3 +251,9 @@ campaign.saved
 **`workqueue.leader_notified`**：无 `teamId` 的 `items` 批次建池后，插件选 1 个 active 常驻团队并通知其 Leader 用 `cluster_task action=next` 领取时写入（挂工作池 campaign）；payload `{notifiedTeamId,leaderSessionId,delivered,itemCount,at}`，未确认送达时追加 `error`（截断 200 字）。`prompt` 抛错只更新 `campaign.workQueueDispatch`（`delivered:false`+`error`），不写本事件；写入尽力而为，失败不回滚工作池；通知失败不影响池可领取性。
 
 > 以上为现行公开契约；更细的字段/回归以代码与 `dsh-plugin/tests/` 为准；尚未完成最终人类验收的能力不因本文记录视为已验收。
+
+## AI 人工动作审计（项目负责人理解意图后调用 `cluster_user_action`）
+
+- **新增 2 个不挂 campaign 的 kind**：`human_action.applied`（动作已执行且成功）与 `human_action.rejected`（已核验当前真人消息，但参数/目标/状态拒绝）。二者均由 `engine.executeProjectOwnerUserAction` 走 `store.append(kind, null, payload)` 写入 journal（落盘 `campaignId:"journal"`）；不改 campaign 账本事件，也不因审计写入失败回滚已执行动作（结果带 `ledgerRecorded:false`）。
+- **payload**：`{at, sessionId, turn, messageId, rpcId, action, intent, appliedBy, via:"agent_interpreted", tool:"cluster_user_action", toolCallId, ok, code, campaignId?}`；动作通过参数归一后额外带 `request`（结构化 command：`action/target/gate/reason/scope/answer/text/fields/workspaceId/limit/tier/effectiveK` 等）。`intent` 是模型对用户本轮意图的转述（≤1000 字符），不是引擎对文本的语义核验；`messageId/rpcId/turn/toolCallId` 用于回查真实用户消息与工具调用。
+- **写入边界**：只有 active 项目负责人且当前未结束回合含宿主原生 `user/message`（`source.kind=user`、`rpcId` 非空、消息 id 合法）时才进入审计；无当前真人消息/旧回合/插件/定时唤醒/非负责人会话不执行也不以此免检。`停`/`恢复` 仍走独立的 `project_owner.standdown`/`project_owner.resume` 事件，不写 `human_action.*`。

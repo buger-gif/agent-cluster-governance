@@ -50,7 +50,7 @@ function actualRenderedManuals(manuals) {
   return rendered;
 }
 
-test("0040: 公开四工具与内部定义 description 覆盖来自真实定义，体积入报告", () => {
+test("0040: 公开五工具与内部定义 description 覆盖来自真实定义，体积入报告", () => {
   const input = repoInput();
   const result = checkSkillHygiene(input);
   assert.deepEqual(result.findings, [], JSON.stringify(result.findings));
@@ -76,7 +76,7 @@ test("0040: 公开四工具与内部定义 description 覆盖来自真实定义�
     createTeamReportTools({ engine: {}, stateDir: null }).map((tool) => tool.name),
   );
   assert.ok(input.teamAssignmentPrompt.includes("本次交办"), "常驻 Leader 交办 prompt 必须来自真实函数输出");
-  assert.deepEqual(input.publicTools.map((tool) => tool.name), ["cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send"]);
+  assert.deepEqual(input.publicTools.map((tool) => tool.name), ["cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send"]);
   assert.deepEqual(
     input.leadAllowedTools, ["subagent", "send_message", "list_agents", "cluster_task", "cluster_peers", "cluster_peer_send"],
   );
@@ -94,8 +94,8 @@ test("0040: 公开四工具与内部定义 description 覆盖来自真实定义�
   assert.equal(peerEntries.filter((entry) => entry.kind === "parameter").length, 12);
   assert.ok(peerEntries.some((entry) => entry.file === "lib/peer-comm.js#cluster_peer_send.parameters.properties.toLeadId.description"));
   const publicParamCount = publicEntries.filter((entry) => entry.kind === "parameter").length;
-  assert.equal(publicParamCount, 76, "4 个真实公开工具的嵌套参数 description 计数（含 boundary.permission、include_team_assignments、schedule timing 与 northStar/funnel）");
-  assert.equal(publicEntries.length, publicParamCount + 4, "公开 description 总数 = 4 个顶层 + 全部嵌套参数 description");
+  assert.equal(publicParamCount, 95, "5 个真实公开工具的嵌套参数 description 计数（含 boundary.permission、include_team_assignments、schedule timing 与 northStar/funnel）");
+  assert.equal(publicEntries.length, publicParamCount + 5, "公开 description 总数 = 5 个顶层 + 全部嵌套参数 description");
   assert.equal(publicEntries.filter((entry) => entry.kind === "parameter").length, publicParamCount);
   assert.ok(publicEntries.some((entry) => entry.file === "lib/public-surface.js#cluster_team.parameters.properties.maxWorkers.description"));
   assert.ok(publicEntries.some((entry) => entry.file === "lib/public-surface.js#cluster_peers.parameters.properties.sinceSeq.description"));
@@ -109,7 +109,7 @@ test("0040: 公开四工具与内部定义 description 覆盖来自真实定义�
   assert.equal(result.sizes.toolParamDescriptions, parameterEntries.length);
   assert.equal(result.sizes.toolDescriptionChars, entries.reduce((sum, entry) => sum + entry.text.length, 0));
   assert.equal(result.coverage.tools.count, result.sizes.toolCount);
-  assert.equal(result.coverage.tools.publicTools, 4);
+  assert.equal(result.coverage.tools.publicTools, 5);
   assert.equal(result.coverage.tools.publicToolDescriptions, publicEntries.length);
   assert.equal(result.coverage.tools.peerTools, 3);
   assert.equal(result.coverage.tools.parameterDescriptions, result.sizes.toolParamDescriptions);
@@ -527,7 +527,7 @@ test("0040: 真 CLI main 走同一完整 loader，stdout 旧体检行不变且 s
     /^skill hygiene ok: skill v\d+, manuals .*SKILL \d+\/9000 bytes, baseline \d+\/900 chars$/,
     "旧消费者依赖的成功 stdout 行必须保持原形态（新覆盖不污染 stdout）",
   );
-  assert.match(child.stderr, /工具 description \d+ 个内部定义 \+ 4 个公开工具\/\d+ 个参数\/\d+ 字符/, "真 CLI 必须把内部定义和当前 4 个公开工具都算入覆盖");
+  assert.match(child.stderr, /工具 description \d+ 个内部定义 \+ 5 个公开工具\/\d+ 个参数\/\d+ 字符/, "真 CLI 必须把内部定义和当前 5 个公开工具都算入覆盖");
   assert.match(child.stderr, /reference \d+ bytes（不加载）/, "非默认参考必须只作为独立输入审计，不算默认注入");
   assert.match(child.stderr, /rendered 手册 \d+ 本/);
   assert.match(child.stderr, /standingRulesBlock \d+ 字符/);

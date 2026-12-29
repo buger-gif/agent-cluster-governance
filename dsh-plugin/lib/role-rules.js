@@ -14,6 +14,7 @@ export const ROLE_RULES = Object.freeze({
     team: ["hire", "list", "resize", "fire"],
     peers: true,
     peerSend: true,
+    humanActions: true,
     native: [],
   }),
   leader: LEAD_RULE,
@@ -76,6 +77,7 @@ export function nodeVisibleTools(role) {
   const tools = [...rule.native];
   if (rule.task.length) tools.push("cluster_task");
   if (rule.team.length) tools.push("cluster_team");
+  if (rule.humanActions) tools.push("cluster_user_action");
   if (rule.peers) tools.push("cluster_peers");
   if (rule.peerSend) tools.push("cluster_peer_send");
   return tools;

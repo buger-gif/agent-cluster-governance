@@ -60,7 +60,7 @@ test("LEAD_ALLOWED_TOOLS 放行 subagent、cluster_task 与窄 peer 两工具；
   assert.ok(NODE_DENIED_TOOLS.includes("subagent"));
   for (const tool of [
     "subagent_fork", "workflow", "ask_user_question", "send_message", "session_send",
-    "list_agents", "cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send",
+    "list_agents", "cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send",
   ]) {
     assert.ok(NODE_DENIED_TOOLS.includes(tool), `base deny 应含 ${tool}`);
   }

@@ -1,6 +1,6 @@
 # 工具契约 v3 — `cluster_*` 与 `/cluster` 命令
 
-> 历史工具名说明：本契约中的 `cluster_*` 旧工具名（除公开四工具 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send` 外）属历史内部工具，不再可调用；现行公开契约见 [tool-schemas-v4.md](tool-schemas-v4.md) 与 [0045](../active/0045-native-project-workbench.md)。
+> 历史工具名说明：本契约中的 `cluster_*` 旧工具名（除公开五工具 `cluster_task`/`cluster_team`/`cluster_user_action`/`cluster_peers`/`cluster_peer_send` 外）属历史内部工具，不再可调用；现行公开契约见 [tool-schemas-v4.md](tool-schemas-v4.md) 与 [0045](../active/0045-native-project-workbench.md)。
 
 > **历史文档说明**：本文件记录早期 `cluster_*` 工具契约（v3），已退出公开面，仅作设计追溯。当前公开工具面只有 `cluster_task`、`cluster_team`、`cluster_peers`、`cluster_peer_send`，现行契约见 [tool-schemas-v4.md](tool-schemas-v4.md) 与 [0045](../active/0045-native-project-workbench.md)；`tool-schemas.md` 也是更早历史占位文档，不是当前基线，也不与本文构成现行契约。
 

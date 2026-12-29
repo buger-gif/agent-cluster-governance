@@ -2,7 +2,7 @@
 > **安装后运行期可达**：插件安装后只装 `dsh-plugin/skill/agent-cluster/SKILL.md` + `reference/*.md`（`full-manual.md` 索引）与按角色注入的手册；已装 Agent 不读本仓库 `docs/`。运行期参考已随 skill 安装：`agent-scheduling.md`、`skill-steward.md`、`project-skill-authoring.md`、`prompt-hygiene-and-bench.md`、`project-owner-ops.md`、`mapreduce.md`。公开快照包含运行/维护 runbook 与契约，但不含内部进度、验收日志、审阅台账与历史规格。
 
 
-> **当前可调用公开工具只有 `cluster_task` / `cluster_team` / `cluster_peers` / `cluster_peer_send`**。`docs/specs/contracts/` 中 v3/旧契约与部分历史 runbook 里的其他 `cluster_*` 是历史内部工具名，不再是可调用公开面，仅作历史设计依据；以 `tool-schemas-v4.md` 与 `0045` 为现行口径。
+> **当前可调用公开工具只有 `cluster_task` / `cluster_team` / `cluster_user_action` / `cluster_peers` / `cluster_peer_send`**。`docs/specs/contracts/` 中 v3/旧契约与部分历史 runbook 里的其他 `cluster_*` 是历史内部工具名，不再是可调用公开面，仅作历史设计依据；以 `tool-schemas-v4.md` 与 `0045` 为现行口径。
 
 - [架构概览](architecture/overview.md) / [Agent 通信](architecture/agent-communication.md)
 - [最终方案](methodology/agent-cluster-final-plan.md)

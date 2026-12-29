@@ -156,6 +156,7 @@ export const GUARDED_ENGINE_METHODS = Object.freeze([
   "abandonByQuestion",
   "resumeDeferredNodes",
   "applyCellAcceptance",
+  "executeProjectOwnerUserAction",
   "runNodeAction",
   "recordGrantVerification",
   "invalidateGrant",
@@ -1163,7 +1164,7 @@ export function apply(ctx, config = {}, deps = {}) {
         runtime.engine?.recordInboxMessage?.(message);
       } catch {}
       // W80：原生项目负责人输入 → 持久停机/恢复短令。用 payload.agent.session.id 精确映射项目负责人；
-      // 非紧急指令由 engine 等到宿主 claimed（消息真正被领取）后才执行，排队期编辑/删除不会提前生效。
+      // 非停/恢复不在此解析执行，由项目负责人模型在真实回合内调用 cluster_user_action。
       const agent = payload && typeof payload === "object" ? payload.agent : null;
       const sessionId = agent && agent.session && typeof agent.session.id === "string"
         ? agent.session.id

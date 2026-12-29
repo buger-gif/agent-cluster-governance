@@ -10,7 +10,7 @@ import { MANAGED_ROLE_ALLOW_CANDIDATES } from "../lib/role-tool-profile.js";
 const CATALOG = [...new Set([
   "bash", "read", "write", "edit", "apply_patch", "glob", "grep", "web_fetch", "web_search",
   "subagent", "subagent_fork", "send_message", "list_agents", "interrupt_agent", "workflow", "run_code",
-  "cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send",
+  "cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send",
   "ask_user_question", "present", "session_send", "session_list", "workspace_open", "workspace_list",
   "plugin_manager", "cordis_inspect", "get_goal", "create_goal", "update_goal",
   "schedule_create", "schedule_edit", "schedule_list", "schedule_view", "im_watch", "im_memory",

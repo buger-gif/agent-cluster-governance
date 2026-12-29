@@ -51,7 +51,7 @@ function entryToolBlocks(source) {
 
 test("NR-P2-2：lib 中所有 nextAction.entry 的 tool/action 必须落在公开工具及其公开 enum 内", () => {
   const allowed = publicToolActions();
-  assert.deepEqual([...allowed.keys()].sort(), ["cluster_peers", "cluster_task", "cluster_team"]);
+  assert.deepEqual([...allowed.keys()].sort(), ["cluster_peers", "cluster_task", "cluster_team", "cluster_user_action"]);
   assert.equal(createPublicTools({ engine: {}, stateDir: null }).some((tool) => tool.name === "cluster_peer_send" && !tool?.parameters?.properties?.action), true, "cluster_peer_send 无 action 参数，不参与 action 契约");
   assert.ok(allowed.get("cluster_task").has("list") && !allowed.get("cluster_task").has("team_list"), "cluster_task 不存在 team_list action");
   assert.ok(allowed.get("cluster_team").has("list"), "cluster_team list 是公开合法动作");

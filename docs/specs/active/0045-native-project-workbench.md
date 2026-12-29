@@ -175,7 +175,7 @@ open → running → delivered → verified
 
 裁剪分四层：
 
-1. 注册面只保留四个工具。
+1. 注册面只保留五个工具（含项目负责人理解人类意图后调用的人工动作工具 `cluster_user_action`）。
 2. 角色可见面用 `tools.restrict`，agent 自有工具用 `tools.guard` 补充，schema 只列可用 action。
 3. 每次调用校验真实 `exec.agent`、workspace、team、claim、attempt、状态与权限。
 4. 宿主权限、realpath/writeScope、worker 上限、预算、共享写单写者真实执行。
@@ -218,7 +218,7 @@ open → running → delivered → verified
 ## 7.1 角色工具面与价值观上下文（已并入本文件）
 
 - 角色动作集唯一权威：`lib/role-rules.js` 的 `ROLE_RULES`；工具白名单与窄 schema 由 `lib/role-tool-profile.js` + `lib/role-surface.js` 实施，公开契约为 `tool-schemas-v4.md`。
-- 项目负责人：`cluster_task`（窄 schema：`plan/start/list/view/report/stop/resume`）、`cluster_team`、`cluster_peers`、`cluster_peer_send`，以及原生干活/协作工具（基础读写检索、`subagent`、`subagent_fork`、`plugin_manager`（仅本插件 set/list）、`schedule_*`、`skill`、`job_*`、`todo_write`、`read_image`、`list_agents`、`send_message`（限本人子代理树）、`session_send/list`、`workspace_list`、`present`、`web_fetch/search`）；以 `role-tool-profile.js` 为唯一权威。
+- 项目负责人：`cluster_task`（窄 schema：`plan/start/list/view/report/stop/resume`）、`cluster_team`、`cluster_user_action`、`cluster_peers`、`cluster_peer_send`，以及原生干活/协作工具（基础读写检索、`subagent`、`subagent_fork`、`plugin_manager`（仅本插件 set/list）、`schedule_*`、`skill`、`job_*`、`todo_write`、`read_image`、`list_agents`、`send_message`（限本人子代理树）、`session_send/list`、`workspace_list`、`present`、`web_fetch/search`）；以 `role-tool-profile.js` 为唯一权威。
 - 常驻 Leader：窄 `cluster_task`（`list/view/next/complete/report/stop`）、`subagent`、`send_message`（限本队成员）、`list_agents`、`cluster_peers`、`cluster_peer_send`、只读/基础干活工具。
 - 一次性受管 lead 节点：窄 `cluster_task`（`list/view/report`，不领池/交割/stop 任务）、`subagent`、`send_message`（限本队成员）、`list_agents`、`cluster_peers`、`cluster_peer_send`。
 - worker/verifier 按只读/写域面与沙箱限制。
@@ -248,7 +248,7 @@ open → running → delivered → verified
 
 | ID | 验收项 | 通过判据与证据 |
 | --- | --- | --- |
-| **F1** | 四工具与 schema 单一真值 | 只注册 `cluster_task` / `cluster_team` / `cluster_peers` / `cluster_peer_send`；schema `action.enum` 由 `TASK_ACTIONS` 生成且含 `resume`；窄 `cluster_task` schema ≤6,500 字符；无旧公开工具与 `/cluster` 旧入口残留 |
+| **F1** | 五工具与 schema 单一真值 | 只注册 `cluster_task` / `cluster_team` / `cluster_user_action` / `cluster_peers` / `cluster_peer_send`；`cluster_user_action` 仅项目负责人可见、按当前回合真人消息授权并留痕；schema `action.enum` 由 `TASK_ACTIONS` 生成且含 `resume`；窄 `cluster_task` schema ≤6,500 字符；无旧公开工具与 `/cluster` 旧入口残留 |
 | **F2** | 角色画像与提示词一致 | 逐角色（Owner/Leader/worker/verifier/reduce/supervisor/auditor）在真实会话捕获 tool list 与 prompt：工具白名单与 `role-tool-profile.js` 一致；无旧 campaign/7 拓扑/价值观手抄话术；无他队数据；文档契约 v4 与代码一致 |
 | **F3** | 核心任务流端到端 | 隔离真实 DSH 实例跑通：简单 `start`（单 owner + 独立 AI 复核）、`plan → start(planId)`、map→reduce、异构 owner + `dependsOn` 顺序解锁、`supervise`；每项有真实文件/hash/复核结论 |
 | **F4** | 队列原子性、幂等与越权拒绝 | 并发 `next` 不超领；重复 `next`/`complete` 幂等；过期 claim、越权 action、跨工作区写、内部参数自填均被拒；ActionKey/revision/lease 由内部正确生成 |

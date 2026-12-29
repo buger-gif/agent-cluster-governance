@@ -8,7 +8,7 @@ function makeTools() {
   const inherited = new Map([
     "bash", "read", "glob", "grep", "write", "edit", "apply_patch", "read_image",
     "subagent", "subagent_fork", "send_message", "list_agents", "workflow", "plugin_manager",
-    "cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send", "session_send", "list_agents",
+    "cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send", "session_send", "list_agents",
     "get_goal", "create_goal", "update_goal", "schedule_create", "schedule_edit", "schedule_list",
     "schedule_view", "ask_user_question", "present", "workspace_open", "workspace_list", "skill",
     "im_watch", "todo_write", "job_output", "job_kill", "job_list", "cordis_inspect", "wait_agent",
@@ -166,7 +166,7 @@ test("Owner 原生工作子代理画像：workspace-write 沙箱、干活工具�
   for (const must of ["bash", "read", "write", "edit", "apply_patch", "send_message", "list_agents", "todo_write"]) {
     assert.ok(allow.includes(must), `allow 必须包含 ${must}`);
   }
-  for (const forbidden of ["cluster_task", "cluster_team", "plugin_manager", "workflow", "subagent", "subagent_fork", "session_send", "create_goal", "schedule_create"]) {
+  for (const forbidden of ["cluster_task", "cluster_team", "cluster_user_action", "plugin_manager", "workflow", "subagent", "subagent_fork", "session_send", "create_goal", "schedule_create"]) {
     assert.equal(allow.includes(forbidden), false, `allow 不得含治理/管理工具 ${forbidden}`);
   }
 
@@ -186,7 +186,7 @@ test("Owner 原生工作子代理画像：workspace-write 沙箱、干活工具�
   // 工作工具面：write/edit/apply_patch 可见，治理工具不可见
   const visible = w.child.tools.getAll().map((item) => item.name).sort();
   assert.deepEqual(visible, [...allow].sort());
-  for (const denied of ["subagent", "subagent_fork", "plugin_manager", "workflow", "cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send", "session_send", "create_goal", "schedule_create"]) {
+  for (const denied of ["subagent", "subagent_fork", "plugin_manager", "workflow", "cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send", "session_send", "create_goal", "schedule_create"]) {
     assert.equal(w.child.tools.get(denied), undefined, `${denied} 不应可见`);
   }
 

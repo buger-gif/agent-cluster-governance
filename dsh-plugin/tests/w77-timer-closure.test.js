@@ -51,8 +51,8 @@ test("W77/W78/0041: watch 值守按 schedule 字段推导；负责人/Leader 协
 });
 
 test("W77/W78: 定时行为纪律在现行 SKILL；内部版本元数据仍在且正文无可见版本/工单号/日期；无新增定时工具/引擎", () => {
-  assert.equal(SKILL_VERSION, "38");
-  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "38");
+  assert.equal(SKILL_VERSION, "39");
+  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "39");
   assert.equal(parseSkillVersion(SKILL), null, "现行 SKILL 不再用头部版本号");
   assert.match(SKILL, /^# 集群治理 · 项目负责人手册$/m);
   assert.equal(/^# 集群治理 · 项目负责人手册（agent-cluster v\d+）$/m.test(SKILL), false);

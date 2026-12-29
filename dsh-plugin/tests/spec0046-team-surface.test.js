@@ -23,13 +23,14 @@ const WORKER_HIDE_PROBES = [
   "subagent", "subagent_fork", "send_message", "list_agents", "wait_agent", "list_subagent_models",
   "session_send", "session_list", "workspace_open", "workspace_list", "skill", "im_watch", "im_memory",
   "schedule_create", "schedule_edit", "schedule_list", "schedule_view", "present", "ask_user_question", "todo_write",
-  "cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send",
+  "cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send",
   "cua", "cua_run_code",
 ];
 const LEADER_HIDE_PROBES = [
   "plugin_manager", "cordis_inspect", "get_goal", "create_goal", "update_goal",
   "session_send", "session_list", "workspace_open", "skill", "im_watch",
   "schedule_create", "schedule_edit", "schedule_list", "schedule_view", "ask_user_question", "present",
+  "cluster_user_action",
   "cua", "cua_run_code",
 ];
 
@@ -83,7 +84,7 @@ function baseCatalog() {
   const names = [
     "bash", "read", "edit", "write", "glob", "grep", "apply_patch",
     "web_fetch", "web_search", "subagent", "send_message", "list_agents",
-    "cluster_team", "cluster_peers", "cluster_peer_send", "subagent_fork",
+    "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send", "subagent_fork",
     "workflow", "plugin_manager", "cordis_inspect", "get_goal", "create_goal", "update_goal",
     "ask_user_question", "present", "exit_plan_mode", "schedule_create", "schedule_edit",
     "im_watch", "session_send", "session_list",

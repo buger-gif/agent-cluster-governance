@@ -115,10 +115,10 @@ test("W73 buildCancelImpact: unknown/未计量不当 0；纯函数边界", () =>
 });
 
 test("W73/W77 版本：内部 SKILL_VERSION 与 capabilities 同步（不展示给项目负责人；runtime/package version 不变）", () => {
-  assert.equal(SKILL_VERSION, "38");
-  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "38");
+  assert.equal(SKILL_VERSION, "39");
+  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "39");
   // 这里只验证缺失副本时回退当前 SKILL_VERSION。
   const info = buildRuntimeInfo({ version: "test", skill: { status: "missing", installedVersion: null } });
-  assert.equal(info.skillVersion, 38);
-  assert.equal(info.capabilities.skillVersion, "38");
+  assert.equal(info.skillVersion, 39);
+  assert.equal(info.capabilities.skillVersion, "39");
 });

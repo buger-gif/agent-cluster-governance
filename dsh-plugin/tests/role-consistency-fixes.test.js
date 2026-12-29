@@ -91,7 +91,7 @@ test("Owner 窄 schema 实测 ≤6500、契约写到同一实测值；projectOwn
   assert.deepEqual(result.findings, [], JSON.stringify(result.findings));
   assert.equal(result.ok, true);
   assert.equal(OWNER_TASK_SCHEMA_CHARS_LIMIT, 6500, "Owner 窄 schema 预算固定 6500，不得上调");
-  assert.equal(result.coverage.tools.publicTools, 4);
+  assert.equal(result.coverage.tools.publicTools, 5);
   const measured = result.coverage.tools.ownerTaskSchemaChars;
   assert.ok(Number.isInteger(measured) && measured > 0, "应读到真实 Owner 窄 schema 字符数");
   assert.ok(measured <= OWNER_TASK_SCHEMA_CHARS_LIMIT, `Owner 窄 schema ${measured} 超过 ${OWNER_TASK_SCHEMA_CHARS_LIMIT}`);

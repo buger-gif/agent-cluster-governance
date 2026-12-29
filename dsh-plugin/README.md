@@ -6,16 +6,17 @@
 
 > 对外称谓统一为「项目负责人」；`projectOwner` 等内部标识仅为兼容与审计保留，不是对人类的称谓。
 
-## 当前公开面：四个工具
+## 当前公开面：五个工具
 
 | 工具 | 动作 | 使用方 | 用途 |
 | --- | --- | --- | --- |
 | `cluster_task` | `plan / start / list / view / next / complete / report / stop / resume` | 项目负责人、常驻 Leader、reduce 等按真实角色裁剪的执行者 | 交办、规划、领取、交付、独立复核、汇报、停止与恢复 |
 | `cluster_team` | `hire / list / resize / fire` | 仅项目负责人 | 常驻团队与 Leader 的设岗、名册、编制和撤岗 |
+| `cluster_user_action` | 人工动作枚举（见下） | **仅项目负责人** | 理解用户本轮意图后执行人工裁决与任务控制；引擎核验当前回合真人消息并记录 `intent`/消息 id/工具调用 id |
 | `cluster_peers` | `directory`（缺省）/ `inbox` | 受限 active peer 目录与本人收件 | 可联系范围的窄协作目录（项目负责人另见他区在岗项目负责人）、直发/抄送收件箱只读抽检 |
 | `cluster_peer_send` | — | 受限点对点发送 | 同工作区 active peer 之间或跨区项目负责人↔项目负责人发协调/取证信息；supervisor 目标 `leadId` 来自监督任务输入 |
 
-- 公开面只有这四个工具；其他管理工具、独立团队报告工具与旧 `/cluster` 命令均不在注册面。历史文档/归档只用于追溯，不能当新增调用依据。
+- 公开面只有这五个工具；其他管理工具、独立团队报告工具与旧 `/cluster` 命令均不在注册面。历史文档/归档只用于追溯，不能当新增调用依据。
 - 公开 schema 不含内部拓扑、手册或账本选择；`start` 的构型由 `items/schedule/gates` 字段推导，显式执行/团队模型可用可选 `model` 指定。幂等键、revision、领取租约、inputHash、outputDir 由插件内部生成，Agent 不填。
 - 当前 `task-entry` 已接通单件、`items` 批量、`schedule`（watch，绑定宿主周期唤醒 owner 会话）与 `gates`（`high_risk`/`project_final` 真人关口）；精确组合边界见 `docs/specs/contracts/tool-schemas-v4.md`。`plan`、`start(planId)`、`next/complete`、`report`、`stop`、`resume` 有对应接线，角色可用性以当前调用者角色与实测为准。
 - 详细字段与权限矩阵见 [工具契约 v4](../docs/specs/contracts/tool-schemas-v4.md) 与 0045；两者冲突时以 0045 为准。
@@ -29,33 +30,32 @@
 - **边界**：`boundary` 的写域、token、时限与 `workerLimit` 由真实权限、预算与队列执行，不只写提示词。默认全部锁定在调用者本地工作区；跨区仅项目负责人经 `cluster_peer_send` 协作，或在目标区确无项目负责人时用 `start(workspaceId + objective/reason/expiresAt/sponsor)` 创建限时单次特殊临时会话。
 - **人类注意力**：人类只看自己点名的结果、关键指标与真人关口；小工作项由独立 `verified` 收口，不进入逐项人类验收。真人签字可来自项目负责人会话里的宿主原生用户消息，也可来自面板；agent 不能代签。
 
-## 真人交互：可以直接在负责人会话口述
+## 真人交互：人类说意图，项目负责人调用人工动作工具
 
-所有人工裁决与常用任务控制都能在项目负责人会话里直接发一条短令完成，不需要先打开面板；面板保留等价入口。引擎只认宿主注入的 `source.kind=user` 且带 `rpcId` 的消息（并有消息 id 留痕），agent 转述、工具参数、伪造来源和非负责人会话都不会生效。
+人类只需要在项目负责人会话里说明意图（例如「同意开始」「把这个任务批了」「确认收到汇报」「先暂停一下」「这版可以验收」），由项目负责人模型结合本轮上下文理解并调用 `cluster_user_action`。插件不再从人类文本里匹配关键词或短令来决定动作；同意、放行、已读、取消等短句是否对应某个动作、目标是谁，由模型判断。面板保留等价入口。
 
-有多个候选目标时必须在指令里带任务/汇报/问题 ID；无目标指令只在候选唯一时生效，有歧义时拒绝且不改变状态。
+工具参数为 `action` + `intent`（模型对用户本轮意图的简短转述），并按动作传 `taskId/gate/requestId/reportId/questionId/answer/scope/reason/text` 等。引擎只核验：调用者是当前 active 项目负责人、当前回合确有宿主原生用户消息（`source.kind=user`、`rpcId` 非空、带消息 id）；随后用该消息构造真人归因（`human:message:<id>`），记录 `via:"conversation"`、消息 id、工具调用 id 与 intent 到账本（`human_action.applied` / `human_action.rejected`）。旧回合消息、定时唤醒或插件注入、agent 转述、工具参数自述和非负责人会话都不能授权。
 
-非紧急指令在宿主 `agent/inbox/claimed`（消息真正被领取）后执行，排队期间编辑或删除消息不会提前生效；`停`/`恢复` 是即时停机令，可在插入时生效。同一个宿主消息 id 只处理一次，重放或重复插入不会二次执行。
+没有当前真人消息或目标有歧义时，工具返回结构化失败，由模型向用户澄清，不改变状态。沉默、未回应不等于同意，agent 不能代签或自签。多个目标时必须明确 `taskId/gate/reportId/questionId`；无目标时仅在候选唯一才生效。
 
-| 意图 | 会话指令（示例） |
+排队中的消息只有等宿主 `agent/inbox/claimed` 领取并进入当前回合后，模型才可能针对它调用工具；`inserted` 阶段不会自动执行。`停`/`恢复` 仍保留为即时的紧急停机安全旁路（精确短令，可在 `inserted` 生效；同一消息 id 不重复处理），与人工动作工具分开。
+
+| 人类意图（示例，非关键字表） | 模型可调用的 `action` |
 | --- | --- |
-| 批准真人关口/待批请求 | `批准`、`批准 high_risk`、`批准 <任务ID>`；同意/放行同义 |
-| 调整批准范围并放行 | `调整范围 <任务ID> 新范围文本`（写入 grant 与审计，等价于面板「调整范围」） |
-| 确认汇报 | `确认收到`、`确认收到 <汇报ID>`；已读同义 |
-| 回答待决问题 | `回答 批准`、`回答 <问题ID> 选择A` |
-| 验收/拒收交付 | `验收通过 <任务ID>`、`拒收 <任务ID> 证据不足` |
-| 暂停/继续任务 | `暂停 <任务ID>`、`恢复任务 <任务ID>` |
-| 停止负责人/恢复负责人 | `停`、`停止`、`别干了`；`恢复`、`继续`、`恢复工作`（沿用停机状态，不自动恢复任务） |
-| 取消/重试任务 | `取消 <任务ID> 原因`、`重试 <任务ID>` |
-| 归档/解档 | `归档 <任务ID> 备注`、`解档 <任务ID>` |
-| 放弃并归档 | `放弃任务 <任务ID> 原因` |
-| 新增约束 | `新增约束 <任务ID> 约束内容` |
-| 调整预算 | `调整预算 <任务ID> token=5000 墙钟=600`（token=取消可移除软上限；墙钟单位秒/`10m`） |
-| 并行度 | `全局并行度 <N>`、`项目并行度 <工作区ID> <N>` |
-| 模型强度 | `模型强度 <provider/model> 1-3`、`清除模型 <provider/model>` |
-| 恢复默认规则/价值观 | `恢复默认规则`、`恢复默认价值观` |
+| 同意/批准高风险、最终交付或待批请求 | `approve`（可带 `gate`/`taskId`/`requestId`/`scope`）、`approve_scope` |
+| 调整批准范围后放行 | `approve_scope`（`scope`） |
+| 确认收到汇报 | `ack_report`（`reportId`） |
+| 回答待决问题 | `answer`（`questionId`/`answer`） |
+| 验收/拒收交付 | `accept_delivery` / `reject_delivery`（`taskId`、`reason`） |
+| 暂停/继续任务、取消、重试、归档/解档、放弃并归档 | `pause` / `resume_campaign` / `cancel` / `retry` / `archive` / `unarchive` / `abandon` |
+| 新增约束 | `add_constraint`（`taskId`/`text`） |
+| 调整预算 | `adjust_budget`（`maxTotalTokens`，`maxWallMs`；`maxTotalTokens=0` 取消软上限） |
+| 并行度 | `capacity`（`effectiveK`）、`project_parallelism`（`workspaceId`/`limit`） |
+| 模型强度 | `model_tier`（`model`/`tier`）、`model_clear`（`model`） |
+| 恢复默认规则/价值观、拒绝变更单 | `reset_rules` / `reset_values` / `reject_challenge` |
+| 停止/恢复项目负责人（紧急安全旁路） | 直接发精确短令 `停`/`恢复` 等；不经过模型动作工具 |
 
-上述指令由插件按确定性短令解析；普通聊天仍由项目负责人正常回复。无法确认签名来源时一律保持等待，未回应不等于同意。
+工具调用失败时，项目负责人应把原因用自然语言告诉用户并询问；不要猜测目标或用旧消息重试。
 
 ## 安装
 
@@ -91,7 +91,7 @@ cd agent-cluster-governance
 
 ## 面板与状态
 
-- 面板是只读观察与人工关口的等价入口（负责人会话里的原生消息同样可作人工裁决），优先读取同源 `/api/workbench`（详情按需懒加载；旧服务端回退时才读 `/api/state`），展示项目、工作卡、证据指针与人类需要拍板的事项；具体可见项以当前面板实现和 0045 验收为准。面板只做展示与同源 POST，不做业务判断。
+- 面板是只读观察与人工关口的等价入口（负责人会话里的原生消息经模型调用 `cluster_user_action` 同样可作人工裁决），优先读取同源 `/api/workbench`（详情按需懒加载；旧服务端回退时才读 `/api/state`），展示项目、工作卡、证据指针与人类需要拍板的事项；具体可见项以当前面板实现和 0045 验收为准。面板只做展示与同源 POST，不做业务判断。
 - 运行期状态只写 `stateDir`：任务与工作池的持久状态、团队/项目负责人名册、报告与 hash 链账本、证据指针；结构见 `docs/specs/contracts/state-files.md`、`engine-storage-v3.md` 与 `ledger-events.md`。仓库不保存运行期状态。
 
 ## 开发

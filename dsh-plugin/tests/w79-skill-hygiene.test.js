@@ -44,7 +44,7 @@ test("W79: 真实仓库技能卫生体检通过，CLI 输出体检表且 exit 0�
   const result = checkSkillHygiene(repoInput());
   assert.deepEqual(result.findings, [], JSON.stringify(result.findings));
   assert.equal(result.ok, true);
-  assert.equal(result.versions.skill, 38);
+  assert.equal(result.versions.skill, 39);
   assert.equal(result.versions.valuesCore, "4");
   assert.equal(result.versions.manuals.values, 8);
   assert.equal(result.versions.manuals.lead, 10);
@@ -52,15 +52,15 @@ test("W79: 真实仓库技能卫生体检通过，CLI 输出体检表且 exit 0�
   assert.ok(result.sizes.skillBytes <= SKILL_BYTES_LIMIT, `SKILL 超 ${SKILL_BYTES_LIMIT} bytes`);
   assert.ok(result.sizes.valuesCoreChars <= VALUES_CORE_CHARS_LIMIT, "valuesCoreBlock 超 900 字符");
   assert.ok(result.sizes.valuesCoreCustomChars > 0 && result.sizes.valuesCoreCustomChars <= 4000, "自定义价值观完整渲染超 4000 字符");
-  assert.equal(result.coverage.tools.publicTools, 4, "应装载当前真实四件公开工具，不再按旧 31 件内部工具计数");
-  assert.deepEqual(repoInput().publicTools.map((tool) => tool.name), ["cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send"]);
+  assert.equal(result.coverage.tools.publicTools, 5, "应装载当前真实五件公开工具，不再按旧 31 件内部工具计数");
+  assert.deepEqual(repoInput().publicTools.map((tool) => tool.name), ["cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send"]);
   assert.equal(result.coverage.referenceBytes > 0, true);
   assert.ok(result.sizes.toolParamDescriptions > 0 && result.sizes.toolDescriptionChars > 0, "工具 description 体积未报告");
   assert.equal(result.coverage.tools.count, result.sizes.toolCount);
   for (const [id, limit] of Object.entries(MANUAL_BYTES_LIMITS)) {
     assert.ok(result.sizes.manuals[id] <= limit, `${id}.md 超 ${limit} bytes`);
   }
-  const summaryLine = /^skill hygiene ok: skill v38, manuals .*SKILL \d+\/9000 bytes, baseline \d+\/900 chars$/;
+  const summaryLine = /^skill hygiene ok: skill v39, manuals .*SKILL \d+\/9000 bytes, baseline \d+\/900 chars$/;
   assert.match(result.summary, summaryLine);
   // 真 CLI 也必须 exit 0 并输出同样形态的体检表（零依赖 / 不依赖 cwd）。
   const out = execFileSync(process.execPath, [SCRIPT], { encoding: "utf8" });

@@ -73,7 +73,7 @@ export const CUA_HOST_TOOLS = Object.freeze(["cua", "cua_run_code"]); // DSH 0.4
  */
 export const MANAGED_ROLE_ALLOW_CANDIDATES = Object.freeze({
   projectOwner: Object.freeze([
-    "cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send",
+    "cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send",
     "subagent", "subagent_fork", "plugin_manager",
     "schedule_create", "schedule_edit", "schedule_list", "schedule_view",
     "session_send", "session_list", "workspace_list", "present",
@@ -103,10 +103,10 @@ export const MANAGED_ROLE_ALLOW_CANDIDATES = Object.freeze({
 
 /** 普通会话只裁治理旁路（保留其原有非治理工具）。 */
 export const ORDINARY_GOVERNANCE_DENY = Object.freeze([
-  "cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send",
+  "cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send",
 ]);
 export const PRE_OWNER_GOVERNANCE_DENY = Object.freeze([
-  "cluster_team", "cluster_peers", "cluster_peer_send",
+  "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send",
 ]);
 
 function dedupeStrings(list) {

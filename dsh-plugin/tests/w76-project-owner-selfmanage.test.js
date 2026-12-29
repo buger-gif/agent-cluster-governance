@@ -26,8 +26,8 @@ function bundledStore() {
 }
 
 test("W76: SKILL 正文只写现行规则（无可见版本/日期/工单），内部 runtime 版本元数据仍同步", () => {
-  assert.equal(SKILL_VERSION, "38");
-  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "38");
+  assert.equal(SKILL_VERSION, "39");
+  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "39");
   assert.equal(parseSkillVersion(SKILL), null);
   assert.match(SKILL, /^# 集群治理 · 项目负责人手册$/m);
   assert.ok(!/\bW\d+\b|20\d{2}-\d{2}-\d{2}|(?<![A-Za-z0-9_-])v\d+(?:[–-]v?\d+)?(?![A-Za-z0-9_])/.test(SKILL), "SKILL 不得写工单号/日期/可见版本");

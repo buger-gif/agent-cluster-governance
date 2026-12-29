@@ -1,20 +1,112 @@
 /**
- * 0044 §5.3 的唯一公开工具面：cluster_task / cluster_team / cluster_peers / cluster_peer_send。
+ * 0044 §5.3 的唯一公开工具面：cluster_task / cluster_team / cluster_user_action /
+ * cluster_peers / cluster_peer_send。
  *
  * 内部仍复用既有引擎、team-report.js、peer-comm.js（同一 journal / 账本 / 回执），
  * 不另建存储，也不在宿主注册旧的 cluster_* 工具或 /cluster 命令。
  * cluster_peers 合并原 peer 目录与收件：action 缺省 directory，action=inbox 只读抽检抄送收件箱。
  */
 import { createClusterTools, withClusterStanddownGate } from "./tools.js";
+import { toolRender } from "./tools-common.js";
 import { createPeerTools } from "./peer-comm.js";
 import { attachTempWorkspaceSessions } from "./temp-workspace-session.js";
+import { PROJECT_OWNER_USER_ACTION_NAMES } from "./project-owner-conversation.js";
 
 export const PUBLIC_TOOL_NAMES = Object.freeze([
   "cluster_task",
   "cluster_team",
+  "cluster_user_action",
   "cluster_peers",
   "cluster_peer_send",
 ]);
+
+const USER_ACTION_DESCRIPTION =
+  "项目负责人代表用户执行人工裁决与任务控制（仅项目负责人可用）。只有你判断用户本轮消息明确要求对应动作时才调用；" +
+  "用户说“同意/放行/已读/取消/好”等短句时，结合本轮上下文自行判断动作与目标，不要做关键词匹配。" +
+  "引擎核验本轮确有宿主原生用户消息，记录你写的 intent（对用户意图的转述）与消息 id 后执行；" +
+  "无真实用户消息、目标有歧义、缺必要参数会拒绝，此时应向用户澄清，不要猜测或改用旧消息。" +
+  "action：approve=同意/批准（gate/taskId/requestId 指定目标，可带 scope）；approve_scope=带范围批准；" +
+  "answer=回答待决问题；ack_report=确认收到汇报；accept_delivery=验收通过；reject_delivery=拒收；" +
+  "pause/resume_campaign/cancel/retry/archive/unarchive/abandon=任务控制；reject_challenge=拒绝变更单；" +
+  "add_constraint/adjust_budget/capacity/project_parallelism/model_tier/model_clear/reset_values/reset_rules=约束与配置。";
+
+const USER_ACTION_OUTPUT_SCHEMA = {
+  type: "object", required: ["ok", "text"], additionalProperties: true,
+  properties: {
+    ok: { type: "boolean" },
+    text: { type: "string" },
+    action: { type: "string" },
+    code: { type: "string" },
+    status: { oneOf: [{ type: "integer" }, { type: "string" }] },
+    error: { type: "string" },
+    campaignId: { oneOf: [{ type: "string" }, { type: "null" }] },
+  },
+};
+
+function buildProjectOwnerUserActionTool(engine) {
+  return {
+    name: "cluster_user_action",
+    description: USER_ACTION_DESCRIPTION,
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      required: ["action", "intent"],
+      properties: {
+        action: {
+          type: "string", enum: [...PROJECT_OWNER_USER_ACTION_NAMES],
+          description: "要执行的人工动作（只有用户本轮明确要求时才调用）",
+        },
+        intent: { type: "string", description: "你理解到的用户本轮意图（必填；会写入账本，便于核对）" },
+        taskId: { type: "string", description: "任务 id；多数任务动作的目标，无目标时仅候选唯一才生效" },
+        gate: { type: "string", description: "审批关口名（如 high_risk / project_final）；approve* 可用" },
+        requestId: { type: "string", description: "待批请求 id；approve* 可用" },
+        reportId: { type: "string", description: "汇报 id；ack_report 的目标" },
+        questionId: { type: "string", description: "待决问题 id；answer 的目标" },
+        answer: { type: "string", description: "回答内容；answer 必填" },
+        scope: { type: "string", description: "批准范围；approve_scope 必填，approve 也接受" },
+        reason: { type: "string", description: "原因/备注；cancel、abandon、reject_delivery、adjust_budget 等可用" },
+        text: { type: "string", description: "约束文本；add_constraint 必填（approve_scope 也可用它传范围）" },
+        model: { type: "string", description: "模型显示名或 provider/model；model_tier/model_clear 必填" },
+        tier: { type: "integer", enum: [1, 2, 3], description: "模型强度 1-3；model_tier 必填" },
+        maxTotalTokens: { type: "integer", minimum: 0, description: "token 软上限正整数；0 表示取消（adjust_budget）" },
+        maxWallMs: { type: "integer", minimum: 1, description: "墙钟硬上限毫秒（adjust_budget）" },
+        effectiveK: { type: "integer", minimum: 1, maximum: 4096, description: "全局并行度 1..4096；capacity 必填" },
+        workspaceId: { type: "string", description: "工作区稳定 id；project_parallelism 必填" },
+        limit: { type: "integer", minimum: 1, description: "项目默认并行度限额；project_parallelism 必填" },
+        challengeId: { type: "string", description: "变更单 id；reject_challenge 必填" },
+      },
+    },
+    output: {
+      schema: USER_ACTION_OUTPUT_SCHEMA,
+      render: toolRender,
+    },
+    async execute(args = {}, exec = {}) {
+      if (!engine || typeof engine.executeProjectOwnerUserAction !== "function") {
+        const error = "人工动作入口未就绪";
+        return { ok: false, code: "user_action_unavailable", status: 503, error, text: `未执行：${error}` };
+      }
+      try {
+        const result = await engine.executeProjectOwnerUserAction({
+          agent: exec?.agent || null, args, toolCallId: exec?.callId || null,
+        });
+        const action = result?.action || (typeof args?.action === "string" ? args.action : "人工动作");
+        const text = typeof result?.text === "string" && result.text
+          ? result.text
+          : result?.ok === true
+            ? `已按用户本轮授权执行 ${action}${result?.campaignId ? `（任务 ${result.campaignId}）` : ""}。`
+            : `未执行 ${action}：${result?.error || result?.code || "未知错误"}`;
+        return { ...(result && typeof result === "object" ? result : {}), text };
+      } catch (error) {
+        const message = String(error?.message || error).slice(0, 300);
+        return {
+          ok: false, code: error?.code || "user_action_failed",
+          status: Number.isInteger(error?.status) ? error.status : 503,
+          error: message, text: `未执行人工动作：${message}`,
+        };
+      }
+    },
+  };
+}
 
 function mergedPeersTool(peers, inbox) {
   const directorySchema = peers?.output?.schema || { type: "object", properties: {} };
@@ -82,7 +174,7 @@ function mergedPeersTool(peers, inbox) {
 }
 
 /**
- * 构造宿主唯一应注册的 4 个公开工具。每个工具都走全工具停机闸；
+ * 构造宿主唯一应注册的 5 个公开工具。每个工具都走全工具停机闸；
  * cluster_task/cluster_team 由 createClusterTools 统一 touchProjectOwner，peer 工具不带项目负责人动作。
  */
 export function createPublicTools({
@@ -105,9 +197,11 @@ export function createPublicTools({
   const inbox = peerTools.find((definition) => definition?.name === "cluster_peer_inbox");
   if (!directory || !send || !inbox) throw new Error("public surface: peer tools missing");
   const peers = withClusterStanddownGate(mergedPeersTool(directory, inbox), engine);
+  const userAction = withClusterStanddownGate(buildProjectOwnerUserActionTool(engine), engine);
   return [
     task,
     team,
+    userAction,
     peers,
     withClusterStanddownGate(send, engine),
   ];

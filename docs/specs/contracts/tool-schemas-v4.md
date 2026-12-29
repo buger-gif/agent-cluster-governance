@@ -1,24 +1,25 @@
 # 工具契约 v4 — 公开任务、团队与协作工具（0045）
 
-> 本契约是现行公开工具契约；公开面只有 `cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`，其它历史工具名不再可调用。
+> 本契约是现行公开工具契约；公开面只有 `cluster_task`/`cluster_team`/`cluster_user_action`/`cluster_peers`/`cluster_peer_send`，其它历史工具名不再可调用。
 
 - 状态：**现行公开工具契约；对应唯一终局规格 [0045](../active/0045-native-project-workbench.md)（F1–F12，未验收）。**
 - 权威关系：任务主链路与终局验收到 [0045](../active/0045-native-project-workbench.md)；角色工具面/上下文与 Owner 配套已并入 0045 §7.1/§8.1；历史规格未随公开快照导出。历史变更见 CHANGELOG；本契约是现行公开工具面唯一权威。
 
 ## 0. 唯一公开工具面
 
-Agent 可见的 `cluster_*` 公开面只保留四个工具：
+Agent 可见的 `cluster_*` 公开面只保留五个工具：
 
 | 工具 | 谁可用 | 职责 |
 | --- | --- | --- |
 | `cluster_task` | 项目负责人、常驻 Leader、reduce 等按真实角色裁剪的执行者（动作按角色与范围限权） | 工作任务闭环：`plan/start/list/view/next/complete/report/stop/resume` |
 | `cluster_team` | **仅项目负责人** | 常驻团队生命周期：`hire/list/resize/fire` |
+| `cluster_user_action` | **仅项目负责人** | 理解用户本轮意图后提交人工裁决/任务控制；引擎核验当前回合真人消息并记录 `intent` 与消息 id |
 | `cluster_peers` | 受限 active peer 目录与本人收件（按 `exec.agent` 真实身份鉴权） | 可联系范围内的窄协作目录（同工作区 active peer；项目负责人另见他区在岗项目负责人）、直发/抄送收件箱只读抽检（`action=directory` 缺省，或 `action=inbox`） |
 | `cluster_peer_send` | 受限点对点发送（按 `exec.agent` 真实身份鉴权） | 同工作区 active peer 之间，或跨区项目负责人↔项目负责人，发协调/取证信息；supervisor 无目录，目标 `leadId` 来自监督任务输入 |
 
 约束：
 
-- 只存在这四个公开工具；其他管理工具、独立团队报告工具与旧斜杠命令均不在注册面。团队终局报告统一走 `cluster_task action=report`（内部经 team-report 实现，`cluster_team_report` 未注册为独立工具）。
+- 只存在这五个公开工具；其他管理工具、独立团队报告工具与旧斜杠命令均不在注册面。团队终局报告统一走 `cluster_task action=report`（内部经 team-report 实现，`cluster_team_report` 未注册为独立工具）。
 - 公开 schema 只描述目标、完成标准、边界与工作项；构型由传入字段推导，Agent 不选择内部构型或拓扑。`model`（`"provider/model"` 字符串）仅用于显式指定普通执行或团队模型，不作内部拓扑参数；手册、账本等内部概念不作为入参。
 - 幂等键、revision、领取租约、inputHash、outputDir 等均由插件内部生成、校验和持久化，Agent 不填写；它们不属于公开输入字段。
 - 身份唯一来源是宿主提供的 `exec.agent`；参数不能自述 sessionId、owner、团队归属或角色。越权、跨区和越界写一律结构化拒绝，不静默降级成别的动作。
@@ -28,7 +29,7 @@ Agent 可见的 `cluster_*` 公开面只保留四个工具：
 
 | 角色 | 插件动作 |
 | --- | --- |
-| 项目负责人 | `cluster_task` 的 `plan/start/list/view/report/stop/resume`（窄 schema）、`cluster_team`（`hire/list/resize/fire`）、`cluster_peers`、`cluster_peer_send`；原生工具含基础读写/检索、`subagent`、`subagent_fork`、`plugin_manager`（仅本插件 `set_plugin`/`list_*`，受控 guard）、`schedule_create/edit/list/view`、`skill`、`job_output/job_kill/job_list`、`todo_write`、`read_image`、`list_agents`、`send_message`（限本人子代理树）、`session_send/list`、`workspace_list`、`present`、`web_fetch/search` 等；以 `lib/role-tool-profile.js` 的 `MANAGED_ROLE_ALLOW_CANDIDATES.projectOwner` 为唯一权威 |
+| 项目负责人 | `cluster_task` 的 `plan/start/list/view/report/stop/resume`（窄 schema）、`cluster_team`（`hire/list/resize/fire`）、`cluster_user_action`、`cluster_peers`、`cluster_peer_send`；原生工具含基础读写/检索、`subagent`、`subagent_fork`、`plugin_manager`（仅本插件 `set_plugin`/`list_*`，受控 guard）、`schedule_create/edit/list/view`、`skill`、`job_output/job_kill/job_list`、`todo_write`、`read_image`、`list_agents`、`send_message`（限本人子代理树）、`session_send/list`、`workspace_list`、`present`、`web_fetch/search` 等；以 `lib/role-tool-profile.js` 的 `MANAGED_ROLE_ALLOW_CANDIDATES.projectOwner` 为唯一权威 |
 | 常驻 Leader | `cluster_task` 的 `list/view/next/complete/report` 与仅限本人活动 claim 的 `stop`；`cluster_peers`、`cluster_peer_send` |
 | 受管 lead 节点 | 一次性 campaign `teamRole:"lead"` 节点：`cluster_task` 的 `list/view/report`；不领池、不收口、不 `stop` 任务，工作由自己用原生 `subagent` 组织成员完成；`cluster_peers`、`cluster_peer_send` |
 | 一次性 worker | 不调用 `cluster_task` 管理动作；只按交办输入与显式 `writeScope` 执行 |
@@ -98,7 +99,7 @@ Agent 可见的 `cluster_*` 公开面只保留四个工具：
 
 - `gates` 是非空关口数组，仅支持 `high_risk` 与 `project_final`，可并用（去重保序）；未知值 `TASK_GATES_INVALID`；`stage_final` 是结构化拒绝 `TASK_GATES_UNSUPPORTED`，不映射成任何现有关口。`gates` 与 `schedule`/`teamId` 冲突（`TASK_GATES_CONFIG_CONFLICT`）；`items + gates` 是 gated batch 工作池。
 - `high_risk`：`startCampaign` 在 `reportStarted`/`schedule` 之前挂既有 pending 审批并置 `awaiting-human`；真人批准前不报开工、不调用执行器、不开始任何工作。`project_final`：只有在最终评估 `outcome=completed`（有产物重算时在重算通过之后）才在完成提交之前挂 pending 审批并保持 `awaiting-human`，不写 `completed`；未通过/`blocked` 不挂该关口。
-- 两个关口都复用既有 `approve` / grant 路径，真人可在项目负责人会话里回复「批准 <任务ID>」（或 `high_risk`/`project_final` 等唯一目标），也可在面板审批卡放行；没有新增 agent 可用的审批工具、action 或绕过入口。会话消息只认宿主注入的 `source.kind=user + rpcId`，记录消息 id 与 `via:"conversation"`；agent 转述、工具调用、伪造来源或歧义目标不执行。无人回应不算同意，保持等待；批准后按原 `schedule` 继续开工或收口。
+- 两个关口都复用既有 `approve` / grant 路径，真人可在项目负责人会话表达同意/批准，由项目负责人模型理解后调用 `cluster_user_action`（`approve`/`approve_scope`，可指定 `gate`/`taskId`/`requestId`），也可在面板审批卡放行。工具入口只核验 active 项目负责人、当前回合确有宿主原生用户消息（`source.kind=user + rpcId` + 消息 id），再用该消息构造 actor，记录消息 id、`via:"conversation"`、`intent` 与工具调用 id；没有人类文本关键词解析，也没有其他 agent 自签入口。旧回合/插件注入消息、伪造来源或歧义目标不执行。无人回应不算同意，保持等待；批准后按原 `schedule` 继续开工或收口。
 
 ### 2.2 `list` / `view` / `next`
 
@@ -152,9 +153,17 @@ Agent 可见的 `cluster_*` 公开面只保留四个工具：
 - `cluster_peer_send`：必填 `toLeadId`、`kind`（限 `ask | handoff | receipt | notice`）、`text`；可选 `taskRef`、`needsReply`、`replyBy`、`idempotencyKey`。目标必须是合法 active peer；同工作区 active peer 之间可发，跨区只允许项目负责人↔项目负责人。`toLeadId` 用 `cluster_peers` 返回的标识（工作节点 lead/supervisor 为 `工作id:nodeId`，常驻团队 Leader 为 `team:<teamId>`，项目负责人为项目负责人 `leadId`），不接受 `sessionId`。supervisor 无目录权限，其 `toLeadId` 来自监督任务说明/上下文给定的负责人，不自行枚举或猜测。
 - 该通道只用于只读核对、取参、取证复现请求与回执：不授予写执行、发布、跨库写、审批、验收、续额或恢复停机授权；禁止传密钥/凭据/完整日志/原始攻击发包。发送受理时把双方所属 campaign 的 supervisor 会话抄送到独立 `comm-journal.jsonl`（去重，不唤醒、不改任务状态、不写账本；常驻团队与项目负责人无 supervisor 时不额外抄送）；失败如实返回并保留失败记录。调用身份只从 `exec.agent` 得出。
 
+## 4.1 `cluster_user_action`
+
+- **仅项目负责人**：`MANAGED_ROLE_ALLOW_CANDIDATES.projectOwner` 放行；Leader/普通节点/成员/子代理/预认领会话及节点 deny 均不含；非 active 项目负责人调用返回 403。
+- **参数**：必填 `action` 与 `intent`；`intent` 是模型对用户本轮消息的简短转述，会写入账本，供人核对 AI 是否误判。按动作可选：`taskId/gate/requestId/reportId/questionId/answer/scope/reason/text/model/tier/maxTotalTokens/maxWallMs/effectiveK/workspaceId/limit/challengeId`。
+- **action 枚举**：`approve`、`approve_scope`、`answer`、`ack_report`、`accept_delivery`、`reject_delivery`、`pause`、`resume_campaign`、`cancel`、`retry`、`archive`、`unarchive`、`abandon`、`reject_challenge`、`add_constraint`、`adjust_budget`、`capacity`、`project_parallelism`、`model_tier`、`model_clear`、`reset_values`、`reset_rules`。
+- **授权与留痕**：engine 不解析人类文本；只核验当前未结束回合中存在最新宿主 `user/message`（`source.kind=user`、`rpcId` 非空、消息 id 合法），并以该消息构造 `human:message:<id>` actor。无当前真人消息、旧回合/定时唤醒/插件消息、缺 `rpcId` 或已停机均拒绝。动作成功后写 `human_action.applied`，参数/目标/歧义等失败写 `human_action.rejected`（payload 含 `action/intent/messageId/rpcId/turn/toolCallId/code`）；审批/验收等既有事件仍保留 `via:"conversation"` 与消息 id。
+- **失败与歧义**：缺参、目标不存在、目标歧义、状态不允许等返回结构化 `{ok:false, code, status, error, text}`；不改变状态，由模型向用户澄清。工具可重复调用；同一真人消息可在同一回合显式提交多个不同动作，同一目标的状态机幂等/冲突仍由 engine 判定。`停`/`恢复` 是独立的即时停机安全旁路，不在此工具枚举内。
+
 ## 5. 回执与失败
 
-- 成功回执保留 `ok: true` 与可读 `text`，可带 `taskId`、`claimId`、`planId`、`nextAction` 等；`nextAction.entry` 必须是当前四个公开工具内可直接执行的调用，不复用已退出入口（如旧 `team_list`）；源码与投影回归扫描要求每个 entry 的 `tool` 与 `action` 都落在公开工具及公开 enum 内。
+- 成功回执保留 `ok: true` 与可读 `text`，可带 `taskId`、`claimId`、`planId`、`nextAction` 等；`nextAction.entry` 必须是当前五个公开工具内可直接执行的调用，不复用已退出入口（如旧 `team_list`）；源码与投影回归扫描要求每个 entry 的 `tool` 与 `action` 都落在公开工具及公开 enum 内。
 - 失败统一结构化 `{ok:false, code, status, error, field?, nextAction:{owner,verb,text,entry?}}`（需要时带 `fixHints/details`），`error` 是字符串、`field` 在顶层；读取时读顶层 `code`、`field`、`error` 与 `nextAction.text`，不存在 `error.code`/`error.field`/`error.nextAction` 写法。不抛裸异常、不返回带 `undefined` 的非无损 JSON、不用空列表掩盖越权或未找到、不把未实现写成成功。
 - 参数未知/冲突、缺必填、角色不允许、跨工作区、团队非活跃、claim 冲突/过期/错误 owner、输入哈希过期、落盘失败均 fail-closed 并给出明确下一步。幂等重试返回同一结果；不同载荷复用幂等键拒绝。
 
@@ -168,7 +177,7 @@ Agent 可见的 `cluster_*` 公开面只保留四个工具：
 
 ## 7. 实现状态与验证边界
 
-- `dsh-plugin/lib/public-surface.js` 与 `dsh-plugin/lib/index.js` 当前只注册上述四个工具；旧公开管理工具、独立团队报告工具与旧 `/cluster` 命令不在注册面。旧的静态文档/契约文本不是可用入口。
+- `dsh-plugin/lib/public-surface.js` 与 `dsh-plugin/lib/index.js` 当前只注册上述五个工具；旧公开管理工具、独立团队报告工具与旧 `/cluster` 命令不在注册面。旧的静态文档/契约文本不是可用入口。
 - 当前 `task-entry.js` 接通 `single`、`items` 批量、`schedule`（watch，宿主周期唤醒）与 `gates`（gated：`high_risk` 开工前、`project_final` 最终收口前）；规划 `plan`、`start(planId)`、工作池 `next/complete`、`report`、`stop` 在代码中有对应接线；是否可用以当前工具实测与代码为准，不以本文字面替代运行验证。
 - 终局验收以 0045 §11 的 F1–F12 为准；实现与验收证据以当前门禁/验证记录为准，不以文档完成代替。
 - 团队交办终局：§2.4/§3 记录报告证据门槛、已报待收口与终态回执回读语义；尚未完成最终人类验收（真实团队终局/重启/steer/故障注入等仍待验收），本文字不代替运行验证。
@@ -177,4 +186,4 @@ Agent 可见的 `cluster_*` 公开面只保留四个工具：
 - **构型建议与 mapreduce 提醒**：`cluster_task start` 新增非阻塞 `constructionHints`（`construction_suggests_batch_or_team` / `worker_limit_high` / `skill_refs_should_be_named`，不拦截不改既有行为）；定时唤醒自检卡附确定性 `mapreduce` 团队/任务进度与 reduce/时间盒提示（`buildMapReduceProgressLines`，只读 `teamRoster` 与 `store` 现有字段）；`SKILL` 新增「派单速查」，`lead` 手册固化规则引用与构型/并发规约；不扩窄 `cluster_task` schema（不加 `skill_refs` 字段，预算固定 6500）。
 - **Leader 汇报工具名统一**：提示词（SKILL 急救卡/engine/tools）统一用 `cluster_task action=report`（不再写 `cluster_team_report`/裸 `team_report`）；`source:"team_report"` 字段值保持不变。
 - **Leader 汇报唯一入口与 abandonPendingMembers 接通**：`cluster_team_report` 未注册为独立工具（内部经 team-report 实现），Leader 统一用 `cluster_task action=report`（kind/text/evidence；`kind=completed` 须 text+evidence）；`cluster_task` 基础 schema 与 Leader 白名单增 `abandonPendingMembers`（仅 completed 有效）并在代理分支透传；提示词统一 `cluster_task action=report`（不再写 team_report/cluster_team_report）。
-- **当前工具面与提示词基线（现行真值，以 `scripts/check_skill_hygiene.js` 输出为准）**：公开工具 4 个（`cluster_task`/`cluster_team`/`cluster_peers`/`cluster_peer_send`）；SKILL v38，8629/9000 bytes；负责人窄 `cluster_task` schema 6432/6500 字符。
+- **当前工具面与提示词基线（现行真值，以 `scripts/check_skill_hygiene.js` 输出为准）**：公开工具 5 个（`cluster_task`/`cluster_team`/`cluster_user_action`/`cluster_peers`/`cluster_peer_send`）；SKILL v39，8694/9000 bytes；负责人窄 `cluster_task` schema 6432/6500 字符。

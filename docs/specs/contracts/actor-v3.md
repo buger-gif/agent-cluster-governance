@@ -132,17 +132,23 @@ const actor = actorFromBody(reqBody, actorFromPanel(panelFacts));
 
 ### 4.4 原生会话消息（项目负责人会话）
 
-- `lib/index.js` 在宿主 `agent/inbox/inserted` 中把消息写入 `engine` 内存索引；
-  只有 `source.kind === "user"`、`source.rpcId` 非空且存在消息 id 的宿主消息才能进入人工裁决路径。
-  非紧急指令在宿主 `agent/inbox/claimed`（消息真正被领取）后执行，排队期编辑/删除不会提前生效；
-  `停`/`恢复` 为即时停机令，可在 `inserted` 执行。每个 `sessionId + message.id` 最多处理一次。
+- `lib/index.js` 在宿主 `agent/inbox/inserted` 中把消息写入 `engine` 内存索引；非 `停`/`恢复`
+  消息不会由插件解析文本自动执行。项目负责人模型在包含该真人消息的回合里理解意图后调用
+  `cluster_user_action`；engine 的 `executeProjectOwnerUserAction` 核验调用者是 active 项目负责人、
+  当前回合未结束且回合内有最新 `user/message` 满足 `source.kind === "user"`、`source.rpcId` 非空、
+  消息 id 合法，然后用该消息构造原生 human actor。引擎不读人类文本语义，不按关键词猜动作或目标；
+  动作与目标由模型提交，`intent` 只是模型对用户意图的转述，与消息 id 一并留痕。
+- `停`/`恢复` 仍是即时停机安全旁路：精确短令可在 `inserted` 执行，按 `sessionId + message.id` 去重；
+  其余动作只在模型调用工具且当前回合有真实真人消息时执行。排队期编辑/删除消息不会提前生效。
 - `lib/actor.js` 的 `nativeHumanActor(message)` 生成 `principalId="human:message:<id>"`、
   `kind="human"`、`origin="conversation"`、`trust="unverified"`，并在不可枚举 Symbol 上记录
   `{messageId, rpcId, sessionId}`；`isNativeHumanActor(actor)` 只认这个内部标记。
-- `actorFromBody` / `actorFromTool` / `actorFromCommand` 都不会生成该标记；工具调用与请求体
-  即使用同名 JSON 字段也不能通过。
-- 只允许在岗项目负责人会话使用；停机（standdown）中的会话只能先发「恢复」。多目标有歧义时
-  engine 拒绝执行，不猜测目标。
+- `actorFromBody` / `actorFromTool` / `actorFromCommand` 都不会生成该标记；工具调用参数、请求体
+  或 agent 转述即使自述“用户已同意”也不能直接签发 grant。唯一例外是上述工具入口在核验真实
+  当前回合消息后，由 engine 用那条消息构造 actor 再调用既有 engine 方法。
+- 只允许在岗项目负责人会话使用；停机（standdown）中的会话只能先发「恢复」。无当前真人消息、
+  旧回合消息、定时唤醒/插件注入、缺 `rpcId`、非负责人会话一律拒绝；多目标无明确选择时拒绝执行、
+  返回结构化失败供模型向用户澄清，不猜测目标。
 
 ## 5. 谁可以签发人类 grant
 

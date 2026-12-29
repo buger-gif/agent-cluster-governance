@@ -292,7 +292,7 @@ test("config: 旧版别名与嵌套 supervisor 透传，stateDir 解析优先显
 // 注册面
 // ---------------------------------------------------------------------------
 
-test("apply: 只注册 4 个公开工具（无旧 cluster_*、无 /cluster 命令）、webServer 路由与 subagents，且不建监听端口", async () => {
+test("apply: 只注册 5 个公开工具（无旧 cluster_*、无 /cluster 命令）、webServer 路由与 subagents，且不建监听端口", async () => {
   const { ctx, state } = makeCtx();
   const { dir, deps } = runtimeDeps();
   const ready = apply(ctx, { stateDir: dir }, deps);
@@ -300,7 +300,7 @@ test("apply: 只注册 4 个公开工具（无旧 cluster_*、无 /cluster 命�
   assert.equal(runtime.config.stateDir, dir);
   await ready;
 
-  assert.deepEqual(state.tools.map((tool) => tool.name).sort(), ["cluster_peer_send", "cluster_peers", "cluster_task", "cluster_team"]);
+  assert.deepEqual(state.tools.map((tool) => tool.name).sort(), ["cluster_peer_send", "cluster_peers", "cluster_task", "cluster_team", "cluster_user_action"]);
   assert.equal(state.commands.length, 0, "旧 /cluster 命令不再注册");
   assert.equal(state.routes.length, 1);
   assert.equal(state.routes[0].kind, "prefix");
@@ -395,7 +395,7 @@ test("readiness: init 失败仍注册读路由，写工具/命令返回 503 且�
   assert.equal(engine.initCalls, 1);
   assert.equal(state.routes.length, 1, "init 失败仍注册面板路由（读接口）");
   assert.equal(state.commands.length, 0);
-  assert.equal(state.tools.length, 4);
+  assert.equal(state.tools.length, 5);
 
   const tool = state.tools.find((item) => item.name === "cluster_task");
   // 0007：写工具不再把宿主错误直接抛给 agent，而是返回结构化失败（code/status/fixHints）。

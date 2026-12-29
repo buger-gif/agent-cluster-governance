@@ -20,7 +20,7 @@
 
 ```
 DSH host
- ├─ ctx.tools        ← public-surface / role-surface   4 个公开工具：cluster_task / cluster_team / cluster_peers / cluster_peer_send
+├─ ctx.tools        ← public-surface / role-surface   5 个公开工具：cluster_task / cluster_team / cluster_user_action / cluster_peers / cluster_peer_send
  ├─ ctx.webServer    ← server.js                       同源 prefix 路由 /plugins/agent-cluster（REST + SSE）
  ├─ ctx.sidebar      ← index.js                        侧栏入口
  ├─ ctx.main         ← index.js                        主区整页，标题「集群治理」
@@ -77,7 +77,7 @@ DSH host
 - **计划冻结**：预算在计划期校验并冻结（`maxTotalTokens`/`maxWallMs` 正整数；缺省按 `budgetN` 分档；非法 fail-closed；旧快照不追溯），`plan.budget` 仅审计快照。
 - **收据与口径**：`usage.receipt` 按持久 `receiptId` 幂等入账；实时累计毛耗四桶相加；未知/不可靠时 known 仅为下界。
 - **token 软治理**：达/超 `maxTotalTokens` 只写软超限信号并提醒本项目负责人，不撤排队、不阻断、不生成 P0；由本项目负责人按规定调整/清除/恢复。
-- **墙钟硬上限**：`maxWallMs` 达/超为硬上限，撤销未开始排队、在飞结算后进入预算阻断并等待真人处理；agent 工具不允许传 `maxWallMs`。
+- **墙钟硬上限**：`maxWallMs` 达/超为硬上限，撤销未开始排队、在飞结算后进入预算阻断并等待真人处理；普通执行 agent 工具不允许传 `maxWallMs`，只有项目负责人基于当前回合真人消息调用 `cluster_user_action` 的人工动作才可调整。
 - **契约**：字段/事件/接口以 `docs/specs/contracts/` 与 `0045` 为准。
 
 ## 5. 存储与提交（摘要）

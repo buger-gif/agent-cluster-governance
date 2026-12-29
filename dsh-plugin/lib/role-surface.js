@@ -81,7 +81,7 @@ const OWNER_SHADOW_PROMPT_SECTIONS = Object.freeze([
   Object.freeze({ name: "tool:goal", orderToken: "TOOL_GOAL", fallbackOrder: 2400 }),
 ]);
 
-const LEAD_EMERGENCY_DENY = Object.freeze(["cluster_team", "session_send", "session_list", "workspace_open", "subagent_fork", "plugin_manager", "cordis_inspect", "get_goal", "create_goal", "update_goal", "schedule_create", "schedule_edit", "schedule_list", "schedule_view", "ask_user_question", "present", "skill"]);
+const LEAD_EMERGENCY_DENY = Object.freeze(["cluster_team", "cluster_user_action", "session_send", "session_list", "workspace_open", "subagent_fork", "plugin_manager", "cordis_inspect", "get_goal", "create_goal", "update_goal", "schedule_create", "schedule_edit", "schedule_list", "schedule_view", "ask_user_question", "present", "skill"]);
 
 export const EMERGENCY_DENY_BY_PROFILE = Object.freeze({
   projectOwner: Object.freeze([
@@ -90,10 +90,10 @@ export const EMERGENCY_DENY_BY_PROFILE = Object.freeze({
   ]),
   leader: LEAD_EMERGENCY_DENY,
   campaignLead: LEAD_EMERGENCY_DENY,
-  preOwner: Object.freeze(["cluster_team", "cluster_peers", "cluster_peer_send"]),
-  ordinary: Object.freeze(["cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send"]),
+  preOwner: Object.freeze(["cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send"]),
+  ordinary: Object.freeze(["cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send"]),
   ownerSubagentWork: Object.freeze([
-    "cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send",
+    "cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send",
     "subagent", "subagent_fork", "plugin_manager", "cordis_inspect",
     "get_goal", "create_goal", "update_goal",
     "schedule_create", "schedule_edit", "schedule_list", "schedule_view",
@@ -619,7 +619,7 @@ export function mustHideProbesFor(profileKey, allow = MANAGED_ROLE_ALLOW_CANDIDA
   else if (profileKey === "preOwner" || profileKey === "ordinary") probes = new Set();
   else if (profileKey === "leader" || profileKey === "campaignLead") {
     probes = new Set([
-      ...common, "session_send", "session_list", "workspace_open", "skill", "im_watch",
+      ...common, "cluster_user_action", "session_send", "session_list", "workspace_open", "skill", "im_watch",
       "schedule_create", "schedule_edit", "schedule_list", "schedule_view", "ask_user_question", "present", ...CUA_HOST_TOOLS,
     ]);
   } else {
@@ -627,7 +627,7 @@ export function mustHideProbesFor(profileKey, allow = MANAGED_ROLE_ALLOW_CANDIDA
       ...common, "subagent", "subagent_fork", "send_message", "list_agents", "wait_agent", "list_subagent_models",
       "session_send", "session_list", "workspace_open", "workspace_list", "skill", "im_watch", "im_memory",
       "schedule_create", "schedule_edit", "schedule_list", "schedule_view", "present", "ask_user_question", "todo_write",
-      "cluster_team", "cluster_peers", "cluster_peer_send", ...CUA_HOST_TOOLS,
+      "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send", ...CUA_HOST_TOOLS,
     ]);
     if (!["reduce", "supervisor", "auditor"].includes(profileKey)) probes.add("cluster_task");
     if (profileKey === "workerReadonly" || profileKey === "verifier" || profileKey === "supervisor" || profileKey === "auditor") {

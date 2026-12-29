@@ -144,7 +144,7 @@ test("G1/G2：Owner allow 含 skill/job_*/schedule_*/本插件 plugin_manager，
   const receipt = applyManagedWhitelistSync({ ctx, agent: owner, sessionId: ownerSessionId, profileKey: "projectOwner", strict: false });
   assert.equal(receipt.ok, true, JSON.stringify(receipt));
   const visible = new Set(tools.getAll().map((item) => item.name));
-  for (const name of ["skill", "job_output", "job_kill", "job_list", "todo_write", "read_image", "list_agents", "send_message", "cluster_task", "cluster_team", "cluster_peers", "cluster_peer_send", "subagent", "session_send"]) {
+  for (const name of ["skill", "job_output", "job_kill", "job_list", "todo_write", "read_image", "list_agents", "send_message", "cluster_task", "cluster_team", "cluster_user_action", "cluster_peers", "cluster_peer_send", "subagent", "session_send"]) {
     assert.equal(visible.has(name), true, `Owner 应可见 ${name}`);
   }
   for (const name of ["workflow", "get_goal", "create_goal", "update_goal", "ask_user_question", "workspace_open"]) {

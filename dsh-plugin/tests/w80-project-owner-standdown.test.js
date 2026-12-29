@@ -314,7 +314,7 @@ test("W80-E：真实 schedule catalog 只读观察（无 edit/暂停 API）、�
   } finally { cleanup(); }
 });
 
-test("W80-P1：停机项目负责人公开四工具 deny-by-default、正常项目负责人不受影响", async () => {
+test("W80-P1：停机项目负责人公开五工具 deny-by-default、正常项目负责人不受影响", async () => {
   const { dir, cleanup } = withTempDir("ac-w80-tools-");
   try {
     const engine = makeEngine(dir, { ctx: { get: () => null } });
@@ -324,8 +324,8 @@ test("W80-P1：停机项目负责人公开四工具 deny-by-default、正常项�
     const stopped = await engine.handleProjectOwnerInbound({ sessionId: 项目负责人, message: stopMessage("停", { id: "m-stop-tools" }) });
     assert.equal(stopped.ok, true);
     const tools = createPublicTools({ engine, version: "test" });
-    assert.deepEqual(tools.map((tool) => tool.name).sort(), ["cluster_peer_send", "cluster_peers", "cluster_task", "cluster_team"]);
-    // 公开四工具都统一经 withClusterStanddownGate 外层包装：
+    assert.deepEqual(tools.map((tool) => tool.name).sort(), ["cluster_peer_send", "cluster_peers", "cluster_task", "cluster_team", "cluster_user_action"]);
+    // 公开五工具都统一经 withClusterStanddownGate 外层包装：
     // 不传任何参数也应先返回 projectOwner_stood_down（证明闸门在参数校验/业务 handler 之前，新增工具自动覆盖）。
     for (const tool of tools) {
       const r = await tool.execute({}, { agent: { session: { id: 项目负责人 } } });

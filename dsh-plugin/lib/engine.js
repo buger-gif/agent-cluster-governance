@@ -110,8 +110,9 @@ import {
   actorFromBody, canSignHumanGrant, isNativeHumanActor, nativeHumanActor, nativeHumanMessageOf, normalizeActor,
 } from "./actor.js";
 import {
-  executeProjectOwnerConversationCommand, parseProjectOwnerConversationCommand,
+  buildProjectOwnerUserAction, executeProjectOwnerConversationCommand,
 } from "./project-owner-conversation.js";
+import { projectOwnerToolCallerSessionId } from "./tools-common.js";
 import { standingRulesBlock } from "./standing-rules.js";
 import {
   actorSessionOf, buildAdoption, isIrreversibleAttach, irreversibleReasons, validateAttachRequest,
@@ -215,6 +216,31 @@ export function projectOwnerInboundMessageText(message) {
     return message.content.filter((part) => part && part.type === "text").map((part) => String(part.text || "")).join("\n");
   }
   return "";
+}
+
+/** 当前未结束回合的 turn/start 下标；最后一个生命周期事件是 turn/end 时返回 -1。 */
+function openTurnStartIndex(events) {
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const type = events[i]?.type;
+    if (type === "turn/end") return -1;
+    if (type === "turn/start") return i;
+  }
+  return -1;
+}
+
+/** 当前回合里最新一条带消息 id、宿主 user+rpcId 来源的 user/message 事件。 */
+function latestNativeHumanMessageEvent(events, startIndex) {
+  for (let i = events.length - 1; i > startIndex; i -= 1) {
+    const event = events[i];
+    if (event?.type !== "user/message") continue;
+    const message = event.data;
+    const source = message && typeof message === "object" ? message.source : null;
+    if (!message || typeof message !== "object" || Array.isArray(message)) continue;
+    if (!source || source.kind !== "user" || typeof source.rpcId !== "string" || !source.rpcId.trim()) continue;
+    if (typeof message.id !== "string" || !message.id.trim()) continue;
+    return event;
+  }
+  return null;
 }
 
 const ARCHIVE_REASON_MAX = 200;
@@ -2904,7 +2930,7 @@ export class ClusterEngine {
       if (ev.kind === "campaign.budget.warning") {
         const dim = ev.payload.dimension === "wall" ? "active 墙钟" : "token";
         try {
-          this.report(campaign, "digest", `【预算提醒】${campaign.id} ${dim}已越过当前上限的 80%（${ev.payload.percent}%）。请核对剩余额度和消耗速度；额度需由人类决定（可在负责人会话发「调整预算 ${campaign.id} token=… 墙钟=…」或在面板调整），时间上限仍会硬停批。`, { budgetWarning: ev.payload, route: "inbox", forceThrottle: true });
+          this.report(campaign, "digest", `【预算提醒】${campaign.id} ${dim}已越过当前上限的 80%（${ev.payload.percent}%）。请核对剩余额度和消耗速度；额度需由人类决定（人类可在负责人会话说明，由你调用 cluster_user_action；或在面板调整），时间上限仍会硬停批。`, { budgetWarning: ev.payload, route: "inbox", forceThrottle: true });
         } catch (error) {
           this.logger(`budget warning report failed: ${String(error?.message || error).slice(0, 200)}`);
         }
@@ -2912,7 +2938,7 @@ export class ClusterEngine {
         const p = ev.payload;
         try {
           // 仅进本 campaign 本项目负责人的 inbox digest（不 P0、不 steer、不唤醒、不待人类委托人）；每个冻结 token 上限基线仅一次。
-          this.report(campaign, "digest", `【软超预算·继续中】${campaign.id} token 累计毛耗 ${p.spentAtTrip.tokens}（含 cacheRead；uncachedInput+cacheRead+cacheWrite+output）已达/超 token 软上限 ${p.limit}（超出 ${p.overrunTokens}）；任务继续运行。请控制后续消耗；需要调整额度请找人类决定（可在负责人会话发「调整预算 ${campaign.id} token=… 墙钟=…」或在面板调整），确需停手按现行规则停止本轮。时间上限仍会硬停批。`, { budgetSoftExceeded: p, route: "inbox", forceThrottle: true });
+          this.report(campaign, "digest", `【软超预算·继续中】${campaign.id} token 累计毛耗 ${p.spentAtTrip.tokens}（含 cacheRead；uncachedInput+cacheRead+cacheWrite+output）已达/超 token 软上限 ${p.limit}（超出 ${p.overrunTokens}）；任务继续运行。请控制后续消耗；需要调整额度请找人类决定（人类可在负责人会话说明，由你调用 cluster_user_action；或在面板调整），确需停手按现行规则停止本轮。时间上限仍会硬停批。`, { budgetSoftExceeded: p, route: "inbox", forceThrottle: true });
         } catch (error) {
           this.logger(`budget soft report failed: ${String(error?.message || error).slice(0, 200)}`);
         }
@@ -3071,7 +3097,7 @@ export class ClusterEngine {
     if (!auth.ok) return auth;
     if (auth.actorKind === "agent") {
       if (input && typeof input === "object" && Object.prototype.hasOwnProperty.call(input, "maxWallMs") && input.maxWallMs !== undefined) {
-        return { ok: false, code: "budget_wall_requires_human", status: 403, error: "maxWallMs 是硬上限：预算调整接口只能调整/取消 token 软预算，墙钟仍须人类调整（负责人会话发「调整预算」或面板）" };
+        return { ok: false, code: "budget_wall_requires_human", status: 403, error: "maxWallMs 是硬上限：预算调整接口只能调整/取消 token 软预算，墙钟仍须人类调整（人类可在负责人会话说明，由你调用 cluster_user_action；或面板）" };
       }
       if (!input || typeof input !== "object" || !Object.prototype.hasOwnProperty.call(input, "maxTotalTokens")) {
         return { ok: false, code: "budget_invalid", status: 422, error: "本项目负责人必须提交 maxTotalTokens（正整数设置/提高，null 取消 token 软预算）" };
@@ -3212,7 +3238,7 @@ export class ClusterEngine {
     const now = this.nowMs();
     const wallMs = budgetActiveWallMs(budget, now);
     if (budget.trippedAt || (budgetIsEnabled(campaign) && wallMs >= budget.maxWallMs)) {
-      return { ok: false, code: "wall_budget_hard", status: 409, error: "maxWallMs 墙钟硬上限仍生效：不可由 token 软预算入口恢复；需人类调整（负责人会话发「调整预算」或面板）" };
+      return { ok: false, code: "wall_budget_hard", status: 409, error: "maxWallMs 墙钟硬上限仍生效：不可由 token 软预算入口恢复；需人类调整（人类可在负责人会话说明，由你调用 cluster_user_action；或面板）" };
     }
     const before = {
       maxTotalTokens: Number.isInteger(budget.maxTotalTokens) && budget.maxTotalTokens > 0 ? budget.maxTotalTokens : null,
@@ -9511,10 +9537,102 @@ export class ClusterEngine {
   }
 
   /**
+   * 当前回合最近一条宿主原生用户消息：有未结束的 turn/start，且该 turn 内存在
+   * source.kind=user + 非空 rpcId + 消息 id 的 user/message。定时唤醒/插件注入/
+   * 旧回合消息都不算；返回 null 表示当前没有可授权的人类消息。
+   */
+  currentProjectOwnerHumanTurn(agent) {
+    const session = agent && typeof agent === "object" ? agent.session : null;
+    if (!session || typeof session.snapshotEvents !== "function") return null;
+    let events;
+    try { events = session.snapshotEvents(); } catch { return null; }
+    if (!Array.isArray(events) || events.length === 0) return null;
+    const start = openTurnStartIndex(events);
+    if (start < 0) return null;
+    const event = latestNativeHumanMessageEvent(events, start);
+    if (!event) return null;
+    const sessionId = projectOwnerToolCallerSessionId(agent);
+    if (!sessionId) return null;
+    return { sessionId, turn: events[start]?.data?.turn ?? null, message: event.data, seq: event.seq ?? null };
+  }
+
+  /**
+   * 项目负责人模型理解用户意图后调用人工动作的唯一入口（cluster_user_action）。
+   * 只核验：调用者是 active 项目负责人、当前回合确有宿主原生用户消息；动作/目标/参数
+   * 由模型给定，intent 是模型对用户本轮意思的转述。拒绝时返回结构化失败，模型可向用户澄清。
+   */
+  async executeProjectOwnerUserAction({ agent, args, toolCallId = null } = {}) {
+    const closed = this.disposedGuard("executeProjectOwnerUserAction");
+    if (closed) return { ...closed, text: closed.error };
+    if (this.readOnly || this.quarantined) {
+      return { ok: false, code: "instance_read_only", status: 503, error: "实例处于只读/隔离态，拒绝执行用户动作" };
+    }
+    const sessionId = projectOwnerToolCallerSessionId(agent);
+    if (!sessionId) {
+      return { ok: false, code: "project_owner_only", status: 403, error: "缺少宿主调用者会话身份；只有项目负责人可执行人工动作" };
+    }
+    let activeProjectOwners = [];
+    try { activeProjectOwners = this.projectOwners?.findActiveBySession?.(sessionId) || []; } catch { activeProjectOwners = []; }
+    if (activeProjectOwners.length === 0) {
+      return { ok: false, code: "project_owner_only", status: 403, error: "仅当前 active 项目负责人可执行人工动作" };
+    }
+    if (typeof this.isProjectOwnerStoodDown === "function" && this.isProjectOwnerStoodDown(sessionId)) {
+      return { ok: false, code: "project_owner_stood_down", status: 409, error: "项目负责人已由用户停机；须用户先说「恢复」" };
+    }
+    const turn = this.currentProjectOwnerHumanTurn(agent);
+    if (!turn || turn.sessionId !== sessionId) {
+      return {
+        ok: false, code: "human_turn_required", status: 403,
+        error: "当前回合没有宿主原生用户消息，不能执行人工动作；不要用旧消息、定时任务或自己的判断代替用户授权",
+      };
+    }
+    const intent = typeof args?.intent === "string" ? args.intent.trim().slice(0, 1000) : "";
+    const auditBase = {
+      at: this.isoNow(), sessionId, turn: turn.turn, messageId: turn.message.id,
+      rpcId: turn.message.source.rpcId, action: typeof args?.action === "string" ? args.action.trim().slice(0, 64) : null,
+      intent, appliedBy: sessionId, via: "agent_interpreted", tool: "cluster_user_action",
+      toolCallId: typeof toolCallId === "string" ? toolCallId.slice(0, 200) : null,
+    };
+    const writeAudit = (kind, extra) => {
+      try {
+        this.store.append(kind, null, { ...auditBase, ...extra });
+        return true;
+      } catch (error) {
+        this.logger(`human action audit append failed (${kind}): ${String(error?.message || error).slice(0, 200)}`);
+        return false;
+      }
+    };
+    const built = buildProjectOwnerUserAction(args);
+    if (!built.ok) {
+      const ledgerRecorded = writeAudit("human_action.rejected", { ok: false, code: built.code });
+      return { ...built, humanMessageId: turn.message.id, turn: turn.turn, intent, ledgerRecorded };
+    }
+    const actor = nativeHumanActor(turn.message, { sessionId });
+    if (!actor) {
+      const ledgerRecorded = writeAudit("human_action.rejected", { ok: false, code: "message_id_required" });
+      return { ok: false, code: "message_id_required", status: 422, error: "宿主消息缺少可用 id，不能作为人工动作留痕", ledgerRecorded };
+    }
+    const result = await executeProjectOwnerConversationCommand(this, {
+      command: built.command, actor, sessionId, message: turn.message, activeProjectOwners,
+    });
+    const ok = result?.ok === true;
+    const ledgerRecorded = writeAudit(ok ? "human_action.applied" : "human_action.rejected", {
+      ok, code: ok ? null : (result?.code || "command_failed"),
+      campaignId: result?.campaignId || null, request: built.command,
+    });
+    return {
+      ...(result && typeof result === "object" ? result : {}), ok,
+      action: built.command.action, humanMessageId: turn.message.id, turn: turn.turn,
+      intent, via: "agent_interpreted", ledgerRecorded,
+      ...(result?.campaignId ? { campaignId: result.campaignId } : {}),
+    };
+  }
+
+  /**
    * W80 宿主 inbox 钩子入口（index.js 调用）：只认来自 active 项目负责人 session 的
    * user-rpc 原生消息（source.kind==="user" 且显式 source.rpcId）。
-   * 非紧急指令只在宿主 claimed（消息真正被领取）后执行，排队期编辑/删除不会提前生效；
-   * 停/恢复紧急短令可在 inserted 即时执行。每个 sessionId+messageId 最多处理一次。
+   * 只解析紧急停/恢复安全旁路（停/恢复可在 inserted 即时执行，按 sessionId+messageId 去重）；
+   * 其余消息不自动执行，由项目负责人模型在真实回合内调用 cluster_user_action。
    */
   claimProjectOwnerInboundMessage(sessionId, messageId) {
     if (!messageId) return { duplicate: false };
@@ -9544,36 +9662,17 @@ export class ClusterEngine {
     const command = normalizeProjectOwnerStanddownCommand(inboundText);
     const isStop = PROJECT_OWNER_STANDDOWN_STOP_WORDS.has(command);
     const isResume = PROJECT_OWNER_STANDDOWN_RESUME_WORDS.has(command);
-    if (!isStop && !isResume && phase === "inserted") {
-      return { handled: false, reason: "awaiting_claimed" };
+    if (!isStop && !isResume) {
+      // 非停/恢复不再从文本猜指令：由项目负责人模型理解后调用 cluster_user_action，
+      // 引擎只核验当前回合真实用户消息并执行。这里只登记 inbox 索引。
+      return { handled: false, reason: phase === "inserted" ? "awaiting_claimed" : "not_standdown_command" };
     }
     const claimed = this.claimProjectOwnerInboundMessage(sessionId, messageId);
     if (claimed.duplicate) {
       return {
         handled: false, ok: false, code: "duplicate_message", reason: "duplicate_message",
-        messageId, action: isStop ? "stop" : isResume ? "resume" : undefined,
+        messageId, action: isStop ? "stop" : "resume",
       };
-    }
-    if (!isStop && !isResume) {
-      const parsed = parseProjectOwnerConversationCommand(inboundText);
-      if (!parsed) return { handled: false, reason: "not_standdown_command" };
-      if (this.isProjectOwnerStoodDown(sessionId)) {
-        return {
-          handled: true, ok: false, action: parsed.action, code: "project_owner_stood_down", status: 409,
-          error: "项目负责人已由用户停机；先发「恢复」再执行其他指令",
-        };
-      }
-      const actor = nativeHumanActor(message, { sessionId });
-      if (!actor) {
-        return {
-          handled: true, ok: false, action: parsed.action, code: "message_id_required", status: 422,
-          error: "会话指令需要宿主消息 id 才能作为真人操作留痕",
-        };
-      }
-      const result = await executeProjectOwnerConversationCommand(this, {
-        command: parsed, actor, sessionId, message, activeProjectOwners,
-      });
-      return { handled: true, action: parsed.action, ...(result && typeof result === "object" ? result : {}) };
     }
     const evidenceBy = {
       kind: "chairman-message",
@@ -14713,70 +14812,7 @@ export class ClusterEngine {
       ok: true, campaignId, reportId: report.id, verifiedHumanAck: false, ackVia: "chairman_chat",
       reportedByAgentId: report.softAck.reportedByAgentId, recordedAt, quoteSummary: summary,
       dutySoftAcked: dutyRecorded, ackState: report.ackState || "unacked",
-      note: "口语转述留痕：不是人类强回执；p0.unacked 指标/筛选不降，不授权审批/验收/续额；缓解后仍须真人确认（会话回复「确认收到」或面板补签）。",
-    };
-  }
-
-  /** 在最近 500 条宿主原生消息里找一条「用户亲口确认」：source.kind=user 且正文含 reportId。 */
-  findHumanConfirmation(reportId, sinceIso = null) {
-    if (typeof reportId !== "string" || !reportId) return null;
-    const since = sinceIso ? Date.parse(sinceIso) : NaN;
-    const candidates = [];
-    for (const message of this.inbox.values()) {
-      if (!message || typeof message.text !== "string") continue;
-      if (!message.text.includes(reportId)) continue;
-      const kind = message.source && typeof message.source.kind === "string" ? message.source.kind : "";
-      if (kind !== "user" && kind !== "human" && kind !== "user-message") continue;
-      const at = Date.parse(message.createdAt || "");
-      if (Number.isFinite(since) && Number.isFinite(at) && at + 1000 < since) continue;
-      candidates.push(message);
-    }
-    candidates.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-    return candidates[0] || null;
-  }
-
-  /**
-   * 会话里直接签汇报（W51 追加）：不给 agent 传 messageId 的机会，
-   * 只在宿主注入的原生 user 消息里找「含 reportId 的确认」；找不到就 fail-closed。
-   * 找到后把这条消息 id 写进账本（campaign.report.acked.messageId）留痕。
-   */
-  ackReportByHumanMessage({ campaignId, reportId } = {}) {
-    const closed = this.disposedGuard("ackReportByHumanMessage");
-    if (closed) return closed;
-    if (this.readOnly || this.quarantined) {
-      return { ok: false, code: "read_only", status: 503, error: "实例处于只读/quarantine，拒绝确认汇报" };
-    }
-    if (typeof campaignId !== "string" || !campaignId.trim()) {
-      return { ok: false, code: "invalid_campaign_id", status: 422, error: "campaignId 必须是非空字符串" };
-    }
-    if (typeof reportId !== "string" || !reportId.trim() || reportId !== reportId.trim()
-      || reportId.length > 200 || /[\u0000-\u001F\u007F]/.test(reportId)) {
-      return { ok: false, code: "invalid_report_id", status: 422, error: "reportId 必须是 1..200 位、无控制字符且首尾无空白的字符串" };
-    }
-    const campaign = this.store.getCampaign(campaignId);
-    if (!campaign) return { ok: false, code: "campaign_not_found", status: 404, error: "campaign not found" };
-    const report = (campaign.reports || []).find((item) => item && item.id === reportId);
-    if (!report) return { ok: false, code: "report_not_found", status: 404, error: `未登记的汇报: ${reportId}` };
-    if (report.ackState === "acked") {
-      return { ok: true, campaign, report, alreadyAcked: true, messageId: report.ackMessageId || null };
-    }
-    const proof = this.findHumanConfirmation(report.id, report.at || null);
-    if (!proof) {
-      return {
-        ok: false,
-        code: "human_confirmation_required",
-        status: 403,
-        error: `没找到用户的确认消息：请在原生会话里回复一条包含 ${reportId} 的消息（agent 不能代签）`,
-        reportId: report.id,
-      };
-    }
-    return {
-      ...this.ackReport(campaignId, reportId, {
-        kind: "human",
-        verified: true,
-        principalId: `human:message:${proof.id}`,
-      }, { via: "conversation", messageId: proof.id }),
-      messageId: proof.id,
+      note: "口语转述留痕：不是人类强回执；p0.unacked 指标/筛选不降，不授权审批/验收/续额；缓解后仍须真人确认（负责人在会话说明后由模型调用 cluster_user_action，或面板补签）。",
     };
   }
 

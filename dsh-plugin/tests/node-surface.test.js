@@ -103,7 +103,7 @@ test("NODE_DENIED_TOOLS：冻结、去重、覆盖人类入口/绕道消息/未�
     "ask_user_question", "present", "exit_plan_mode",
     "send_message", "session_send", "session_list", "list_agents", "im_watch",
     "subagent", "subagent_fork", "workflow", "schedule_create", "schedule_edit",
-    "cluster_peers", "cluster_peer_send", "cluster_team", "cluster_task",
+    "cluster_peers", "cluster_peer_send", "cluster_team", "cluster_task", "cluster_user_action",
     "cua", "cua_run_code",
   ]) {
     assert.ok(NODE_DENIED_TOOLS.includes(name), `应裁掉 ${name}`);
