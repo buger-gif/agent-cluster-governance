@@ -9860,6 +9860,19 @@
     return Boolean(option && (option.effect === "approve" || option.effect === "revise" || option.effect === "abandon"));
   }
 
+  function questionOwnerSessionId(campaign) {
+    if (!campaign || typeof campaign !== "object") return null;
+    var supervisor = campaign.supervisor;
+    var projectOwner = campaign.projectOwner;
+    var singleInterface = campaign.singleInterface;
+    var owner = campaign.owner;
+    return (supervisor && supervisor.sessionId)
+      || (projectOwner && projectOwner.sessionId)
+      || (singleInterface && singleInterface.sessionId)
+      || (typeof owner === "string" ? owner : (owner && (owner.sessionId || owner.id)))
+      || null;
+  }
+
   function renderQuestionCard(question, campaign) {
     var card = h("div", "ac-question");
     var optionViews = (question.optionViews || []).filter(isAnswerableQuestionOption);
@@ -9880,7 +9893,7 @@
       || ((question.optionViews || []).length > 0 && optionViews.length === 0);
     if (legacyOptions) {
       card.appendChild(h("div", "ac-inline-note", "该问题由旧版本创建，选项缺少显式效果，不能在本面板直接回答。请回到项目负责人会话说明处理方式，或取消该任务后重建。"));
-      var ownerSessionId = campaign && ((campaign.supervisor && campaign.supervisor.sessionId) || (campaign.owner && campaign.owner.sessionId));
+      var ownerSessionId = questionOwnerSessionId(campaign);
       if (ownerSessionId) {
         card.appendChild(btn("回到项目负责人会话", "ac-btn-sm", function () { jumpToSession(ownerSessionId); }));
       }

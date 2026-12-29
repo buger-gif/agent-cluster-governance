@@ -1642,6 +1642,13 @@ describe("待决策交互（6cffc68 回归）", () => {
       .flatMap((card) => card.querySelectorAll("button").map((button) => button.textContent));
     assert.equal(secondLabels.includes("回到项目负责人会话"), false, "无负责人会话时不伪造跳转入口");
     second.dispose();
+
+    const flatOwner = { ...legacy, supervisor: undefined, owner: "owner-flat" };
+    const third = mountAttention(interactionFetch(), flatOwner);
+    const thirdLabels = third.root.querySelectorAll(".ac-question")
+      .flatMap((card) => card.querySelectorAll("button").map((button) => button.textContent));
+    assert.ok(thirdLabels.includes("回到项目负责人会话"), "扁平字符串 owner 也要能回到负责人会话");
+    third.dispose();
   });
 
   test("已批准/已回答的空壳不再计入待决策 n（点击后必须消失）", () => {

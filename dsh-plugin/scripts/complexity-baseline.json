@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-29T05:59:12.550Z",
+  "generatedAt": "2026-12-29T06:20:32.183Z",
   "limits": {
     "functionCC": 25,
     "functionLines": 120,
@@ -107,7 +107,7 @@
     "lib/workspace-path.js": 104,
     "lib/workspace-tools.js": 514,
     "web/panel-model.js": 4797,
-    "web/panel.js": 16796
+    "web/panel.js": 16809
   },
   "functions": {
     "lib/server.js::route": {
@@ -1260,7 +1260,7 @@
     },
     "web/panel.js::<anonymous>": {
       "cc": 5,
-      "lines": 16784
+      "lines": 16797
     },
     "lib/native-subagents.js::createNativeSubagentManager": {
       "cc": 5,
