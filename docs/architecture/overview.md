@@ -1,6 +1,6 @@
 # 架构总览
 
-- 适用版本：`dsh-agent-cluster@0.1.1`（npm 公开预览 / 开发中）。
+- 适用版本：`dsh-agent-cluster@0.2.0`（npm 公开预览 / 开发中）。
 - 现行实施规格：[0045 — 原生项目工作台与简单任务流](../specs/active/0045-native-project-workbench.md)；公开工具契约：[tool-schemas-v4.md](../specs/contracts/tool-schemas-v4.md)；其余契约以 `docs/specs/contracts/` 为准（`rest-api.md`、`state-files.md`、`ledger-events.md` 等）。
 - 本文讲分层、数据流与设计取舍，不重复字段表；测试数量与门禁结果**以 `bash dsh-plugin/scripts/gate.sh --quick` 的实际输出为准**，不在此固化易过期数字。
 - 早期历史提案与实施流水未随公开快照导出，不作为公开依据；现行行为以本仓库规格、契约、代码与测试为准。

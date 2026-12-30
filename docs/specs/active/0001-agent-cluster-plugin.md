@@ -162,7 +162,7 @@
 
 - [x] 静态检查：`node --check` 覆盖 `lib/*.js`、`web/panel.js`、`scripts/*.js`（gate 第一段）。
 - [x] `node scripts/build_client.js --check` → `[build_client] 面板产物与源一致`。
-- [x] `node scripts/check_manifest.js` → `manifest 检查通过：dsh-agent-cluster@0.1.1`（插件目录 `README.md` 已存在）。
+- [x] `node scripts/check_manifest.js` → `manifest 检查通过：dsh-agent-cluster@0.2.0`（插件目录 `README.md` 已存在）。
 - [x] `scripts/gate.sh` 的 `node_bin` 引号问题已修复（现为 `"$node_bin"`）。
 - [ ] `node --test tests/*.test.js`：21:14 时 5 文件 35 通过；21:22 时 7 文件 55 个中 6 个 `engine-behavior` 用例失败；21:3x 同一命令 32 pass / 23 fail——**同事正并行改 engine/测试，失败数在 10 分钟内 0→6→23 剧烈波动，非文档基线**，需以最终态复跑。
 - [x] 早期真实 DSH 实例端到端冒烟（历史记录；当前验收口径以 0045 F1–F12 与现行门禁为准）。

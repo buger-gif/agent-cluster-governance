@@ -2,7 +2,7 @@
 
 《Agent 集群治理最终方案》的 DSH 插件实现：**人类只交代目标和关键边界，项目负责人调度，各角色会话执行，证据与账本留痕**。
 
-> **当前版本：`0.1.1`（公开预览补丁）** · npm [`dsh-agent-cluster@0.1.1`](https://www.npmjs.com/package/dsh-agent-cluster) · 要求 DSH `0.4.0-rc.1+`。尚未完成最终人类验收，不宣称生产可用。
+> **当前版本：`0.2.0`（公开预览）** · npm [`dsh-agent-cluster@0.2.0`](https://www.npmjs.com/package/dsh-agent-cluster) · 要求 DSH `0.4.0-rc.1+`。尚未完成最终人类验收，不宣称生产可用。
 
 ![Agent Cluster 流程示意](https://raw.githubusercontent.com/buger-gif/agent-cluster-governance/main/dsh-plugin/docs/images/overview.png)
 
@@ -15,7 +15,7 @@
 1. 在 DSH 会话里安装（或通过同等的插件管理入口）：
 
    ```text
-   plugin_manager action=install_bundle target=dsh-agent-cluster@0.1.1
+   plugin_manager action=install_bundle target=dsh-agent-cluster@0.2.0
    ```
 
 2. 打开目标工作区的会话，用 DSH 的模型选择器选好你想让**主控**使用的模型。这个插件里主控叫**项目负责人**：它不是后台服务，而是你在目标工作区发起治理的那个 agent 会话。
@@ -83,18 +83,18 @@
 
 ## 安装
 
-插件已发布 npm 包 [`dsh-agent-cluster@0.1.1`](https://www.npmjs.com/package/dsh-agent-cluster)。优先用插件管理通道安装；插件包不能用 `npm install -g` 或手改 profile 来启用：
+插件已发布 npm 包 [`dsh-agent-cluster@0.2.0`](https://www.npmjs.com/package/dsh-agent-cluster)。优先用插件管理通道安装；插件包不能用 `npm install -g` 或手改 profile 来启用：
 
 - **在 DSH 会话里**：
 
   ```text
-  plugin_manager action=install_bundle target=dsh-agent-cluster@0.1.1
+  plugin_manager action=install_bundle target=dsh-agent-cluster@0.2.0
   ```
 
 - **非 Desktop 的 CLI profile**：
 
   ```bash
-  dsh plugin --profile <name> add dsh-agent-cluster@0.1.1
+  dsh plugin --profile <name> add dsh-agent-cluster@0.2.0
   ```
 
 也可以从源码/本地目录安装（开发或回滚）：
@@ -134,7 +134,7 @@ cd agent-cluster-governance
 
 插件安装后的详情页使用 `locale/*.json` 的 `meta.title` / `meta.description`，并展示 `docs/DETAIL*.md` 的单张 16:9 流程配图；图片只表达通用治理流程，不含真实任务或内部数据。
 
-## 行为边界（0.1.1 公开预览）
+## 行为边界（0.2.0 公开预览）
 
 - **`teamId` 交办不进入独立复核**：向现有团队交办单件走常驻 Leader 的 `kind=completed` 报告与终态回执，不等于 `verified` 或真人 `accepted`，不进入工作池的独立复核生命周期；工作台将其显示为「已结束（未独立复核）」，不是受阻/失败。需要逐项独立复核并以 `verified` 收口，请使用 `items` 工作池或 `planId` 工作池。
 - **默认 web profile 的 `ui-cua`**：DSH 0.4 默认 web profile 启用 `ui-cua` 时无需关闭；插件受限节点/成员会自动隐藏或拒绝调用宿主 CUA 工具（`cua` / `cua_run_code`），宿主无可用拦截手段时节点 fail-closed，不会带着可调用 CUA 启动。未登记的其它 own-scoped 宿主工具仍按 `tool_still_visible` fail-closed。

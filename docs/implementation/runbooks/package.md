@@ -1,9 +1,9 @@
 # 本地打包 / 安装 / 回滚 Runbook（npm pack + plugin_manager）
 
-> 适用：当前 `dsh-agent-cluster@0.1.1`（npm 公开预览 / 开发中）与提供 `plugin_manager` 的 DSH Web GUI 宿主（支持基线 DSH `0.4.0-rc.1+`；旧 0.2.x 不在支持范围、未验证）。Node 与 npm 版本以各自机器实际输出为准；插件要求 Node `>=22.5`（开发/测试），DSH `0.4.0-rc.1+`（其中 DSH `0.4.0-rc.1` 自身要求 Node `^24.22.3` 或 `>=26.13.1`）。
+> 适用：当前 `dsh-agent-cluster@0.2.0`（npm 公开预览 / 开发中）与提供 `plugin_manager` 的 DSH Web GUI 宿主（支持基线 DSH `0.4.0-rc.1+`；旧 DSH 0.2.x 不在支持范围、未验证）。Node 与 npm 版本以各自机器实际输出为准；插件要求 Node `>=22.5`（开发/测试），DSH `0.4.0-rc.1+`（其中 DSH `0.4.0-rc.1` 自身要求 Node `^24.22.3` 或 `>=26.13.1`）。
 > 目标：把仓库里的 `dsh-plugin/` 打成可复现的本地 tarball，通过插件管理通道安装，刷新后能看到「集群治理」入口；失败时能按记录回滚，不手改 profile、不手改构建产物。
 > 本文与 `plugin-upgrade-rollback.md` 分工：日常本地目录安装/升级/状态兼容以该文为准；本文补**发布件（tarball）的构建、校验与安装链路**。两者冲突时，以 `plugin_manager` 的实际返回为准。
-> 插件已发布 npm 包 `dsh-agent-cluster@0.1.1`；本地目录安装仍用于开发和回滚（见 §6）。
+> 插件已发布 npm 包 `dsh-agent-cluster@0.2.0`；本地目录安装仍用于开发和回滚（见 §6）。
 
 ## 0. 硬约束
 
@@ -126,10 +126,10 @@ console.log("manifest ok: dsh-agent-cluster@" + p.version);
 
 ## 6. 用插件管理通道安装
 
-插件已发布 npm 包 `dsh-agent-cluster@0.1.1`；优先用插件管理通道安装（registry spec 的解析以宿主 `plugin_manager` 为准）：
+插件已发布 npm 包 `dsh-agent-cluster@0.2.0`；优先用插件管理通道安装（registry spec 的解析以宿主 `plugin_manager` 为准）：
 
-- 在 DSH 中：`plugin_manager action=install_bundle target=dsh-agent-cluster@0.1.1`；
-- 非 Desktop 的 CLI profile：`dsh plugin --profile <name> add dsh-agent-cluster@0.1.1`；
+- 在 DSH 中：`plugin_manager action=install_bundle target=dsh-agent-cluster@0.2.0`；
+- 非 Desktop 的 CLI profile：`dsh plugin --profile <name> add dsh-agent-cluster@0.2.0`；
 - 也可安装本地目录（开发/回滚，与 `plugin-upgrade-rollback.md` 一致）：
   - 桌面端：**Plugins → Add plugin**，选 `<仓库绝对路径>/dsh-plugin` 目录；
   - DSH 内：`plugin_manager action=install_bundle target=<仓库绝对路径>/dsh-plugin`；

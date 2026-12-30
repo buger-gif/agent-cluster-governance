@@ -172,7 +172,7 @@ runner 侧只读预检错误（`RunnerError.code="readonly_unavailable"`，`deta
 | 交互面裁剪 | `sessionController.create` 之后、prompt 之前 | 激活拿到 `childId` 之后立即裁剪，窗口记 `nodeSurfaceWindow` |
 | 父会话 | 无 | `campaign.owner` 必须可解析（`agents.get`）；owner 不在运行 → `owner_unavailable` |
 
-### 12.2 宿主调用形状（支持基线 DSH 0.4.0-rc.1+；旧 0.2.x 不在支持范围、未验证）
+### 12.2 宿主调用形状（支持基线 DSH 0.4.0-rc.1+；旧 DSH 0.2.x 不在支持范围、未验证）
 
 ```js
 subagents.startActivation({

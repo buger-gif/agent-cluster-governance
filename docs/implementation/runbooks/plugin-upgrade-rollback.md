@@ -1,6 +1,6 @@
 # 插件安装 / 升级 / 回滚 Runbook
 
-> 适用：agent-cluster 0.1.1（npm 公开预览 / 开发中），DSH `0.4.0-rc.1+`（`plugin_manager` 可用的 Web GUI 宿主；旧 0.2.x 不在支持范围、未验证）。
+> 适用：agent-cluster 0.2.0（npm 公开预览 / 开发中），DSH `0.4.0-rc.1+`（`plugin_manager` 可用的 Web GUI 宿主；旧 DSH 0.2.x 不在支持范围、未验证）。
 > 实现依据：`dsh-plugin/package.json`（`dsh.manifestVersion`/`bundle.patch`/`client`）、`dsh-plugin/scripts/gate.sh`、`plugin_manager` 的 bundle 安装语义。
 > 一句话原则：**只走 `plugin_manager`、绝对路径安装、`application` 字段为准、升级前备份状态、回滚必须可验证。**
 
