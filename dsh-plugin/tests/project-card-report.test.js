@@ -199,7 +199,7 @@ test("cluster_task report：无既有项目种子时可首次创建 northStar、
       assert.equal(result.workspaceId, "ws-a");
       assert.match(result.text, /首次创建项目卡片种子并写入字段/);
       assert.match(result.text, /未提供的种子字段与已有指标保持原值/);
-      assert.match(result.nextAction.text, /核对本次成功回执给出的当前 northStar\/funnel/);
+      assert.match(result.nextAction.text, /核对本次成功回执给出的当前 northStars\/funnel/);
       assert.equal(/项目首页|工作台/.test(result.nextAction.text), false, "回执不得把只读工作台说成 agent 入口");
       const saved = project();
       assert.ok(saved, `${scenario.name}：首次上报后项目卡片可回读`);

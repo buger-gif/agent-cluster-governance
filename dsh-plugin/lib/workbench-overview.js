@@ -18,6 +18,9 @@ function summarizeAuditProject(project, stage) {
     name: project.owner.name || "未绑定负责人",
     state: project.owner.state || "unknown",
   } : null;
+  const northStars = Array.isArray(project.northStars)
+    ? project.northStars.slice(0, 5)
+    : (project.northStar ? [project.northStar] : []);
   return {
     id,
     workspaceId: project.workspaceId ?? null,
@@ -26,7 +29,8 @@ function summarizeAuditProject(project, stage) {
     goal: project.goal ?? null,
     stage: stage ?? project.stage ?? null,
     owner,
-    northStar: project.northStar ?? null,
+    northStars,
+    northStar: northStars[0] ?? null, // 只读派生首项，兼容旧读端
     outcomeMetrics: (Array.isArray(project.outcomeMetrics) ? project.outcomeMetrics : []).slice(0, 3),
     funnel: project.funnel ?? null,
     summary: true,

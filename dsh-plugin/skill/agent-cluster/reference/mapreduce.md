@@ -42,7 +42,7 @@
 - **输入判定**：只读已按复核规则收起的分片产出——普通 item 只认 `verified`（或真人明确 accepted），不认 `delivered`；不要求整个任务/交办先到终态即可增量 reduce；不扫运行中/未报告的文件，不 glob 全目录捡到就并。
 - **硬门**（由项目 skill 定义并在单一模块实现、各脚本复用）：按项目口径对齐分母/覆盖、字段/枚举合法、证据引用存在、禁用占位参数、比例或红线阈值、禁止写入越界路径等；不要把同一硬门在多脚本各抄一份。
 - **合并**：按业务键幂等（如单元+内容 sha）原子写入；先快照/备份，记录 merge batch id；冲突进隔离清单待复核，不自动覆盖。
-- **入账**：闭环只经确定性脚本/单一 CLI 写入 canonical 账本（唯一写者，不可手改）；随后负责人 `cluster_task action=report` 带新 northStar/进度/证据。
+- **入账**：闭环只经确定性脚本/单一 CLI 写入 canonical 账本（唯一写者，不可手改）；随后负责人 `cluster_task action=report` 带新 northStars/进度/证据。
 - **验收**：回读账本/合并结果/QA 快照 hash；不以 validate 通过、节点 completed 或单测绿冒充已验收。
 
 ## 6. 状态与单一权威
@@ -70,4 +70,4 @@
 - **gated**：`cluster_task action=start goal="不可逆写入准备" doneWhen="真人签后完成" items=["slice-1"] gates:["high_risk"] boundary:{writeScope:[...]}`（项目最终验收场景用 `project_final`）；`gates` 是数组：`high_risk` 表示开工前须真人批准（不可逆写入等用这个），`project_final` 表示全部工作 verified 后、最终收口前须真人批准；可与 items 同用（gated batch），不可与 schedule/teamId/planId 同用；真人签字前不代签不推进不可逆动作；一次关口批准按审批卡范围生效，不自动覆盖后续越界/新的不可逆动作。
 - **plan**：`cluster_task action=plan teamId="<规划团队>" goal="拆解并给计划" doneWhen="返回可执行计划"`；`plan` 的 `teamId` 是规划团队；回执含 `planId`，复核后用 `cluster_task action=start planId="plan_..."`（只传 planId，不混 teamId/items）；复核后启用是流程建议非额外审批；规划产物如何成为 items 以回执为准；`plan` 可按需带 `boundary`。
 - **claim 回执字段**：`next` 回执含 `taskId/itemId/claimId/outputDir/leaseUntil/leaseMs/boundary/writeScope` 等；输出请写 `outputDir` 下并在 `writeScope` 允许范围；以回执字段为准（路径形态见回执原值）。
-- **report 指标**：过程指标 `{metric:{key,label,value,unit?,evidence}}`；主目标 `{northStar:{label,value,unit?}}`（或项目约定）；不与 `text`/`metric` 混传，回执核对当前值；northStar 推荐总分母完成度。
+- **report 指标**：过程指标 `{metric:{key,label,value,unit?,evidence}}`；主目标 `{northStars:[{label,value,unit?}]}`（1–5 项；旧单值 `{northStar:{...}}` 仅兼容；或项目约定）；不与 `text`/`metric` 混传，回执核对当前值；northStars 推荐总分母完成度。

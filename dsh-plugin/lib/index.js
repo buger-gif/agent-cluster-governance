@@ -1178,7 +1178,7 @@ export function apply(ctx, config = {}, deps = {}) {
 }
 
 /**
- * 宿主定时器唤醒 Owner 根会话时，在第一拍注入「主目标对齐自检」（主目标 goal/doneWhen 与 northStar 进度来自持久项目卡，确定性搬运）。
+ * 宿主定时器唤醒 Owner 根会话时，在第一拍注入「主目标对齐自检」（主目标 goal/doneWhen 与 northStars 进度来自持久项目卡，确定性搬运）。
  * 与 inject 空闲黑洞的区别：宿主 schedule 消息（source.kind==="schedule"）本身已经触发该会话进入新模型回合，
  * 此时 agent.inject 写入 next-step 会在本回合第一个 step 被消费，不会闲置在队列里。
  */
@@ -1232,7 +1232,7 @@ export function buildMapReduceProgressLines(engine, wsIds) {
       campaignLines += 1;
     }
     if (lines.length && hasMapReduce) {
-      lines.push("reduce 时机：若已完成分片（verified/按项目约定的验收）达到阈值或距上次合并超过项目周期（建议约 20～30 分钟），安排一次 reduce：只读 verified 分片输出 → 过项目闭环硬门入账 → report 更新 northStar/项目卡；不要把分片一直堆着不合并。");
+      lines.push("reduce 时机：若已完成分片（verified/按项目约定的验收）达到阈值或距上次合并超过项目周期（建议约 20～30 分钟），安排一次 reduce：只读 verified 分片输出 → 过项目闭环硬门入账 → report 更新 northStars/项目卡；不要把分片一直堆着不合并。");
     }
     if (lines.length) {
       lines.push("时间盒/收口：在跑交办约 20 分钟无新进展或卡 reported_waiting_closeout 时，让 Leader 用 cluster_task action=report kind=completed 带 text/evidence 收口（可带 abandonPendingMembers:true），或 owner stop 释放后补派；不代签真人审批。");
@@ -1262,7 +1262,8 @@ export function maybeInjectObjectiveAlignmentOnScheduleWake({ ctx = null, engine
   try {
     const wm = typeof engine.workMetrics === "function" ? engine.workMetrics() : null;
     const projects = Array.isArray(wm?.projects) ? wm.projects : [];
-    project = projects.find((p) => p && wsIds.has(p.workspaceId) && (p.goal || p.doneWhen || p.northStar)) || null;
+    project = projects.find((p) => p && wsIds.has(p.workspaceId)
+      && (p.goal || p.doneWhen || p.northStar || (Array.isArray(p.northStars) && p.northStars.length))) || null;
   } catch { project = null; }
 
   // goal 解析顺序：项目卡 seed.goal -> 名册该工作区 activeCampaignId 对应主任务的持久 goal/objective（与工作台 activeCampaign 同源）。
@@ -1286,17 +1287,26 @@ export function maybeInjectObjectiveAlignmentOnScheduleWake({ ctx = null, engine
           break;
         }
       }
-    } catch { /* 回退失败不影响 northStar 展示 */ }
+    } catch { /* 回退失败不影响 northStars 展示 */ }
   }
-  const northStarSummaryForGate = project?.northStar || resolvedGoal || resolvedDone;
+  const projectsNorthStars = Array.isArray(project?.northStars)
+    ? project.northStars
+    : (project?.northStar ? [project.northStar] : []);
+  const northStarSummaryForGate = projectsNorthStars.length || project?.northStar || resolvedGoal || resolvedDone;
   if (!northStarSummaryForGate) return false;
 
   const goalText = resolvedGoal ? `${resolvedGoal.slice(0, 300)}${goalSource ? `（来源：${goalSource}）` : ""}` : "（项目卡未填写 goal，请先确认主目标 goal）";
   const doneText = resolvedDone ? resolvedDone.slice(0, 180) : null;
-  let starText = "尚未上报 northStar";
-  if (project?.northStar && typeof project.northStar === "object") {
-    starText = `${project.northStar.label || "northStar"}=${project.northStar.value ?? "未上报"}${project.northStar.unit || ""}`;
-  } else if (typeof project?.northStar === "string" && project.northStar.trim()) starText = project.northStar.trim().slice(0, 120);
+  let starText = "尚未上报 northStars";
+  if (projectsNorthStars.length) {
+    starText = projectsNorthStars.map((star) => {
+      if (star && typeof star === "object") {
+        return `${star.label || star.key || "northStar"}=${star.value ?? "未上报"}${star.unit || ""}`;
+      }
+      return typeof star === "string" ? star.trim() : String(star ?? "");
+    }).filter(Boolean).join("；");
+    if (!starText) starText = "尚未上报 northStars";
+  }
 
   let progressLines = [];
   try { progressLines = buildMapReduceProgressLines(engine, wsIds); } catch { progressLines = []; }
@@ -1304,8 +1314,8 @@ export function maybeInjectObjectiveAlignmentOnScheduleWake({ ctx = null, engine
     "【主目标对齐提醒】本次为定时唤醒。先对照本工作区主目标再执行本轮任务：",
     `主目标：${goalText}`,
     ...(doneText ? [`完成标准：${doneText}`] : []),
-    `当前 northStar：${starText}`,
-    "请核对：本轮拟做的工作是否直接推进上述目标与完成度？若 northStar 填的是过程指标而非目标完成度，请用 cluster_task action=report 更正为主目标进度，过程指标改用 metric 上报。",
+    `当前 northStars：${starText}`,
+    "请核对：本轮拟做的工作是否直接推进上述目标与完成度？若 northStars 填的是过程指标而非目标完成度，请用 cluster_task action=report 更正为主目标进度，过程指标改用 metric 上报。",
     ...(progressLines.length ? ["【当前进度】", ...progressLines] : []),
   ];
   agent.inject({

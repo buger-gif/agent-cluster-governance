@@ -43,7 +43,7 @@
 | `view` | 项目负责人、常驻 Leader、受管 lead 节点、reduce、supervisor、auditor | 看一个任务、claim、证据和下一动作 |
 | `next` | 常驻 Leader | 可选 `taskId/itemId`：领取下一项合格工作 |
 | `complete` | 常驻 Leader | `claimId/result/evidence`：`delivered|blocked|released` |
-| `report` | 项目负责人、常驻 Leader、受管 lead 节点、reduce、supervisor、auditor | 进展、异常、复核结论、项目指标或项目 northStar/funnel |
+| `report` | 项目负责人、常驻 Leader、受管 lead 节点、reduce、supervisor、auditor | 进展、异常、复核结论、项目指标或项目 northStars（兼容旧 northStar 单值）/漏斗 |
 | `stop` | 项目负责人；常驻 Leader 仅本人 claim | `taskId/claimId + reason`，保留断点 |
 | `resume` | 项目负责人 | `taskId`（可选附 `reason` 说明，当前只读取 `taskId`）：恢复本工作区 paused 或非审批类 blocked 任务（真人审批关口不可绕过） |
 
@@ -156,7 +156,7 @@ open → running → delivered → verified
 | --- | --- |
 | 共同短规则 | 真实、授权、证据、独立复核、人类注意力、写边界 |
 | 当前角色卡 | 输入、循环、交付、停止、升级、下一动作 |
-| 当前项目/任务族 | northStar、WorkPlan、指标/漏斗、按需项目 skill |
+| 当前项目/任务族 | northStars（1–5 项，兼容旧 northStar）、WorkPlan、指标/漏斗、按需项目 skill |
 | 当前 claim 与 attempt 增量 | goal、doneWhen、boundary、依赖、当前证据、失败/纠偏 |
 
 完整报告、账本、会话原文、DAG、容量和模型只在主动 view 时读取。next/retry 不注入全 WorkPlan、他队 claim/outputDir/evidence 或旧聊天。同构任务保留 Leader 和稳定任务包以复用缓存。
@@ -192,8 +192,8 @@ open → running → delivered → verified
 ```
 
 - 项目负责人 不逐项问人类，不亲自做最大执行者，不让全队等最慢项。
-- 人类只看自己点名的 northStar、最多三项关键指标和一条漏斗。
-- 项目卡 northStar/漏斗由本项目在岗 primary 项目负责人用 `cluster_task action=report` 的 `northStar`/`funnel` 维护：上岗、接手或目标/范围/阶段变化时，以项目目标与交接事实为依据定义或更新，不猜不编造；无既有种子可首报创建，已有时仅局部合并本次提供字段并保留已有指标与其余种子字段，成功回执给出当前值供核对。其他角色与常驻 Leader 不写；无 primary、跨区、非 primary 或多身份/多卡片歧义拒绝且不保存。
+- 人类只看自己点名的 northStars（1–5 项）、最多三项关键指标和一条漏斗。
+- 项目卡 northStars/漏斗由本项目在岗 primary 项目负责人用 `cluster_task action=report` 的 `northStars`（兼容旧 `northStar` 单值别名）/`funnel` 维护：上岗、接手或目标/范围/阶段变化时，以项目目标与交接事实为依据定义或更新，不猜不编造；无既有种子可首报创建，已有时仅局部合并本次提供字段并保留已有指标与其余种子字段，成功回执给出当前值供核对。`northStars` 为 1–5 项（6 项以上或空数组拒绝），整组替换；旧 `northStar` 写入在已有 2–5 项时拒绝；`outcomeMetrics` 不自动升格，仍最多 3 项；读取投影可派生 `northStar` 首项给旧读端，不落盘。其他角色与常驻 Leader 不写；无 primary、跨区、非 primary 或多身份/多卡片歧义拒绝且不保存。
 - 项目指标由同一在岗 primary 写入；`view` 只读当前工作区最多三项，写侧按同一工作区别名严格校验。写侧同时带 `workspaceId` 与 `workspacePath` 时，两个锚点必须分别解析到同一 canonical 工作区；任一未知/歧义、两锚点不一致或解析后仍冲突，一律 409/422 拒绝且不落盘，不用别名连通分量并集桥接；单个锚点保留合法别名解析。`complete` 的证据要求按结果区分：`delivered` 必带 evidence，`blocked` 必须给非空 summary，`released` 不需 evidence 但保留回执/原因。
 - 示例：样本验证数，以及候选 → probe_request → probe_outcome → confirmed 的各层数量。
 - 工作、团队、报告、证据列表默认收起；无 decision/P0 时零主动推送、零逐项验收、零团队聊天转发。

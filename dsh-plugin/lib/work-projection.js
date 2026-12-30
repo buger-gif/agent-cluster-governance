@@ -21,7 +21,7 @@
  *
  * ProjectCard:
  *   { id, workspaceId, workspacePath, name, goal, doneWhen, owner, stage,
- *     northStar, outcomeMetrics (<=3), funnel, finalResult, humanDecisions,
+ *     northStars (1..5), northStar (派生首项，兼容旧读端), outcomeMetrics (<=3), funnel, finalResult, humanDecisions,
  *     activeWork, allWork, latestEvidence, counts, teams, nextAction, updatedAt }
  *
  * 0045 收口口径：verified = 独立复核通过的小项，已经完成并解锁下游；不是 accepted。
@@ -959,6 +959,16 @@ function normalizeNorthStar(raw) {
   };
 }
 
+/** 项目卡主目标：canonical 为 1..5 项数组；旧 northStar 单值（字符串/对象）读取时迁移为 1 项。 */
+function normalizeNorthStars(raw, legacy) {
+  const source = raw !== undefined ? raw : legacy;
+  if (Array.isArray(source)) {
+    return source.map(normalizeNorthStar).filter(Boolean).slice(0, 5);
+  }
+  const one = normalizeNorthStar(source);
+  return one ? [one] : [];
+}
+
 function normalizeFunnel(raw) {
   const top = isObj(raw) ? raw : {};
   const rawStages = Array.isArray(raw) ? raw : arr(top.stages || top.layers || top.steps || top.items);
@@ -1027,6 +1037,7 @@ function normalizeFinalResult(raw, ctx) {
 export function normalizeProjectSeed(raw, ctx) {
   const p = isObj(raw) ? raw : {};
   const workspaceId = str(p.workspaceId || p.id || p.key, 300);
+  const legacyNorthStar = p.northStar !== undefined ? p.northStar : p.north_star;
   return {
     workspaceId,
     workspacePath: str(p.workspacePath || p.path, 500),
@@ -1035,7 +1046,7 @@ export function normalizeProjectSeed(raw, ctx) {
     doneWhen: str(p.doneWhen, 2000),
     owner: isObj(p.owner) ? p.owner : null,
     stage: str(p.stage, 40),
-    northStar: normalizeNorthStar(p.northStar || p.north_star),
+    northStars: normalizeNorthStars(p.northStars, legacyNorthStar),
     outcomeMetrics: arr(p.outcomeMetrics || p.outcome_metrics).map(normalizeMetric).filter(Boolean).slice(0, 3),
     funnel: normalizeFunnel(p.funnel),
     finalResult: normalizeFinalResult(p.finalResult || p.final_result, ctx),
@@ -1206,6 +1217,8 @@ export function buildWorkProjection(input = {}) {
         doneWhen: seed.doneWhen || null,
         owner: seed.owner || null,
         stage: seed.stage || null,
+        northStars: [],
+        // 只读派生首项，兼容旧读端；持久化只写 canonical northStars。
         northStar: null,
         outcomeMetrics: [],
         funnel: null,
@@ -1229,7 +1242,8 @@ export function buildWorkProjection(input = {}) {
     if (seed.stage && !p.stage) p.stage = seed.stage;
     if (seed.workspacePath && !p.workspacePath) p.workspacePath = normalizeWorkspaceIdentityKey(seed.workspacePath);
     if (!p.workspacePath && wsRecord && wsRecord.path) p.workspacePath = wsRecord.path;
-    if (seed.northStar && !p.northStar) p.northStar = seed.northStar;
+    if (arr(seed.northStars).length && !p.northStars.length) p.northStars = seed.northStars.slice(0, 5);
+    p.northStar = p.northStars[0] || null; // 只读派生，不写盘
     if (arr(seed.outcomeMetrics).length && !p.outcomeMetrics.length) p.outcomeMetrics = seed.outcomeMetrics.slice(0, 3);
     if (seed.funnel && !p.funnel) p.funnel = seed.funnel;
     if (seed.finalResult && !p.finalResult) p.finalResult = seed.finalResult;

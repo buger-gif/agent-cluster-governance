@@ -101,7 +101,7 @@ test("Owner 窄 schema 实测 ≤6500、契约写到同一实测值；projectOwn
   const owner = narrowTaskParameters(base.parameters, ROLE_RULES.projectOwner.task, "projectOwner");
   assert.equal(JSON.stringify(owner).length, measured, "测试实算值与卫生检查覆盖值一致");
   assert.match(owner.properties.taskId.description, /report 文字汇报必填/);
-  assert.match(owner.properties.taskId.description, /report metric\/northStar\/funnel 不用传/);
+  assert.match(owner.properties.taskId.description, /report metric\/northStars\/northStar\/funnel 不用传/);
   assert.match(owner.properties.taskId.description, /view\/stop/);
 
   assert.ok(CONTRACT_V4.includes(`${measured}/6500`), `契约 v4 应记录当前 Owner 窄 schema ${measured}/6500`);
@@ -155,12 +155,12 @@ test("SKILL / mapreduce / lead 的规则引用与 northStar 口径：reduce 只�
   assert.doesNotMatch(SKILL, /加载 skill/, "SKILL 不再让子代理解读/加载 skill");
   assert.ok(SKILL.includes("派单任务书写规则要点，或给工作区规则文件的路径"));
   assert.match(SKILL, /reduce 只读 verified 结果执行硬门\/去重\/原子合并\/入账并交回证据/);
-  assert.ok(SKILL.includes("`report northStar` 只由本项目在岗 primary 项目负责人写"));
-  assert.doesNotMatch(SKILL, /reduce[^\n]*→\s*`report northStar`/, "不得再要求 reduce 写 northStar");
+  assert.ok(SKILL.includes("`report northStars` 只由本项目在岗 primary 项目负责人写"));
+  assert.doesNotMatch(SKILL, /reduce[^\n]*→\s*`report northStars`/, "不得再要求 reduce 写 northStars");
 
   assert.doesNotMatch(MAPREDUCE, /加载 skill/);
   assert.ok(MAPREDUCE.includes("任务书直接写规则要点，或给工作区规则文件路径"));
-  assert.doesNotMatch(MAPREDUCE, /reduce[^\n]*`report northStar`/);
+  assert.doesNotMatch(MAPREDUCE, /reduce[^\n]*`report northStars`/);
 
   assert.doesNotMatch(SKILL_AUTHORING, /加载 skill/);
   assert.ok(SKILL_AUTHORING.includes("工作区规则文件路径"));

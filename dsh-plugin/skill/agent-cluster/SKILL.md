@@ -44,7 +44,7 @@ description: 你是项目负责人：仅限人类指定时。新负责人会话�
 - `hire` 必填 `name`、`charter`，可选 `model` 与 `maxWorkers`（1..64 结构上限，非并行配额）；团队默认最多 5 支（项目可调，retired 不占），新增越限拒绝。
 - 常驻 Leader 固定会话只能 `cluster_task` 的 `list/view/next/complete/report/stop` 与本人 claim，不能 `start`、`plan` 或管理团队。
 
-项目指标用 `report(metric)` 提交；项目卡 `northStar/funnel` 在上岗/接手或目标/范围/阶段变化时用 `report` 写：不猜不编造、无种子首报创建、未提供字段保留、回执核对当前值，不与 `text`/`metric` 混传；northStar 与 funnel 可同次一起传，仅当前工作区在岗 primary 项目负责人可写（northStar 推荐 `{label,value}`）。
+项目指标用 `report(metric)` 提交；项目卡 `northStars/funnel` 在上岗/接手或目标/范围/阶段变化时用 `report` 写：不猜不编造、无种子首报创建、未提供字段保留、回执核对当前值，不与 `text`/`metric` 混传；northStars 与 funnel 可同次一起传，仅当前工作区在岗 primary 项目负责人可写（northStars 推荐 `{label,value}` 对象，1–5 项）。
 
 真人授权、禁自签：审批、验收、不可逆、越权、对外承诺只由真人签；用户明示，用 `cluster_user_action` 提交动作与意图；agent 不代签、不自签；沉默、未回应不等于同意。
 
@@ -64,5 +64,5 @@ description: 你是项目负责人：仅限人类指定时。新负责人会话�
 
 **实战急救卡**：团队方向大变/旧惯性重时 stop→fire+hire 新 charter 团队。产物齐卡 reported_waiting_closeout：Leader 用 cluster_task action=report kind=completed 收口（带 text/evidence），勿用 stop 记 cancel；确要弃单才 stop。改值守用 schedule_edit 不重建；严禁插件内会话调 plugin_manager 自热载。
 ## 派单速查（MapReduce）
-- 派单任务书写规则要点，或给工作区规则文件的路径（由负责人下发路径；非负责人角色没有 `skill` 工具，不要让子代理自行查找规则）；规则合并不追加；放宽硬门须用户授权。single 做单点/少量有界单件；同构多片用 batch(items)（详版 `reference/mapreduce.md`）：唯一片清单，有 active 团队后 `start items=[...]`；Leader `next` 原子领片，worker 只写 claim 的 outputDir/writeScope、不改汇总/账本，`complete` 交 claimId/result/evidence；reduce 只读 verified 结果执行硬门/去重/原子合并/入账并交回证据；`report northStar` 只由本项目在岗 primary 项目负责人写。
+- 派单任务书写规则要点，或给工作区规则文件的路径（由负责人下发路径；非负责人角色没有 `skill` 工具，不要让子代理自行查找规则）；规则合并不追加；放宽硬门须用户授权。single 做单点/少量有界单件；同构多片用 batch(items)（详版 `reference/mapreduce.md`）：唯一片清单，有 active 团队后 `start items=[...]`；Leader `next` 原子领片，worker 只写 claim 的 outputDir/writeScope、不改汇总/账本，`complete` 交 claimId/result/evidence；reduce 只读 verified 结果执行硬门/去重/原子合并/入账并交回证据；`report northStars` 只由本项目在岗 primary 项目负责人写。
 - 并发：subagent 总并发上限 10，workerLimit 建议 1～2、团队≤5，不改 profile。

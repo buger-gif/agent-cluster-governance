@@ -252,7 +252,7 @@ test("active 项目负责人 get the always-on management baseline as a required
     "verified 才使小项完成并解锁下游",
     "accepted 只用于项目/阶段最终结果或明确真人关口",
     "常驻团队只用 `cluster_team` 的 hire/list/resize/fire",
-    "项目卡 northStar/funnel：上岗、接手或目标/范围/阶段变化时",
+    "项目卡 northStars/funnel：上岗、接手或目标/范围/阶段变化时",
     "无既有种子首报创建，未提供字段保留",
     "成功回执给出当前值供核对",
     "仅当前工作区在岗 primary 项目负责人可写，其他角色与常驻 Leader 不写",

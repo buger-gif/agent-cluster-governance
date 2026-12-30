@@ -279,7 +279,7 @@ function viewAlignmentLines(card, projCard) {
     card.doneWhen ? `任务卡完成标准 doneWhen：${card.doneWhen}` : null,
     `项目卡主目标 goal（定时唤醒自检以此为准；与上方任务卡自身 goal 不同则以项目卡主目标为准）：${pGoal || "（尚未设置持久项目卡 goal；在岗 primary 可用 cluster_task action=report 传 projectGoal={goal,doneWhen} 更新）"}`,
     pDone ? `项目卡主目标 doneWhen：${pDone}` : null,
-    "目标对齐提示：northStar 应填主目标总分母完成度（如已闭环 X/总分母 N），漏洞数/检出数等过程指标请用 metric；派单前核对当前派单服务的是项目卡主目标而非旧任务卡文案。",
+    "目标对齐提示：northStars（1..5 项）应填主目标总分母完成度（如已闭环 X/总分母 N），漏洞数/检出数等过程指标请用 metric；派单前核对当前派单服务的是项目卡主目标而非旧任务卡文案。",
   ].filter(Boolean).join("\n");
 }
 

@@ -1089,7 +1089,7 @@ export function checkSkillHygiene(input = {}) {
     { code: "SEMANTIC_DELIVERED_NOT_ACCEPTED", re: /`delivered` 只是待独立复核，不等于 accepted/, message: "SKILL 现行正文须写明 delivered 只是待独立复核而非 accepted" },
     { code: "SEMANTIC_PLAN_START", re: /`plan → start\(planId\)`[^\n]*`plan`[^\n]{0,8}交给?(?:项目内)?规划团队，复核后启用/, message: "SKILL 现行正文缺复杂工作 plan → 复核 → start(planId) 入口" },
     { code: "SEMANTIC_METRIC_REPORT", re: /项目指标用 `report\(metric\)` 提交[\s\S]{0,240}?仅当前工作区在岗 primary(?: 项目负责人)?\s*可写/, message: "SKILL 现行正文缺 report(metric) 项目指标提交入口与仅当前工作区在岗 primary 项目负责人可写" },
-    { code: "SEMANTIC_PROJECT_CARD_FIRST_REPORT", re: /项目卡 `northStar\/funnel`[^\n]{0,30}上岗\/接手或目标\/范围\/阶段变化时[^\n]{0,16}`report` 写[\s\S]{0,20}?不猜不编造[\s\S]{0,40}?无种子首报创建[\s\S]{0,40}?未提供字段保留[\s\S]{0,40}?回执核对当前值[\s\S]{0,60}?仅当前工作区在岗 primary(?: 项目负责人)?\s*可写/, message: "SKILL 现行正文缺可执行的项目卡规则：上岗/接手或变化时用 report 定义或更新、不猜不编造、无种子首报创建、未提供字段保留、回执核对当前值、仅当前工作区在岗 primary 可写" },
+    { code: "SEMANTIC_PROJECT_CARD_FIRST_REPORT", re: /项目卡 `northStars\/funnel`[^\n]{0,30}上岗\/接手或目标\/范围\/阶段变化时[^\n]{0,16}`report` 写[\s\S]{0,20}?不猜不编造[\s\S]{0,40}?无种子首报创建[\s\S]{0,40}?未提供字段保留[\s\S]{0,40}?回执核对当前值[\s\S]{0,60}?仅当前工作区在岗 primary(?: 项目负责人)?\s*可写/, message: "SKILL 现行正文缺可执行的项目卡规则：上岗/接手或变化时用 report 定义或更新、不猜不编造、无种子首报创建、未提供字段保留、回执核对当前值、仅当前工作区在岗 primary 可写" },
     { code: "SEMANTIC_EXECUTION_ENTITIES", re: /执行实体只有\s*`session`\s*和\s*`subagent`/, message: "SKILL 现行正文缺执行实体只有 session 和 subagent" },
     { code: "SEMANTIC_OWNER_IS_ROLE", re: /owner 是角色，不是某个 session/, message: "SKILL 现行正文须写明 owner 是角色不是某个 session/attempt" },
     { code: "SEMANTIC_ATTEMPT_CONTINUES_SAME_TASK", re: /(?:换 attempt 或会话|新 attempt\/session)[^\n]{0,10}接续同一(?:个)? task id/, message: "SKILL 现行正文缺「换 attempt/会话接续同一个 task id」" },

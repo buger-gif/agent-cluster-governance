@@ -115,11 +115,18 @@ const PROJECT_FUNNEL_STAGE_SCHEMA = {
   ],
 };
 
+const PROJECT_NORTH_STAR_ITEM_SCHEMA = {
+  oneOf: [
+    { type: "string" },
+    { type: "object", additionalProperties: false, properties: PROJECT_CARD_FIELD_SCHEMA },
+  ],
+};
+
 const TASK_PARAMETERS = {
   type: "object",
   additionalProperties: false,
   properties: {
-    action: { type: "string", enum: [...TASK_ACTIONS], description: "plan=把项目规划交给规划团队（仅项目负责人）；start=交办（缺省），也可只传 planId 启用已登记 WorkPlan；list=列出本工作区任务（可选 status 过滤，缺省未终态）；view=查看一个任务，或只传 teamId 查看团队紧凑摘要与分页汇报；next=领取下一项；complete=交割一项；report=团队汇报、项目指标或项目 northStar/funnel（northStar/funnel 仅本项目在岗 primary 项目负责人，首次可创建）；stop=停止任务或本人 claim；resume=恢复本工作区暂停或非审批类阻断任务（不含真人审批关口）" },
+    action: { type: "string", enum: [...TASK_ACTIONS], description: "plan=把项目规划交给规划团队（仅项目负责人）；start=交办（缺省），也可只传 planId 启用已登记 WorkPlan；list=列出本工作区任务（可选 status 过滤，缺省未终态）；view=查看一个任务，或只传 teamId 查看团队紧凑摘要与分页汇报；next=领取下一项；complete=交割一项；report=团队汇报、项目指标或项目 northStars/northStar/funnel（项目卡仅本项目在岗 primary 项目负责人，首次可创建）；stop=停止任务或本人 claim；resume=恢复本工作区暂停或非审批类阻断任务（不含真人审批关口）" },
     goal: { type: "string", description: "要什么结果（plan/start 必填；自然语言）" },
     doneWhen: { type: "string", description: "怎么算完成、如何核对（plan/start 必填）" },
     model: { type: "string", description: "可选：start 普通 single/batch 的执行模型，或 teamId 交办的本轮成员模型（\"provider/model\"）；plan/planId/schedule 不支持" },
@@ -185,16 +192,21 @@ const TASK_PARAMETERS = {
     },
     projectGoal: {
       type: "object", additionalProperties: false,
-      description: "report 更新持久项目卡主目标（仅在岗 primary；写 seed.goal/doneWhen，保留已有 northStar/metric，定时自检以此为准）",
+      description: "report 更新持久项目卡主目标（仅在岗 primary；写 seed.goal/doneWhen，保留已有 northStars/metric，定时自检以此为准）",
       properties: { goal: { type: "string", description: "主目标原文（1..2000字）" }, doneWhen: { type: "string", description: "可选完成标准（1..2000字）" } },
       required: ["goal"],
     },
     northStar: {
-      description: "report 的主目标进度 northStar（仅在岗 primary 负责人）：{label,value,unit?}，label 写主目标分母名、value 写主目标完成度（如已闭环应用数），勿拿漏洞数等过程指标冒充 northStar（过程指标用 metric）。可单独或与 funnel 同传，未给字段不清空；不与 metric/text 混传。",
+      description: "report 的主目标进度旧单值别名（仅在岗 primary 负责人；与 northStars 同义但只写 1 项）：{label,value,unit?}，label 写主目标分母名、value 写主目标完成度（如已闭环应用数），勿拿漏洞数等过程指标冒充 northStars（过程指标用 metric）。可与 funnel 同传，未给字段不清空；不与 northStars 同传，不与 metric/text 混传；已有 2–5 项时旧单字段写入会被拒绝。",
       oneOf: [
         { type: "string" },
         { type: "object", additionalProperties: false, properties: PROJECT_CARD_FIELD_SCHEMA },
       ],
+    },
+    northStars: {
+      description: "report 的主目标进度 northStars（仅在岗 primary 负责人）：1..5 项数组，每项为字符串或 {label,value,unit?}；label 写主目标分母名、value 写主目标完成度（如已闭环应用数），勿拿漏洞数等过程指标冒充（过程指标用 metric）。整组替换本字段，未给字段不清空；不能为空数组，不能与旧 northStar 同传，不与 metric/text 混传。",
+      type: "array",
+      items: PROJECT_NORTH_STAR_ITEM_SCHEMA,
     },
     funnel: {
       description: "report 的项目 funnel（仅本项目在岗 primary 项目负责人）：1..12 层数组或 {title,asOf,evidence,stages:[{key,label,value,unit,asOf,evidence}]}；stage.value 可为 string/number/null；无既有项目种子时可首次创建，之后可单独仅更新本字段，未给的种子字段与已有指标不清空；不能同次混传 metric/text/team 汇报。",
@@ -230,7 +242,7 @@ const TASK_PARAMETERS = {
     metric: {
       type: "object",
       additionalProperties: false,
-      description: "report 的项目过程指标载荷（在岗 primary 负责人提交，如漏洞数/检出数等非主目标分母完成度的指标，主目标完成度请放 northStar）：最多三项 outcomeMetrics 同 key 更新；仅存取展示不推断",
+      description: "report 的项目过程指标载荷（在岗 primary 负责人提交，如漏洞数/检出数等非主目标分母完成度的指标，主目标完成度请放 northStars）：最多三项 outcomeMetrics 同 key 更新；仅存取展示不推断",
       properties: {
         key: { type: "string" }, label: { type: "string" },
         value: { oneOf: [{ type: "string" }, { type: "number" }] },

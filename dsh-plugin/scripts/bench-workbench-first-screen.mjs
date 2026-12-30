@@ -41,7 +41,7 @@ const LEAN_TOP_FORBIDDEN = [
 const LEAN_WB_REQUIRED = ["version", "generatedAt", "projects", "counts", "sources"];
 const LEAN_WB_FORBIDDEN = ["workCards", "tasks"];
 const SUMMARY_PROJECT_REQUIRED = [
-  "id", "name", "summary", "owner", "northStar", "stage", "goal", "funnel", "outcomeMetrics",
+  "id", "name", "summary", "owner", "northStars", "northStar", "stage", "goal", "funnel", "outcomeMetrics",
 ];
 const SUMMARY_PROJECT_FORBIDDEN = [
   "allWork", "activeWork", "activeWorkCount", "allWorkCount", "humanDecisions", "teams", "counts",
@@ -153,6 +153,7 @@ function inspectLeanProjection(checks, wb, { summaryProject }) {
         if (project.summary !== true) badTypes.push(label + ":summary");
         if (typeof project.id !== "string" || !project.id) badTypes.push(label + ":id");
         if (project.owner !== null && !isPlainObject(project.owner)) badTypes.push(label + ":owner");
+        if (!Array.isArray(project.northStars) || project.northStars.length > 5) badTypes.push(label + ":northStars");
         if (project.northStar !== null && !isPlainObject(project.northStar)) badTypes.push(label + ":northStar");
         if (project.stage !== null && typeof project.stage !== "string") badTypes.push(label + ":stage");
         if (project.goal !== null && typeof project.goal !== "string") badTypes.push(label + ":goal");
@@ -495,6 +496,7 @@ export async function selfTest() {
     id, workspaceId: "ws-1", workspacePath: "/proj/a", name, summary: true,
     goal: "让试点业务达标", stage: null,
     owner: { kind: "session", id: "s-owner", name: "负责人甲", state: "active" },
+    northStars: [{ key: "confirmed", label: "样本验证数", value: 17, unit: "个", asOf: null, evidence: null }],
     northStar: { key: "confirmed", label: "样本验证数", value: 17, unit: "个", asOf: null, evidence: null },
     outcomeMetrics: [{ key: "samples", label: "已交付样本", value: 12, unit: "份", asOf: null, evidence: null }],
     funnel: { title: "验证漏斗", asOf: null, stages: [{ key: "candidate", label: "候选", value: 12 }] },

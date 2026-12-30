@@ -32,7 +32,7 @@ function makeBaseTaskParameters() {
     "goal", "doneWhen", "model", "boundary", "teamId", "planId", "items", "schedule", "gates",
     "workspaceId", "objective", "reason", "writeScope", "expiresAt", "sponsor",
     "taskId", "claimId", "itemId", "result", "summary", "evidence", "changedFiles",
-    "kind", "text", "metric", "key", "label", "value", "unit", "asOf", "northStar", "funnel", "limit", "sinceSeq",
+    "kind", "text", "metric", "key", "label", "value", "unit", "asOf", "northStar", "northStars", "funnel", "limit", "sinceSeq",
   ]) {
     props[p] = { type: "string" };
   }

@@ -94,7 +94,7 @@ test("0040: 公开五工具与内部定义 description 覆盖来自真实定义�
   assert.equal(peerEntries.filter((entry) => entry.kind === "parameter").length, 12);
   assert.ok(peerEntries.some((entry) => entry.file === "lib/peer-comm.js#cluster_peer_send.parameters.properties.toLeadId.description"));
   const publicParamCount = publicEntries.filter((entry) => entry.kind === "parameter").length;
-  assert.equal(publicParamCount, 96, "5 个真实公开工具的嵌套参数 description 计数（含 boundary.permission、include_team_assignments、schedule timing 与 northStar/funnel）");
+  assert.equal(publicParamCount, 97, "5 个真实公开工具的嵌套参数 description 计数（含 boundary.permission、include_team_assignments、schedule timing 与 northStars/northStar/funnel）");
   assert.equal(publicEntries.length, publicParamCount + 5, "公开 description 总数 = 5 个顶层 + 全部嵌套参数 description");
   assert.equal(publicEntries.filter((entry) => entry.kind === "parameter").length, publicParamCount);
   assert.ok(publicEntries.some((entry) => entry.file === "lib/public-surface.js#cluster_team.parameters.properties.maxWorkers.description"));

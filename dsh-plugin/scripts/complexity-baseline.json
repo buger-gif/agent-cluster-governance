@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-29T06:20:32.183Z",
+  "generatedAt": "2026-12-30T06:56:31.597Z",
   "limits": {
     "functionCC": 25,
     "functionLines": 120,
@@ -24,12 +24,14 @@
     "lib/duty.js": 953,
     "lib/economy.js": 88,
     "lib/engine-attempt-helpers.js": 88,
-    "lib/engine-attempt-outcome.js": 683,
+    "lib/engine-attempt-outcome.js": 682,
     "lib/engine-attempt.js": 359,
-    "lib/engine.js": 20404,
+    "lib/engine-reconcile-wait.js": 136,
+    "lib/engine.js": 20380,
     "lib/evidence-path.js": 80,
     "lib/host-results.js": 19,
-    "lib/index.js": 1528,
+    "lib/human-wait.js": 104,
+    "lib/index.js": 1344,
     "lib/ledger.js": 604,
     "lib/legacy-owner-compat.js": 247,
     "lib/manuals.js": 806,
@@ -39,7 +41,13 @@
     "lib/native-subagents.js": 712,
     "lib/node-surface.js": 906,
     "lib/occupancy-delivery.js": 28,
-    "lib/occupancy.js": 308,
+    "lib/occupancy-prompt.js": 22,
+    "lib/occupancy-time.js": 22,
+    "lib/occupancy.js": 301,
+    "lib/owner-behavior.js": 139,
+    "lib/owner-progress.js": 220,
+    "lib/owner-reminder-events.js": 71,
+    "lib/owner-reminder.js": 215,
     "lib/peer-comm-messages.js": 15,
     "lib/peer-comm.js": 1243,
     "lib/persistent-teams.js": 1081,
@@ -51,26 +59,29 @@
     "lib/planner-units.js": 210,
     "lib/planner.js": 585,
     "lib/presets.js": 292,
-    "lib/project-owner-conversation.js": 577,
+    "lib/project-owner-conversation.js": 721,
     "lib/project-owner-first-entry.js": 650,
     "lib/project-owner-goal-surface.js": 752,
     "lib/project-owner-registry.js": 1104,
     "lib/project-parallelism.js": 221,
-    "lib/public-surface.js": 237,
+    "lib/public-surface.js": 243,
     "lib/public-tool-keepalive.js": 356,
     "lib/queue-closeout.js": 172,
     "lib/result-prompt-contract.js": 58,
     "lib/revisions.js": 666,
     "lib/role-rules.js": 86,
-    "lib/role-surface.js": 1660,
-    "lib/role-tool-descriptions.js": 109,
+    "lib/role-surface.js": 1658,
+    "lib/role-tool-descriptions.js": 112,
     "lib/role-tool-profile.js": 166,
     "lib/runner-subagent-activation.js": 58,
     "lib/runner.js": 4953,
-    "lib/runtime-info.js": 162,
+    "lib/runtime-info.js": 129,
     "lib/server.js": 3223,
-    "lib/session-wake.js": 38,
-    "lib/standing-rules-store.js": 184,
+    "lib/session-wake.js": 37,
+    "lib/skill-install.js": 425,
+    "lib/skill-status.js": 83,
+    "lib/standing-rules-context.js": 147,
+    "lib/standing-rules-store.js": 183,
     "lib/standing-rules.js": 69,
     "lib/state-row.js": 89,
     "lib/state-view.js": 733,
@@ -85,29 +96,30 @@
     "lib/temp-workspace-session.js": 1152,
     "lib/tools-common.js": 573,
     "lib/tools-entry.js": 324,
+    "lib/tools-pool-notify.js": 45,
     "lib/tools-render.js": 404,
     "lib/tools-runtime.js": 71,
-    "lib/tools-schemas.js": 353,
+    "lib/tools-schemas.js": 365,
     "lib/tools-task-actions.js": 582,
     "lib/tools-task-dispatch.js": 106,
     "lib/tools-task-helpers.js": 342,
-    "lib/tools-task-report.js": 293,
-    "lib/tools-task-reports.js": 734,
-    "lib/tools-task-start.js": 391,
+    "lib/tools-task-report.js": 294,
+    "lib/tools-task-reports.js": 789,
+    "lib/tools-task-start.js": 372,
     "lib/tools-task-view.js": 528,
     "lib/tools-team.js": 314,
     "lib/tools-work-runtime.js": 353,
     "lib/tools.js": 50,
     "lib/ui-hidden.js": 138,
-    "lib/values-core.js": 191,
+    "lib/values-core.js": 190,
     "lib/values-store.js": 237,
-    "lib/work-projection.js": 1578,
+    "lib/work-projection.js": 1592,
     "lib/work-queue.js": 1621,
-    "lib/workbench-overview.js": 265,
+    "lib/workbench-overview.js": 269,
     "lib/workspace-path.js": 104,
     "lib/workspace-tools.js": 514,
-    "web/panel-model.js": 4797,
-    "web/panel.js": 16809
+    "web/panel-model.js": 4806,
+    "web/panel.js": 16825
   },
   "functions": {
     "lib/server.js::route": {
@@ -120,7 +132,7 @@
     },
     "lib/work-projection.js::buildWorkProjection": {
       "cc": 177,
-      "lines": 375
+      "lines": 378
     },
     "lib/team-ledger.js::buildTeamLedger": {
       "cc": 175,
@@ -190,10 +202,6 @@
       "cc": 79,
       "lines": 155
     },
-    "lib/engine.js::notifyStagnantObjectiveMetrics": {
-      "cc": 79,
-      "lines": 96
-    },
     "lib/presets.js::expandPreset": {
       "cc": 77,
       "lines": 169
@@ -207,28 +215,32 @@
       "lines": 203
     },
     "lib/engine.js::_admitTeamHire": {
-      "cc": 75,
+      "cc": 74,
       "lines": 192
     },
     "web/panel.js::renderBudgetSection": {
       "cc": 74,
       "lines": 115
     },
-    "lib/index.js::maybeInjectObjectiveAlignmentOnScheduleWake": {
-      "cc": 74,
-      "lines": 75
-    },
-    "lib/engine.js::answerQuestion": {
-      "cc": 73,
-      "lines": 214
-    },
     "lib/engine.js::handleProjectOwnerInbound": {
       "cc": 72,
       "lines": 172
     },
+    "lib/engine.js::notifyStagnantObjectiveMetrics": {
+      "cc": 72,
+      "lines": 93
+    },
+    "lib/index.js::maybeInjectObjectiveAlignmentOnScheduleWake": {
+      "cc": 72,
+      "lines": 85
+    },
     "web/panel.js::renderOverview": {
       "cc": 71,
       "lines": 224
+    },
+    "lib/engine.js::answerQuestion": {
+      "cc": 71,
+      "lines": 210
     },
     "lib/runner.js::retireAttempt": {
       "cc": 71,
@@ -309,10 +321,6 @@
     "lib/runner.js::executeUnlocked": {
       "cc": 60,
       "lines": 218
-    },
-    "lib/engine.js::reconcile": {
-      "cc": 59,
-      "lines": 250
     },
     "web/panel.js::renderDetailHead": {
       "cc": 59,
@@ -426,10 +434,6 @@
       "cc": 51,
       "lines": 70
     },
-    "lib/engine.js::approve": {
-      "cc": 50,
-      "lines": 151
-    },
     "web/panel-model.js::projectOwnerOrgView": {
       "cc": 50,
       "lines": 139
@@ -449,6 +453,10 @@
     "web/panel.js::mountDock": {
       "cc": 50,
       "lines": 68
+    },
+    "lib/engine.js::reconcile": {
+      "cc": 49,
+      "lines": 191
     },
     "lib/attach.js::validateAttachRequest": {
       "cc": 49,
@@ -510,9 +518,17 @@
       "cc": 47,
       "lines": 71
     },
+    "lib/work-projection.js::ensureProject": {
+      "cc": 47,
+      "lines": 53
+    },
     "web/panel-model.js::deskFlatCampaign": {
       "cc": 47,
       "lines": 19
+    },
+    "lib/engine.js::approve": {
+      "cc": 46,
+      "lines": 145
     },
     "lib/native-subagents.js::reconcileRoot": {
       "cc": 46,
@@ -525,10 +541,6 @@
     "lib/work-projection.js::projectLegacyCard": {
       "cc": 46,
       "lines": 56
-    },
-    "lib/work-projection.js::ensureProject": {
-      "cc": 46,
-      "lines": 50
     },
     "lib/workspace-tools.js::execute#2": {
       "cc": 45,
@@ -569,10 +581,6 @@
     "lib/team-ledger.js::renderTeamLedger": {
       "cc": 44,
       "lines": 52
-    },
-    "web/panel.js::renderRuntimeInfoPanel": {
-      "cc": 44,
-      "lines": 44
     },
     "lib/task-entry.js::gapsFor": {
       "cc": 44,
@@ -662,6 +670,10 @@
       "cc": 39,
       "lines": 87
     },
+    "lib/engine.js::saveProjectSeed": {
+      "cc": 39,
+      "lines": 83
+    },
     "web/panel-model.js::wbWorkCard": {
       "cc": 39,
       "lines": 78
@@ -673,10 +685,6 @@
     "web/panel.js::onRouteEnter": {
       "cc": 39,
       "lines": 56
-    },
-    "lib/engine.js::notifyIdleUnfinishedOwners": {
-      "cc": 39,
-      "lines": 54
     },
     "web/panel-model.js::buildPanelHash": {
       "cc": 39,
@@ -698,10 +706,6 @@
       "cc": 38,
       "lines": 103
     },
-    "lib/project-owner-goal-surface.js::install": {
-      "cc": 38,
-      "lines": 100
-    },
     "lib/work-queue.js::workQueueStop": {
       "cc": 38,
       "lines": 78
@@ -717,10 +721,6 @@
     "lib/task-entry.js::evidencePointers": {
       "cc": 38,
       "lines": 35
-    },
-    "lib/engine.js::step": {
-      "cc": 37,
-      "lines": 118
     },
     "lib/project-owner-first-entry.js::inspectEligibility": {
       "cc": 37,
@@ -794,6 +794,10 @@
       "cc": 34,
       "lines": 116
     },
+    "lib/project-owner-goal-surface.js::install": {
+      "cc": 34,
+      "lines": 91
+    },
     "lib/persistent-teams.js::normalizeAssignmentState": {
       "cc": 34,
       "lines": 78
@@ -818,6 +822,10 @@
       "cc": 33,
       "lines": 117
     },
+    "lib/engine.js::step": {
+      "cc": 33,
+      "lines": 102
+    },
     "web/panel.js::<anonymous>#100": {
       "cc": 33,
       "lines": 96
@@ -841,10 +849,6 @@
     "lib/artifacts.js::checkArtifactPath": {
       "cc": 32,
       "lines": 116
-    },
-    "lib/index.js::installSkill": {
-      "cc": 32,
-      "lines": 93
     },
     "web/panel.js::submitConstraintForm": {
       "cc": 32,
@@ -874,6 +878,10 @@
       "cc": 32,
       "lines": 41
     },
+    "web/panel.js::renderRuntimeInfoPanel": {
+      "cc": 32,
+      "lines": 32
+    },
     "lib/messages.js::validateEnvelope": {
       "cc": 31,
       "lines": 92
@@ -885,10 +893,6 @@
     "lib/work-queue.js::applyWorkPlan": {
       "cc": 31,
       "lines": 53
-    },
-    "lib/engine.js::recordOwnerToolCallBehavior": {
-      "cc": 31,
-      "lines": 52
     },
     "lib/engine.js::applyTaskEntryIntent": {
       "cc": 31,
@@ -966,6 +970,10 @@
       "cc": 29,
       "lines": 143
     },
+    "web/panel-model.js::wbProject": {
+      "cc": 29,
+      "lines": 89
+    },
     "lib/cluster-topology.js::validateHierarchy": {
       "cc": 29,
       "lines": 81
@@ -985,10 +993,6 @@
     "lib/engine.js::blockCampaign": {
       "cc": 29,
       "lines": 64
-    },
-    "lib/engine.js::finalize": {
-      "cc": 29,
-      "lines": 61
     },
     "lib/engine.js::detachWatchSchedule": {
       "cc": 29,
@@ -1030,10 +1034,6 @@
       "cc": 28,
       "lines": 94
     },
-    "web/panel-model.js::wbProject": {
-      "cc": 28,
-      "lines": 87
-    },
     "lib/engine.js::cancel": {
       "cc": 28,
       "lines": 78
@@ -1057,10 +1057,6 @@
     "lib/engine.js::projectOwnerWorkspacePaths": {
       "cc": 28,
       "lines": 34
-    },
-    "lib/index.js::pullSessionEventsForOwnerReminders": {
-      "cc": 28,
-      "lines": 32
     },
     "lib/contracts.js::modelEligible": {
       "cc": 28,
@@ -1118,10 +1114,6 @@
       "cc": 27,
       "lines": 62
     },
-    "lib/engine.js::saveProjectSeed": {
-      "cc": 27,
-      "lines": 57
-    },
     "lib/server.js::hideProjectCard": {
       "cc": 27,
       "lines": 54
@@ -1149,6 +1141,10 @@
     "web/panel.js::campaignProjectOwnerOf": {
       "cc": 27,
       "lines": 28
+    },
+    "lib/index.js::pullSessionEventsForOwnerReminders": {
+      "cc": 27,
+      "lines": 24
     },
     "web/panel-model.js::deskOutcomeSorted": {
       "cc": 27,
@@ -1194,6 +1190,10 @@
       "cc": 26,
       "lines": 56
     },
+    "lib/engine.js::finalize": {
+      "cc": 26,
+      "lines": 52
+    },
     "web/panel-model.js::nativeSubagentsView": {
       "cc": 26,
       "lines": 52
@@ -1234,13 +1234,13 @@
       "cc": 25,
       "lines": 167
     },
-    "lib/index.js::createRuntime": {
-      "cc": 25,
-      "lines": 148
-    },
     "web/panel.js::orgRenderGroupLayerS3": {
       "cc": 25,
       "lines": 134
+    },
+    "lib/index.js::createRuntime": {
+      "cc": 20,
+      "lines": 139
     },
     "web/panel.js::renderValuesPage": {
       "cc": 17,
@@ -1260,7 +1260,7 @@
     },
     "web/panel.js::<anonymous>": {
       "cc": 5,
-      "lines": 16797
+      "lines": 16813
     },
     "lib/native-subagents.js::createNativeSubagentManager": {
       "cc": 5,
@@ -1292,7 +1292,7 @@
     },
     "lib/project-owner-goal-surface.js::createProjectOwnerGoalPolicy": {
       "cc": 1,
-      "lines": 297
+      "lines": 288
     },
     "web/panel.js::orgW63Css": {
       "cc": 1,
@@ -1312,7 +1312,7 @@
     },
     "web/panel.js::workbenchCss": {
       "cc": 1,
-      "lines": 127
+      "lines": 129
     }
   }
 }

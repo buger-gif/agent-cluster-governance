@@ -25,20 +25,20 @@ function seedBypassFieldsOf(input) {
 }
 
 async function handleProjectCardReport(runtime, input, exec, ctx) {
-  const allowedReportKeys = new Set(["action", "taskId", "northStar", "funnel", "projectGoal"]);
+  const allowedReportKeys = new Set(["action", "taskId", "northStar", "northStars", "funnel", "projectGoal"]);
   const extra = Object.keys(input).filter((key) => !allowedReportKeys.has(key) && input[key] !== undefined);
   if (extra.length) {
     return taskFailure("提交报告失败", {
       code: "TASK_REPORT_PAYLOAD_CONFLICT", status: 422,
-      error: `northStar/funnel/projectGoal 与 ${extra.join("、")} 互斥，不能同一次 report 提交（本次未保存）。northStar/funnel/projectGoal 只接受 action、taskId、northStar、funnel、projectGoal 五个键；kind/asOf/evidence/doneWhen/text/metric 一律互斥。`,
-      nextAction: { owner: "agent", verb: "fix_fields", text: "本次只保留 northStar、funnel、projectGoal 中的目标项（可加 taskId），删掉其余所有键；若还要报过程指标 metric 或文字汇报 text/evidence，请另发一次不带项目卡三字段的独立 report（分两次调用）。" },
+      error: `northStars/northStar/funnel/projectGoal 与 ${extra.join("、")} 互斥，不能同一次 report 提交（本次未保存）。项目卡只接受 action、taskId、northStars、northStar、funnel、projectGoal 六个键（northStar 是旧单值别名，不能与 northStars 同传）；kind/asOf/evidence/doneWhen/text/metric 一律互斥。`,
+      nextAction: { owner: "agent", verb: "fix_fields", text: "本次只保留 northStars（或旧 northStar）、funnel、projectGoal 中的目标项（可加 taskId），删掉其余所有键；若还要报过程指标 metric 或文字汇报 text/evidence，请另发一次不带项目卡字段的独立 report（分两次调用）。" },
     });
   }
   if (ctx.roleInfo.role !== "projectOwner") {
     return taskFailure("提交项目卡片失败", {
       code: "TASK_REPORT_PROJECT_OWNER_ONLY", status: 403,
-      error: `项目 northStar/funnel 只由本项目在岗 primary 项目负责人通过 report 更新；当前角色 ${ctx.roleInfo.role} 不可写，本次未保存。`,
-      nextAction: { owner: "agent", verb: "inspect", text: "只有本项目在岗 primary 项目负责人可在本人工作区更新 northStar/funnel；其他角色与常驻团队 Leader 用 kind/text/evidence 汇报。" },
+      error: `项目 northStars/funnel 只由本项目在岗 primary 项目负责人通过 report 更新；当前角色 ${ctx.roleInfo.role} 不可写，本次未保存。`,
+      nextAction: { owner: "agent", verb: "inspect", text: "只有本项目在岗 primary 项目负责人可在本人工作区更新 northStars/funnel；其他角色与常驻团队 Leader 用 kind/text/evidence 汇报。" },
     });
   }
   return reportProjectCardFields(runtime.engine, exec, input, ctx.callerSessionId, runtime.now);
@@ -260,16 +260,17 @@ async function handleMetricReport(runtime, input, exec, ctx) {
 
 export async function handleTaskReport(runtime, input, exec, ctx) {
   const northStarPresent = input.northStar !== undefined;
+  const northStarsPresent = input.northStars !== undefined;
   const funnelPresent = input.funnel !== undefined;
   const projectGoalPresent = input.projectGoal !== undefined;
-  const projectCardShape = northStarPresent || funnelPresent || projectGoalPresent;
+  const projectCardShape = northStarPresent || northStarsPresent || funnelPresent || projectGoalPresent;
   if (projectCardShape) return handleProjectCardReport(runtime, input, exec, ctx);
   const seedBypassFields = seedBypassFieldsOf(input);
   if (seedBypassFields.length) {
     return taskFailure("提交报告失败", {
       code: "TASK_REPORT_PAYLOAD_CONFLICT", status: 422,
-      error: `report 未传 northStar/funnel 时也不能改写项目种子字段 ${seedBypassFields.join("、")}（本次未保存）：goal/doneWhen/name 等只能在 start 时写入，后续项目卡只能更新 northStar 与 funnel。`,
-      nextAction: { owner: "agent", verb: "fix_fields", text: "若要更新主目标进度/漏斗，只传 northStar 和/或 funnel（不带 kind/asOf/evidence/doneWhen/text/metric）；若要交任务进展/完成汇报，请去掉 doneWhen/goal 等种子键只传 kind/text/evidence。" },
+      error: `report 未传 northStars/funnel 时也不能改写项目种子字段 ${seedBypassFields.join("、")}（本次未保存）：goal/doneWhen/name 等只能在 start 时写入，后续项目卡只能更新 northStars 与 funnel。`,
+      nextAction: { owner: "agent", verb: "fix_fields", text: "若要更新主目标进度/漏斗，只传 northStars 和/或 funnel（旧 northStar 单值仅兼容；不带 kind/asOf/evidence/doneWhen/text/metric）；若要交任务进展/完成汇报，请去掉 doneWhen/goal 等种子键只传 kind/text/evidence。" },
     });
   }
   if (ctx.leaderTeam) return handleLeaderReport(runtime, input, exec, ctx);

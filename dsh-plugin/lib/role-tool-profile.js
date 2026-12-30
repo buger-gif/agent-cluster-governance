@@ -17,7 +17,7 @@ export const ACTION_PARAM_WHITELIST = Object.freeze({
   complete: Object.freeze(["taskId", "claimId", "result", "summary", "evidence", "changedFiles"]),
   report: Object.freeze([
     "taskId", "teamId", "kind", "text", "evidence", "metric", "key", "label", "value", "unit", "asOf",
-    "northStar", "funnel", "projectGoal", "limit", "sinceSeq",
+    "northStar", "northStars", "funnel", "projectGoal", "limit", "sinceSeq",
   ]),
   view: Object.freeze(["taskId", "teamId", "limit", "sinceSeq"]),
   list: Object.freeze(["status", "include_team_assignments"]),
@@ -25,13 +25,13 @@ export const ACTION_PARAM_WHITELIST = Object.freeze({
   resume: Object.freeze(["taskId", "reason"]),
 });
 
-/** 同一 action 在不同角色下的参数收窄（如 Leader report 不需要项目种子 northStar/funnel/metric）。 */
+/** 同一 action 在不同角色下的参数收窄（如 Leader report 不需要项目种子 northStars/funnel/metric）。 */
 export const ROLE_ACTION_PARAMS = Object.freeze({
   projectOwner: Object.freeze({
     stop: Object.freeze(["taskId", "reason"]),
     report: Object.freeze([
       "teamId", "kind", "text", "evidence", "metric", "key", "label", "value", "unit", "asOf",
-      "northStar", "funnel", "projectGoal",
+      "northStar", "northStars", "funnel", "projectGoal",
     ]),
   }),
   leader: Object.freeze({

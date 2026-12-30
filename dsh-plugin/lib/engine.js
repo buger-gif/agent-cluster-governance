@@ -562,6 +562,36 @@ function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+function engineNorthStarsInputError(seed) {
+  if (seed.north_star !== undefined) {
+    return "north_star 仅用于读取旧数据；写入请使用 northStars（旧单值用 northStar）。";
+  }
+  if (seed.northStars !== undefined && seed.northStar !== undefined) {
+    return "northStar 与 northStars 不能同时写入；只写 canonical northStars。";
+  }
+  if (seed.northStars === undefined) return null;
+  if (!Array.isArray(seed.northStars) || seed.northStars.length < 1 || seed.northStars.length > 5) {
+    return "northStars 必须是 1..5 项数组。";
+  }
+  return null;
+}
+
+/** 项目卡主目标中的数字型项（canonical northStars，兼容旧 northStar 单项）供停滞提醒独立追踪。 */
+function stagnantNorthStarItems(seed) {
+  const raw = Array.isArray(seed?.northStars) ? seed.northStars : (seed?.northStar ? [seed.northStar] : []);
+  const items = [];
+  raw.forEach((star, index) => {
+    const starVal = star?.value;
+    if (starVal === null || starVal === undefined || starVal === "" || !Number.isFinite(Number(starVal))) return;
+    items.push({
+      id: `northStar:${star.key || star.label || "star"}:${index}`,
+      label: star.label || star.key || "northStar",
+      value: Number(starVal),
+    });
+  });
+  return items;
+}
+
 function lifecycleErrorMessage(error, max = 200) {
   const text = String(error?.message || error);
   return text.length > max ? `${text.slice(0, max)}…` : text;
@@ -3959,7 +3989,7 @@ export class ClusterEngine {
 
   /**
    * 核心价值指标停滞 + 活动仍在继续的确定性软提醒（挂在既有 supervisor tick 上，每 5 分钟最多检查一次）：
-   * 项目卡 northStar 与各数字型 metric 独立追踪数值变更时间——任一指标 ≥90 分钟数值未变，且本工作区仍有 running
+   * 项目卡 northStars 中各数字型项与各数字型 metric 独立追踪数值变更时间——任一指标 ≥90 分钟数值未变，且本工作区仍有 running
    * 任务、Owner 根会话近 30 分钟有工具活动，则点名停滞指标注入提醒（每指标冷却 2 小时；重启/热载后从首次观测计时）。
    */
   notifyStagnantObjectiveMetrics({ now = this.nowMs(), campaigns = null } = {}) {
@@ -3981,10 +4011,7 @@ export class ClusterEngine {
       if (!rec || typeof rec !== "object") continue;
       const wsId = rec.workspaceId || wsKey;
       const items = [];
-      const starVal = rec.seed?.northStar?.value;
-      if (starVal !== null && starVal !== undefined && starVal !== "" && Number.isFinite(Number(starVal))) {
-        items.push({ id: `northStar:${rec.seed.northStar.key || rec.seed.northStar.label || "star"}`, label: rec.seed.northStar.label || "northStar", value: Number(starVal) });
-      }
+      items.push(...stagnantNorthStarItems(rec.seed));
       for (const m of (Array.isArray(rec.metrics) ? rec.metrics : [])) {
         if (m && m.key && m.value !== null && m.value !== undefined && m.value !== "" && Number.isFinite(Number(m.value))) {
           items.push({ id: `metric:${m.key}`, label: m.label || m.key, value: Number(m.value) });
@@ -4046,7 +4073,7 @@ export class ClusterEngine {
         let agent = null;
         try { agent = this.ctx?.get?.("agents")?.get?.(sid) || null; } catch { agent = null; }
         if (!agent || agent.status === "disposed" || agent.status !== "running" || typeof agent.inject !== "function") continue;
-        const lines = dueItems.slice(0, 4).map((it) => `「${it.label}」当前值 ${it.value} 已约 ${Math.floor(it.stalledMs / 60000)} 分钟未增长`);
+        const lines = dueItems.map((it) => `「${it.label}」当前值 ${it.value} 已约 ${Math.floor(it.stalledMs / 60000)} 分钟未增长`);
         const ok = this._injectOwnerSoftReminder(sid, `stagnant-${sid}`,
           `【负责人提醒】以下指标已停滞：${lines.join("；")}。本工作区仍有 ${runningWorkCount} 个在跑任务，且你的会话近 30 分钟仍在操作。请核对当前工作是否在推进用户真正要的结果，避免只在冲队列或局部指标；必要时调整目标、优先级或分工。若是阶段性停顿或口径已由用户调整，可忽略。`,
           "plugin-owner-metric-stagnant");
@@ -5905,7 +5932,7 @@ export class ClusterEngine {
           const normalized = normalizeProjectSeed(record.seed, { nowIso });
           stored.seed = {
             name: normalized.name, goal: normalized.goal, doneWhen: normalized.doneWhen, stage: normalized.stage,
-            northStar: normalized.northStar, funnel: normalized.funnel, finalResult: normalized.finalResult,
+            northStars: normalized.northStars, funnel: normalized.funnel, finalResult: normalized.finalResult,
             humanDecisions: normalized.humanDecisions, reports: normalized.reports,
           };
         } catch { /* 坏种子不拖垮已有效指标的读回 */ }
@@ -6188,9 +6215,23 @@ export class ClusterEngine {
     if (!isPlainObject(seed)) {
       return { ok: false, code: "PROJECT_SEED_INVALID", status: 422, error: "seed 必须是项目种子对象。" };
     }
+    const northStarsInputError = engineNorthStarsInputError(seed);
+    if (northStarsInputError) {
+      return { ok: false, code: "PROJECT_SEED_INVALID", status: 422, error: northStarsInputError };
+    }
     if (!this.projectMetrics) this.loadWorkMetricsState();
     const current = this.projectMetrics || { projects: {} };
     const existingRecord = isPlainObject(current.projects?.[ws]) ? current.projects[ws] : {};
+    const existingSeed = isPlainObject(existingRecord.seed) ? existingRecord.seed : {};
+    const existingNorthStars = Array.isArray(existingSeed.northStars)
+      ? existingSeed.northStars
+      : (existingSeed.northStar ? [existingSeed.northStar] : []);
+    if (seed.northStar !== undefined && seed.northStars === undefined && existingNorthStars.length >= 2) {
+      return {
+        ok: false, code: "PROJECT_SEED_INVALID", status: 422, field: "northStar",
+        error: "已有 2–5 个 northStars；旧 northStar 单值写入不能替换整组，请传 northStars 数组。",
+      };
+    }
     const nowIso = new Date(this.nowMs()).toISOString();
     const rawMetrics = seed.outcomeMetrics === undefined ? null : seed.outcomeMetrics;
     if (rawMetrics !== null && (!Array.isArray(rawMetrics) || rawMetrics.length > 3)) {
@@ -6212,9 +6253,15 @@ export class ClusterEngine {
       metrics = checkedMetrics;
     }
     const normalized = normalizeProjectSeed(seed, { nowIso });
+    const providedNorthStars = seed.northStars !== undefined
+      ? seed.northStars
+      : (seed.northStar !== undefined ? [seed.northStar] : null);
+    if (providedNorthStars !== null && normalized.northStars.length !== providedNorthStars.length) {
+      return { ok: false, code: "PROJECT_SEED_INVALID", status: 422, error: "northStars 每项必须是字符串或 {key,label,value,unit,asOf,evidence} 对象。" };
+    }
     const nextSeed = {
       name: normalized.name, goal: normalized.goal, doneWhen: normalized.doneWhen, stage: normalized.stage,
-      northStar: normalized.northStar, funnel: normalized.funnel, finalResult: normalized.finalResult,
+      northStars: normalized.northStars, funnel: normalized.funnel, finalResult: normalized.finalResult,
       humanDecisions: normalized.humanDecisions, reports: normalized.reports,
     };
     const record = { workspaceId: ws, metrics, seed: nextSeed, updatedAt: nowIso };
@@ -6224,7 +6271,13 @@ export class ClusterEngine {
     }
     this.projectMetrics = next;
     return {
-      ok: true, project: { workspaceId: ws, ...nextSeed, outcomeMetrics: metrics.map((item) => ({ ...item })) },
+      ok: true,
+      project: {
+        workspaceId: ws, ...nextSeed,
+        // 只读派生首项，兼容旧读端；落盘 seed 只有 canonical northStars。
+        northStar: nextSeed.northStars[0] || null,
+        outcomeMetrics: metrics.map((item) => ({ ...item })),
+      },
       seed: nextSeed, metrics: metrics.map((item) => ({ ...item })), count: metrics.length,
       text: "已持久化项目种子；仅项目首页只读派生，不生成通知、待决策或人类验收请求。",
     };
@@ -6238,11 +6291,15 @@ export class ClusterEngine {
     for (const record of Object.values(this.projectMetrics?.projects || {})) {
       const list = Array.isArray(record?.metrics) ? record.metrics : [];
       for (const metric of list) metrics.push({ ...metric });
-      projects.push({
+      const seed = isPlainObject(record?.seed) ? record.seed : null;
+      const project = {
         workspaceId: record?.workspaceId || null,
-        ...(isPlainObject(record?.seed) ? record.seed : {}),
+        ...(seed || {}),
         outcomeMetrics: list.map((metric) => ({ ...metric })),
-      });
+      };
+      // 只读派生首项，兼容旧读端；持久化只有 canonical northStars。
+      if (seed) project.northStar = Array.isArray(seed.northStars) ? (seed.northStars[0] || null) : null;
+      projects.push(project);
     }
     return { metrics, projects };
   }

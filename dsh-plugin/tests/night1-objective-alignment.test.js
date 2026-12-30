@@ -101,3 +101,31 @@ test("主目标注入文本 schema 无需校验但 view 卡片字段（goal/done
   assert.equal(c1.goal, "老格式 objective 字符串");
   assert.equal(typeof c1.doneWhen, "string");
 });
+
+test("定时唤醒主目标对齐：northStars 多项全部展示并能单独触发自检卡", () => {
+  const injected = [];
+  const agent = { id: "s-owner-m", status: "idle", inject(m) { injected.push(m); } };
+  const ctx = { get: (n) => (n === "agents" ? { get: (id) => (id === "s-owner-m" ? agent : null) } : null) };
+  const northStars = [1, 2, 3, 4, 5].map((i) => ({
+    key: `goal-${i}`, label: `目标${i}进度`, value: i * 10, unit: "项",
+  }));
+  const engine = {
+    disposed: false, readOnly: false, quarantined: false,
+    projectOwners: { findActiveBySession: (id) => (id === "s-owner-m" ? [{ workspaceId: "ws-m", role: "primary", entry: { sessionId: "s-owner-m", state: "active" } }] : []) },
+    isProjectOwnerStoodDown: () => false,
+    workMetrics: () => ({ metrics: [], projects: [{ workspaceId: "ws-m", northStars }] }),
+  };
+  const session = { id: "s-owner-m", header: { id: "s-owner-m" } };
+  const ok = maybeInjectObjectiveAlignmentOnScheduleWake({
+    ctx, engine, session,
+    event: { type: "user/message", seq: 51, data: { message: { role: "user", source: { kind: "schedule" } } } },
+  });
+  assert.equal(ok, true, "仅有 northStars 时也应触发主目标对齐自检");
+  assert.equal(injected.length, 1);
+  const text = injected[0].content[0].text;
+  assert.match(text, /当前 northStars：/);
+  for (const star of northStars) {
+    assert.ok(text.includes(`${star.label}=${star.value}项`), `应展示 ${star.label}=${star.value}项`);
+  }
+  assert.equal((text.match(/目标\d进度=/g) || []).length, 5, "1–5 项目标全部展示不截断");
+});

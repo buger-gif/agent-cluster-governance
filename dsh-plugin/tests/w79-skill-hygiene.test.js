@@ -480,7 +480,7 @@ test("W79: N-P2 语义回归注入可被卫生体检抓到（角色范围、comp
 
   bad = repoInput();
   bad.manuals.planner = bad.manuals.planner.replace(
-    "- northStar、关键指标和漏斗：只从本次交办输入取；未提供向项目负责人要，不猜、不读项目卡。",
+    "- northStars、关键指标和漏斗：只从本次交办输入取；未提供向项目负责人要，不猜、不读项目卡。",
     "- 人类真正关心的 northStar、关键指标和漏斗。",
   );
   result = checkSkillHygiene(bad);

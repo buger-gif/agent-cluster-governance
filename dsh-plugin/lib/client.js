@@ -4450,6 +4450,13 @@ function wbNorthStar(raw) {
   };
 }
 
+function wbNorthStars(raw, legacy) {
+  const source = raw !== undefined ? raw : legacy;
+  if (Array.isArray(source)) return source.map(wbNorthStar).filter(Boolean).slice(0, 5);
+  const one = wbNorthStar(source);
+  return one ? [one] : [];
+}
+
 function wbFunnel(raw) {
   if (!isPlainObject(raw)) return null;
   const stages = (Array.isArray(raw.stages) ? raw.stages : [])
@@ -4593,7 +4600,8 @@ function wbProject(raw, fallbackCards) {
   const owner = isPlainObject(raw.owner) ? raw.owner : null;
   const outcomeMetrics = (Array.isArray(raw.outcomeMetrics) ? raw.outcomeMetrics : [])
     .map((item) => wbMetric(item)).filter(Boolean).slice(0, 3);
-  const northStar = wbNorthStar(raw.northStar);
+  const northStars = wbNorthStars(raw.northStars, raw.northStar);
+  const northStar = northStars[0] || null; // 只读派生首项，兼容旧读端
   const funnel = wbFunnel(raw.funnel);
   const humanDecisions = (Array.isArray(raw.humanDecisions) ? raw.humanDecisions : [])
     .filter((item) => isPlainObject(item) && wbText(item.text, 320))
@@ -4632,6 +4640,7 @@ function wbProject(raw, fallbackCards) {
       state: wbText(owner.state, 40) || "unknown",
     } : null,
     stage: wbText(raw.stage, 40),
+    northStars,
     northStar,
     outcomeMetrics,
     funnel,
@@ -20372,6 +20381,7 @@ return {
       ".ac-wb-card-north-value{font-size:22px;line-height:1.2;font-weight:680;letter-spacing:-.01em;overflow-wrap:anywhere}",
       ".ac-wb-card-unit{font-size:12px;font-weight:500;color:var(--ac-text-3);margin-left:4px}",
       ".ac-wb-card-north-meta{font-size:12px;color:var(--ac-text-3);line-height:1.4;overflow-wrap:anywhere}",
+      ".ac-wb-card-north-item{min-width:0}.ac-wb-card-north-item+.ac-wb-card-north-item{padding-top:6px;border-top:1px solid rgba(0,113,227,.14)}",
       ".ac-wb-card-goal{font-size:12px;line-height:1.5;color:var(--ac-text-2);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.ac-wb-card-block{display:flex;flex-direction:column;gap:3px;min-width:0;padding-top:7px;border-top:1px dashed var(--ac-border)}.ac-wb-card-empty{font-size:12px;line-height:1.4;color:var(--ac-text-3)}",
       ".ac-wb-card-funnel{display:flex;flex-wrap:wrap;gap:3px 9px;min-width:0;font-size:12px;line-height:1.5;color:var(--ac-text-2)}.ac-wb-card-funnel-item{min-width:0;overflow-wrap:anywhere}.ac-wb-card-metric-list{display:flex;flex-wrap:wrap;gap:3px 9px;min-width:0;font-size:12px;line-height:1.5;color:var(--ac-text-2)}.ac-wb-card-metric-item{min-width:0;overflow-wrap:anywhere}.ac-wb-card-funnel-item b,.ac-wb-card-metric-item b{font-weight:650;color:var(--ac-text-1)}",
       ".ac-wb-card-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:auto}",
@@ -20410,6 +20420,7 @@ return {
       ".ac-wb-north-value{font-size:30px;line-height:1.2;font-weight:680;letter-spacing:-.02em;margin:4px 0 2px;word-break:break-word}",
       ".ac-wb-north-unit{font-size:13px;font-weight:500;color:var(--ac-text-3);margin-left:5px}",
       ".ac-wb-north-meta{font-size:12px;color:var(--ac-text-3);line-height:1.5;word-break:break-all}",
+      ".ac-wb-north-item{min-width:0}.ac-wb-north-item+.ac-wb-north-item{margin-top:12px;padding-top:10px;border-top:1px solid rgba(0,113,227,.14)}",
       ".ac-wb-funnel{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap}",
       ".ac-wb-funnel-stage{flex:1 1 110px;min-width:0;padding:8px 10px;border:1px solid var(--ac-border);border-radius:10px;background:var(--ac-surface-subtle,#fafafa)}",
       ".ac-wb-funnel-label{font-size:12px;color:var(--ac-text-2);overflow-wrap:anywhere}",
@@ -20614,18 +20625,25 @@ return {
   function wbNorthStarDom(project) {
     var box = h("div", "ac-wb-north");
     box.setAttribute("data-field", "northstar");
-    box.appendChild(h("div", "ac-wb-kicker", "主目标进度（北极星 northStar）"));
-    var star = project.northStar;
-    if (!star) {
+    box.appendChild(h("div", "ac-wb-kicker", "主目标进度（北极星 northStars）"));
+    var stars = Array.isArray(project.northStars) && project.northStars.length
+      ? project.northStars
+      : (project.northStar ? [project.northStar] : []);
+    if (!stars.length) {
       box.appendChild(h("div", "ac-wb-empty-line", "尚未上报主目标进度指标。"));
       return box;
     }
-    box.appendChild(h("div", "ac-wb-north-label", star.label));
-    var value = h("div", "ac-wb-north-value", star.value === null || star.value === undefined ? "未上报数值" : String(star.value));
-    if (star.unit) value.appendChild(h("span", "ac-wb-north-unit", star.unit));
-    box.appendChild(value);
-    var meta = [star.asOf ? "截至 " + star.asOf : "未标时间", star.evidence ? "证据：" + star.evidence : "无证据指针"].join(" · ");
-    box.appendChild(h("div", "ac-wb-north-meta", meta));
+    stars.forEach(function (star, index) {
+      var item = h("div", "ac-wb-north-item");
+      item.setAttribute("data-northstar-index", String(index));
+      item.appendChild(h("div", "ac-wb-north-label", star.label));
+      var value = h("div", "ac-wb-north-value", star.value === null || star.value === undefined ? "未上报数值" : String(star.value));
+      if (star.unit) value.appendChild(h("span", "ac-wb-north-unit", star.unit));
+      item.appendChild(value);
+      var meta = [star.asOf ? "截至 " + star.asOf : "未标时间", star.evidence ? "证据：" + star.evidence : "无证据指针"].join(" · ");
+      item.appendChild(h("div", "ac-wb-north-meta", meta));
+      box.appendChild(item);
+    });
     return box;
   }
 
@@ -21010,15 +21028,22 @@ return {
     var north = h("div", "ac-wb-card-north");
     north.setAttribute("data-field", "card-northstar");
     north.appendChild(h("div", "ac-wb-card-kicker", "北极星"));
-    var star = project.northStar;
-    if (!star) {
+    var stars = Array.isArray(project.northStars) && project.northStars.length
+      ? project.northStars
+      : (project.northStar ? [project.northStar] : []);
+    if (!stars.length) {
       north.appendChild(h("div", "ac-wb-card-north-meta", "尚未上报北极星。"));
       return north;
     }
-    north.appendChild(h("div", "ac-wb-card-north-label", star.label));
-    var value = h("div", "ac-wb-card-north-value", star.value === null || star.value === undefined ? "未上报" : String(star.value));
-    if (star.unit) value.appendChild(h("span", "ac-wb-card-unit", star.unit));
-    north.appendChild(value);
+    stars.forEach(function (star, index) {
+      var item = h("div", "ac-wb-card-north-item");
+      item.setAttribute("data-northstar-index", String(index));
+      item.appendChild(h("div", "ac-wb-card-north-label", star.label));
+      var value = h("div", "ac-wb-card-north-value", star.value === null || star.value === undefined ? "未上报" : String(star.value));
+      if (star.unit) value.appendChild(h("span", "ac-wb-card-unit", star.unit));
+      item.appendChild(value);
+      north.appendChild(item);
+    });
     return north;
   }
 

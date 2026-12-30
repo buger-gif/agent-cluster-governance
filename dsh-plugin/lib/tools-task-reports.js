@@ -1,5 +1,5 @@
 /**
- * tools-task-reports.js — report 的载荷校验、项目卡片（northStar/funnel/projectGoal）更新、
+ * tools-task-reports.js — report 的载荷校验、项目卡片（northStars/northStar/funnel/projectGoal）更新、
  * 项目指标体系读取。全部从 tools.js 下沉并拆成小函数，行为与原实现逐字/逐分支一致。
  */
 import { resolve as resolvePath } from "node:path";
@@ -7,7 +7,7 @@ import { normalizeProjectSeed } from "./work-projection.js";
 import { taskFailure, taskListRows, resolveTaskWorkspace, taskPathMatches, taskWorkspaceInfo, taskMatchesWorkspace, reportNowIso } from "./tools-task-helpers.js";
 
 const METRIC_FLAT_KEYS = ["key", "label", "value", "unit", "asOf", "evidence"];
-const PROJECT_CARD_FIELDS = ["name", "goal", "doneWhen", "stage", "northStar", "funnel", "finalResult", "humanDecisions", "reports"];
+const PROJECT_CARD_FIELDS = ["name", "goal", "doneWhen", "stage", "northStars", "northStar", "funnel", "finalResult", "humanDecisions", "reports"];
 
 function unknownFieldsError(raw, allowed, label) {
   const unknown = Object.keys(raw).filter((key) => !allowed.includes(key) && raw[key] !== undefined);
@@ -108,60 +108,77 @@ export function coerceNorthStarInput(raw) {
   return raw;
 }
 
-function northStarShapeError(raw) {
+function northStarShapeError(raw, field = "northStar") {
   const allowed = ["key", "label", "value", "unit", "asOf", "evidence"];
-  const unknownError = unknownFieldsError(raw, allowed, "northStar");
+  const unknownError = unknownFieldsError(raw, allowed, field);
   if (unknownError) return unknownError;
-  for (const field of ["key", "label"]) {
-    if (raw[field] !== undefined && raw[field] !== null && typeof raw[field] !== "string") {
-      return `northStar.${field} 必须是字符串。`;
+  for (const name of ["key", "label"]) {
+    if (raw[name] !== undefined && raw[name] !== null && typeof raw[name] !== "string") {
+      return `${field}.${name} 必须是字符串。`;
     }
   }
   const key = typeof raw.key === "string" ? raw.key.trim() : "";
   const label = typeof raw.label === "string" ? raw.label.trim() : "";
-  if (!key && !label) return "northStar 至少需要 label 或 key。";
-  if (key.length > 80) return "northStar.key 最多 80 字。";
-  if (label.length > 160) return "northStar.label 最多 160 字。";
+  if (!key && !label) return `${field} 至少需要 label 或 key。`;
+  if (key.length > 80) return `${field}.key 最多 80 字。`;
+  if (label.length > 160) return `${field}.label 最多 160 字。`;
   return null;
 }
 
-function northStarValueError(raw) {
+function northStarValueError(raw, field = "northStar") {
   if (raw.value !== undefined && raw.value !== null) {
     if (typeof raw.value === "string") {
-      if (!raw.value.trim()) return "northStar.value 必须是非空字符串、有限数字或 null。";
+      if (!raw.value.trim()) return `${field}.value 必须是非空字符串、有限数字或 null。`;
     } else if (typeof raw.value === "number") {
-      if (!Number.isFinite(raw.value)) return "northStar.value 必须是非空字符串、有限数字或 null。";
+      if (!Number.isFinite(raw.value)) return `${field}.value 必须是非空字符串、有限数字或 null。`;
     } else {
-      return "northStar.value 必须是非空字符串、有限数字或 null。";
+      return `${field}.value 必须是非空字符串、有限数字或 null。`;
     }
   }
   if (raw.unit !== undefined && raw.unit !== null) {
     if (typeof raw.unit !== "string" || raw.unit.trim().length > 30) {
-      return "northStar.unit 必须是 ≤30 字的字符串或 null。";
+      return `${field}.unit 必须是 ≤30 字的字符串或 null。`;
     }
   }
-  const timeError = projectCardTimeError(raw.asOf, "northStar.asOf");
+  const timeError = projectCardTimeError(raw.asOf, `${field}.asOf`);
   if (timeError) return timeError;
   if (raw.evidence !== undefined && raw.evidence !== null) {
     if (typeof raw.evidence !== "string" || raw.evidence.trim().length > 240) {
-      return "northStar.evidence 必须是 ≤240 字的字符串或 null。";
+      return `${field}.evidence 必须是 ≤240 字的字符串或 null。`;
     }
   }
   return null;
 }
 
-export function projectNorthStarInputError(rawInput) {
+function northStarItemError(rawInput, field = "northStar") {
   const raw = coerceNorthStarInput(rawInput);
   if (typeof raw === "string") {
     const label = raw.trim();
-    if (!label) return "northStar 字符串不能为空。";
-    if (label.length > 160) return "northStar 字符串作为目标描述最多 160 字；若是指标请传 {label,value} 对象。";
+    if (!label) return `${field} 字符串不能为空。`;
+    if (label.length > 160) return `${field} 字符串作为目标描述最多 160 字；若是指标请传 {label,value} 对象。`;
     return null;
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return "northStar 必须是字符串或 {key,label,value,unit,asOf,evidence} 对象。";
+    return `${field} 必须是字符串或 {key,label,value,unit,asOf,evidence} 对象。`;
   }
-  return northStarShapeError(raw) || northStarValueError(raw);
+  return northStarShapeError(raw, field) || northStarValueError(raw, field);
+}
+
+export function projectNorthStarInputError(rawInput) {
+  return northStarItemError(rawInput, "northStar");
+}
+
+export function projectNorthStarsInputError(raw) {
+  if (!Array.isArray(raw)) {
+    return "northStars 必须是 1..5 项数组（每项为字符串或 {key,label,value,unit,asOf,evidence} 对象）。";
+  }
+  if (!raw.length) return "northStars 至少需要 1 项；不支持用空数组清空。";
+  if (raw.length > 5) return "northStars 最多 5 项。";
+  for (let index = 0; index < raw.length; index += 1) {
+    const error = northStarItemError(raw[index], `northStars[${index}]`);
+    if (error) return error;
+  }
+  return null;
 }
 
 function funnelStageShapeError(stage, field) {
@@ -273,6 +290,7 @@ function projectGoalShapeError(pg) {
 
 function projectSeedInput(input) {
   return {
+    ...(input.northStars !== undefined ? { northStars: input.northStars } : {}),
     ...(input.northStar !== undefined ? { northStar: coerceNorthStarInput(input.northStar) } : {}),
     ...(input.funnel !== undefined ? { funnel: input.funnel } : {}),
     ...(input.projectGoal !== undefined ? {
@@ -284,11 +302,12 @@ function projectSeedInput(input) {
 
 function projectSeedPatchFinalize(input, fields, normalized) {
   const value = {};
-  if (fields.includes("northStar")) {
-    if (!normalized.northStar) {
-      return { ok: false, code: "TASK_REPORT_INVALID", status: 422, field: "northStar", error: "northStar 形状无法被项目卡片 normalizer 接受。" };
+  if (fields.includes("northStar") || fields.includes("northStars")) {
+    if (!Array.isArray(normalized.northStars) || !normalized.northStars.length) {
+      const field = fields.includes("northStar") ? "northStar" : "northStars";
+      return { ok: false, code: "TASK_REPORT_INVALID", status: 422, field, error: `${field} 形状无法被项目卡片 normalizer 接受。` };
     }
-    value.northStar = normalized.northStar;
+    value.northStars = normalized.northStars;
   }
   if (fields.includes("funnel")) {
     if (!normalized.funnel) {
@@ -304,6 +323,12 @@ function projectSeedPatchFinalize(input, fields, normalized) {
 }
 
 function projectCardFieldValidationError(input) {
+  if (input.northStar !== undefined && input.northStars !== undefined) {
+    return {
+      code: "TASK_REPORT_PAYLOAD_CONFLICT", status: 422, field: "northStars",
+      error: "同一次 report 不能同时传 northStar（旧单值别名）与 northStars（数组）；请只保留 northStars 数组（本次未保存）。",
+    };
+  }
   if (input.projectGoal !== undefined) {
     const goalError = projectGoalShapeError(input.projectGoal);
     if (goalError) return { code: "TASK_REPORT_INVALID", status: 422, field: "projectGoal", error: goalError };
@@ -311,6 +336,10 @@ function projectCardFieldValidationError(input) {
   if (input.northStar !== undefined) {
     const error = projectNorthStarInputError(coerceNorthStarInput(input.northStar));
     if (error) return { code: "TASK_REPORT_INVALID", status: 422, field: "northStar", error };
+  }
+  if (input.northStars !== undefined) {
+    const error = projectNorthStarsInputError(input.northStars);
+    if (error) return { code: "TASK_REPORT_INVALID", status: 422, field: "northStars", error };
   }
   if (input.funnel !== undefined) {
     const error = projectFunnelInputError(input.funnel);
@@ -322,6 +351,7 @@ function projectCardFieldValidationError(input) {
 export function projectCardPatchFromReportInput(input, now) {
   const fields = [];
   if (input.northStar !== undefined) fields.push("northStar");
+  if (input.northStars !== undefined) fields.push("northStars");
   if (input.funnel !== undefined) fields.push("funnel");
   if (input.projectGoal !== undefined) fields.push("projectGoal");
   const validationError = projectCardFieldValidationError(input);
@@ -333,6 +363,14 @@ export function projectCardPatchFromReportInput(input, now) {
     return { ok: false, code: "TASK_REPORT_INVALID", status: 422, field: fields[0] || "northStar", error: `项目卡片归一化失败：${String(error?.message || error).slice(0, 240)}` };
   }
   return projectSeedPatchFinalize(input, fields, normalized);
+}
+
+export function projectNorthStarsSummary(value) {
+  if (Array.isArray(value)) {
+    if (!value.length) return "未设置";
+    return value.map((item) => projectNorthStarSummary(item)).join("；");
+  }
+  return projectNorthStarSummary(value);
 }
 
 export function projectNorthStarSummary(value) {
@@ -513,7 +551,7 @@ function projectCardUnavailableError(engine) {
   if (typeof engine?.saveProjectSeed !== "function") {
     return {
       code: "PROJECT_SEED_UNAVAILABLE", status: 501,
-      error: "当前环境无法保存项目卡片，本次未落盘（未保存）northStar/funnel；不要写本地项目文件或另建真相源。",
+      error: "当前环境无法保存项目卡片，本次未落盘（未保存）northStars/funnel；不要写本地项目文件或另建真相源。",
       nextAction: { owner: "agent", verb: "inspect", text: "当前环境无法保存，本次未落盘；不要写本地项目文件或另建真相源。" },
     };
   }
@@ -592,7 +630,7 @@ function selectProjectCardTarget(matching, primaryWorkspaceIds, currentOwnedIds)
         ok: false,
         error: {
           code: "TASK_PROJECT_OWNER_REQUIRED", status: 403,
-          error: "当前工作区项目不属于当前在岗项目负责人（primary），本次未保存 northStar/funnel。",
+          error: "当前工作区项目不属于当前在岗项目负责人（primary），本次未保存 northStars/funnel。",
           nextAction: { owner: "agent", verb: "inspect", text: "只在本人负责的当前工作区创建或更新项目卡片；不要跨区或借用他人会话。" },
         },
       };
@@ -601,6 +639,8 @@ function selectProjectCardTarget(matching, primaryWorkspaceIds, currentOwnedIds)
     for (const field of PROJECT_CARD_FIELDS) {
       if (project[field] !== undefined) existingSeed[field] = project[field];
     }
+    // 旧 northStar 只是读投影派生字段；有 canonical northStars 时不再带入写路径，避免双源。
+    if (existingSeed.northStars !== undefined) delete existingSeed.northStar;
     return { ok: true, workspaceId: projectId, existingSeed, creating: Object.keys(existingSeed).length === 0 };
   }
   if (currentOwnedIds.length === 1) {
@@ -610,7 +650,7 @@ function selectProjectCardTarget(matching, primaryWorkspaceIds, currentOwnedIds)
     ok: false,
     error: {
       code: "TASK_PROJECT_OWNER_REQUIRED", status: 403,
-      error: "当前工作区项目不属于当前在岗项目负责人（primary），本次未保存 northStar/funnel。",
+      error: "当前工作区项目不属于当前在岗项目负责人（primary），本次未保存 northStars/funnel。",
       nextAction: { owner: "agent", verb: "inspect", text: "只在本人负责的当前工作区创建或更新项目卡片；不要跨区或借用他人会话。" },
     },
   };
@@ -625,7 +665,7 @@ async function resolveProjectCardTarget(engine, exec, callerSessionId) {
       ok: false,
       error: {
         code: "TASK_WORKSPACE_UNRESOLVED", status: 409,
-        error: "无法确定当前会话工作区：不能安全创建或更新项目 northStar/funnel，本次未保存。",
+        error: "无法确定当前会话工作区：不能安全创建或更新项目 northStars/funnel，本次未保存。",
         nextAction: { owner: "agent", verb: "fix_fields", text: "回到有工作区的项目负责人会话后重试；不要猜工作区。" },
       },
     };
@@ -643,7 +683,7 @@ async function resolveProjectCardTarget(engine, exec, callerSessionId) {
       ok: false,
       error: {
         code: "TASK_PROJECT_OWNER_REQUIRED", status: 403,
-        error: "无法确认当前会话是本项目在岗 primary 项目负责人，本次未保存 northStar/funnel。",
+        error: "无法确认当前会话是本项目在岗 primary 项目负责人，本次未保存 northStars/funnel。",
       },
     };
   }
@@ -679,7 +719,7 @@ function projectSaveFailure(saved) {
     if (saved && typeof saved === "object" && !Array.isArray(saved)) return saved;
     return {
       code: "PROJECT_SEED_SAVE_FAILED", status: 500,
-      error: "引擎未返回成功保存回执；本次不能确认 northStar/funnel 已保存。",
+      error: "引擎未返回成功保存回执；本次不能确认 northStars/funnel 已保存。",
     };
   }
   return null;
@@ -689,7 +729,11 @@ function projectCardSavedResponse(saved, target, checked, mergedSeed) {
   const savedCard = saved.project && typeof saved.project === "object" && !Array.isArray(saved.project)
     ? saved.project
     : (saved.seed && typeof saved.seed === "object" && !Array.isArray(saved.seed) ? saved.seed : mergedSeed);
-  const currentNorthStar = savedCard.northStar !== undefined ? savedCard.northStar : null;
+  const currentNorthStars = Array.isArray(savedCard.northStars)
+    ? savedCard.northStars
+    : (savedCard.northStar !== undefined && savedCard.northStar !== null ? [savedCard.northStar] : []);
+  // 只读派生首项，兼容旧读端；写入与持久化只走 canonical northStars。
+  const currentNorthStar = currentNorthStars[0] || null;
   const currentFunnel = savedCard.funnel !== undefined ? savedCard.funnel : null;
   const fieldsText = checked.fields.join("、");
   const createdText = target.creating
@@ -700,13 +744,14 @@ function projectCardSavedResponse(saved, target, checked, mergedSeed) {
     ok: true,
     workspaceId: target.workspaceId,
     updatedFields: checked.fields,
+    northStars: currentNorthStars,
     northStar: currentNorthStar,
     funnel: currentFunnel,
     projectGoal: savedCard.goal ?? null,
     projectDoneWhen: savedCard.doneWhen ?? null,
-    text: `${createdText}；当前 northStar：${projectNorthStarSummary(currentNorthStar)}；当前 funnel：${projectFunnelSummary(currentFunnel)}` +
+    text: `${createdText}；当前 northStars：${projectNorthStarsSummary(currentNorthStars)}；当前 funnel：${projectFunnelSummary(currentFunnel)}` +
       `${checked.fields.includes("projectGoal") ? `；项目卡持久主目标 goal 已更新为：${String(savedCard.goal || "").slice(0, 120)}` : ""}。仅本次提供的字段已写入，未提供的种子字段与已有指标保持原值。`,
-    nextAction: { owner: "agent", verb: "inspect", text: "核对本次成功回执给出的当前 northStar/funnel；本次只更新项目卡片，不产生通知、验收或待决策。" },
+    nextAction: { owner: "agent", verb: "inspect", text: "核对本次成功回执给出的当前 northStars/funnel；本次只更新项目卡片，不产生通知、验收或待决策。" },
   };
 }
 
@@ -717,6 +762,16 @@ export async function reportProjectCardFields(engine, exec, input, callerSession
   if (unavailable) return taskFailure("提交项目卡片失败", unavailable);
   const target = await resolveProjectCardTarget(engine, exec, callerSessionId);
   if (!target.ok) return taskFailure("提交项目卡片失败", target.error);
+  const existingStars = Array.isArray(target.existingSeed.northStars)
+    ? target.existingSeed.northStars
+    : (target.existingSeed.northStar ? [target.existingSeed.northStar] : []);
+  if (input.northStar !== undefined && input.northStars === undefined && existingStars.length >= 2) {
+    return taskFailure("提交项目卡片失败", {
+      code: "TASK_REPORT_INVALID", status: 422, field: "northStar",
+      error: `已有 ${existingStars.length} 个 northStars；旧字段 northStar 单值写入不能在多项时替换整组（本次未保存）。`,
+      nextAction: { owner: "agent", verb: "fix_fields", text: "更新多个主目标请传 northStars 数组（1..5 项）；确需缩减为 1 项时显式传 northStars 单项数组。" },
+    });
+  }
   const mergedSeed = { ...target.existingSeed, ...checked.value };
   let saved;
   try {

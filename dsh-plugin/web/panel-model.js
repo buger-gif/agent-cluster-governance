@@ -4435,6 +4435,13 @@ function wbNorthStar(raw) {
   };
 }
 
+function wbNorthStars(raw, legacy) {
+  const source = raw !== undefined ? raw : legacy;
+  if (Array.isArray(source)) return source.map(wbNorthStar).filter(Boolean).slice(0, 5);
+  const one = wbNorthStar(source);
+  return one ? [one] : [];
+}
+
 function wbFunnel(raw) {
   if (!isPlainObject(raw)) return null;
   const stages = (Array.isArray(raw.stages) ? raw.stages : [])
@@ -4578,7 +4585,8 @@ function wbProject(raw, fallbackCards) {
   const owner = isPlainObject(raw.owner) ? raw.owner : null;
   const outcomeMetrics = (Array.isArray(raw.outcomeMetrics) ? raw.outcomeMetrics : [])
     .map((item) => wbMetric(item)).filter(Boolean).slice(0, 3);
-  const northStar = wbNorthStar(raw.northStar);
+  const northStars = wbNorthStars(raw.northStars, raw.northStar);
+  const northStar = northStars[0] || null; // 只读派生首项，兼容旧读端
   const funnel = wbFunnel(raw.funnel);
   const humanDecisions = (Array.isArray(raw.humanDecisions) ? raw.humanDecisions : [])
     .filter((item) => isPlainObject(item) && wbText(item.text, 320))
@@ -4617,6 +4625,7 @@ function wbProject(raw, fallbackCards) {
       state: wbText(owner.state, 40) || "unknown",
     } : null,
     stage: wbText(raw.stage, 40),
+    northStars,
     northStar,
     outcomeMetrics,
     funnel,

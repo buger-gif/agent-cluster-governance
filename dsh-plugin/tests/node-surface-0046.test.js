@@ -22,7 +22,7 @@ const ALL_ACTIONS = ["plan", "start", "list", "view", "next", "complete", "repor
 const ALL_PARAM_NAMES = [
   "goal", "doneWhen", "model", "boundary", "teamId", "planId", "items", "schedule", "gates",
   "workspaceId", "objective", "sponsor", "expiresAt", "writeScope", "claimId", "result", "summary",
-  "evidence", "northStar", "funnel", "changedFiles", "itemId", "taskId", "reason", "kind", "text",
+  "evidence", "northStar", "northStars", "funnel", "changedFiles", "itemId", "taskId", "reason", "kind", "text",
   "metric", "key", "label", "value", "unit", "asOf", "sinceSeq", "limit",
 ];
 
@@ -73,6 +73,7 @@ test("narrowClusterTaskSchema：参数 properties 按角色 action 白名单裁�
   for (const removed of ["changedFiles", "result", "summary", "itemId"]) {
     assert.equal(ownerProps.includes(removed), false, `Owner 不应看到 ${removed}`);
   }
+  assert.ok(ownerProps.includes("northStars"), "Owner report 应暴露 northStars 参数");
   assert.ok(ownerProps.includes("taskId"));
 
   const second = schemaTools();
@@ -83,7 +84,7 @@ test("narrowClusterTaskSchema：参数 properties 按角色 action 白名单裁�
   for (const removed of ["goal", "planId", "gates", "schedule"]) {
     assert.equal(leaderProps.includes(removed), false, `Leader 不应看到 ${removed}`);
   }
-  for (const removed of ["metric", "northStar", "funnel"]) {
+  for (const removed of ["metric", "northStar", "northStars", "funnel"]) {
     assert.equal(leaderProps.includes(removed), false, `Leader 不应看到项目种子 ${removed}`);
   }
   assert.ok(leaderProps.includes("taskId"));

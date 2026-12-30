@@ -524,6 +524,9 @@ function leanWorkbenchPayload(payload) {
     goal: project.goal ?? null,
     stage: project.stage ?? null,
     owner: project.owner ?? null,
+    northStars: Array.isArray(project.northStars) && project.northStars.length
+      ? project.northStars
+      : (project.northStar ? [project.northStar] : []),
     northStar: project.northStar ?? null,
     outcomeMetrics: (Array.isArray(project.outcomeMetrics) ? project.outcomeMetrics : []).slice(0, 3),
     funnel: project.funnel ?? null,
@@ -944,6 +947,7 @@ describe("0044 S1 项目工作台：真实面板源码 + 最小 DOM 的真实渲
     project.goal = null;
     project.doneWhen = null;
     project.northStar = null;
+    project.northStars = [];
     project.outcomeMetrics = [];
     project.funnel = null;
     project.finalResult = null;
@@ -1561,6 +1565,44 @@ test("0045 座位角标：读取 /api/workbench/seat 的 attention/running/campa
   } finally {
     disposeSeat();
   }
+});
+
+test("项目卡与详情展示 1–5 项 northStars 不截断，并兼容旧 northStar 单值", async () => {
+  const stars = [1, 2, 3, 4, 5].map((i) => ({
+    key: `goal-${i}`, label: `多目标${i}`, value: i * 10, unit: "项",
+    asOf: "2026-12-22T05:00:00.000Z", evidence: `work/goal-${i}.md`,
+  }));
+  const payload = wbPayload();
+  const project = payload.workbench.projects[0];
+  project.northStars = stars;
+  project.northStar = stars[0];
+  const { root, dispose } = mountWorkbench({ payload });
+  await flushMicrotasks();
+  const card = root.querySelector('[data-field="workbench-project"]');
+  assert.equal(card.querySelector('[data-field="card-northstar"]').querySelectorAll(".ac-wb-card-north-item").length, 5);
+  for (const star of stars) assert.ok(card.textContent.includes(star.label), `项目卡应展示 ${star.label}`);
+  clickNode(card);
+  await flushMicrotasks();
+  const detail = root.querySelector('[data-field="northstar"]');
+  assert.equal(detail.querySelectorAll(".ac-wb-north-item").length, 5, "详情展示全部 5 项不截断");
+  for (const star of stars) assert.ok(detail.textContent.includes(String(star.value)), `详情应展示 ${star.value}`);
+  dispose();
+
+  const legacyPayload = wbPayload();
+  const legacyProject = legacyPayload.workbench.projects[0];
+  delete legacyProject.northStars;
+  legacyProject.northStar = { key: "legacy", label: "旧北极星", value: 7, unit: "个", asOf: "2026-12-22T05:00:00.000Z" };
+  const legacy = mountWorkbench({ payload: legacyPayload });
+  await flushMicrotasks();
+  const legacyCard = legacy.root.querySelector('[data-field="workbench-project"]');
+  assert.match(legacyCard.textContent, /旧北极星/);
+  assert.match(legacyCard.textContent, /7/);
+  clickNode(legacyCard);
+  await flushMicrotasks();
+  const legacyDetail = legacy.root.querySelector('[data-field="northstar"]');
+  assert.match(legacyDetail.textContent, /旧北极星/);
+  assert.match(legacyDetail.textContent, /7/);
+  legacy.dispose();
 });
 
 test("0045 旧服务端回退：404 后记住标志，刷新不再重打 /api/workbench", async () => {

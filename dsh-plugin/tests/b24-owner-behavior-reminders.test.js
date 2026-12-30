@@ -141,6 +141,73 @@ test("② 价值指标停滞提醒：指标A 停滞 90 分钟而 northStar 仍�
   assert.equal(n2, 1, "无 running campaign 但本区有 running 团队交办时也正常覆盖");
 });
 
+test("② 价值指标停滞提醒：northStars 多个数值项独立追踪，仅点名停滞项且非数值项不追踪", (t) => {
+  const w = setupWorld(t);
+  w.engine.projectMetrics = {
+    projects: {
+      "ws-o": {
+        workspaceId: "ws-o",
+        metrics: [],
+        seed: {
+          northStars: [
+            { key: "ns-a", label: "主目标A", value: 10 },
+            { key: "ns-b", label: "主目标B", value: 20 },
+            { key: "ns-c", label: "主目标C", value: null },
+          ],
+        },
+      },
+    },
+  };
+  w.engine.loadWorkMetricsState = () => {};
+  const campaigns = [{ id: "c-ws", status: "running", workspaceId: "ws-o", supervisor: { sessionId: "owner-1" } }];
+  w.engine.teamList = () => [];
+  w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "bash", args: { command: "ls" } });
+  assert.equal(w.engine.notifyStagnantObjectiveMetrics({ now: w.now(), campaigns }), 0, "首次观测只建立基线");
+
+  w.advance(95 * 60 * 1000);
+  w.engine.projectMetrics.projects["ws-o"].seed.northStars[0].value = 11;
+  w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "bash", args: { command: "wc -l" } });
+  const n = w.engine.notifyStagnantObjectiveMetrics({ now: w.now(), campaigns });
+  assert.equal(n, 1);
+  const msg = w.injected.find((m) => m.source?.kind === "plugin-owner-metric-stagnant");
+  assert.ok(msg);
+  assert.match(msg.content[0].text, /主目标B.*20.*未增长/);
+  assert.doesNotMatch(msg.content[0].text, /主目标A/, "刚增长的 northStars 项不误报");
+  assert.doesNotMatch(msg.content[0].text, /主目标C/, "非数值 northStars 项不进入停滞追踪");
+});
+
+test("② 价值指标停滞提醒：5 个 northStars 数值项 + 3 个 metric 同时停滞时全部点名", (t) => {
+  const w = setupWorld(t);
+  w.engine.projectMetrics = {
+    projects: {
+      "ws-o": {
+        workspaceId: "ws-o",
+        metrics: [1, 2, 3].map((i) => ({ key: `metric-${i}`, label: `过程指标${i}`, value: i })),
+        seed: {
+          northStars: [1, 2, 3, 4, 5].map((i) => ({ key: `ns-${i}`, label: `主目标${i}`, value: i * 10 })),
+        },
+      },
+    },
+  };
+  w.engine.loadWorkMetricsState = () => {};
+  const campaigns = [{ id: "c-ws", status: "running", workspaceId: "ws-o", supervisor: { sessionId: "owner-1" } }];
+  w.engine.teamList = () => [];
+  w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "bash", args: { command: "ls" } });
+  assert.equal(w.engine.notifyStagnantObjectiveMetrics({ now: w.now(), campaigns }), 0, "首次观测只建立基线");
+
+  w.advance(95 * 60 * 1000);
+  w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "bash", args: { command: "pwd" } });
+  assert.equal(w.engine.notifyStagnantObjectiveMetrics({ now: w.now(), campaigns }), 1);
+  const msg = w.injected.find((m) => m.source?.kind === "plugin-owner-metric-stagnant");
+  assert.ok(msg);
+  for (let i = 1; i <= 5; i += 1) {
+    assert.match(msg.content[0].text, new RegExp(`主目标${i}.*${i * 10}.*未增长`), `应点名全部 northStars（第 ${i} 项）`);
+  }
+  for (let i = 1; i <= 3; i += 1) {
+    assert.match(msg.content[0].text, new RegExp(`过程指标${i}.*${i}.*未增长`), `应点名全部 metric（第 ${i} 项）`);
+  }
+});
+
 test("真实派工回执：subagent_fork / cluster_task start(teamId|items|planId) / plan(teamId) 成功才算；list、自建 single、失败回执不算", (t) => {
   const w = setupWorld(t);
   // 成功文案取自真实工具渲染（tools-task-start.js / tools-task-actions.js / engine.js / dsh-tool-subagent）。

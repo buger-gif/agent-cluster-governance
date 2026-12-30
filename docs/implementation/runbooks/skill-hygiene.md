@@ -51,7 +51,7 @@
 
 ## 4. 自动脚本与独立审阅的分工
 
-- **脚本（自动、阻断）**：防已知回归——可见版本/日期/工单/发布状态等噪声、禁用错话与术语漂移、关键语义（定时任务口径、行为纪律非自动硬闸门、可问但只挂依赖分支/其余继续/不轮询等等待边界等）、六条价值观顺序/名称/角色矩阵/core 短句、红线两行 prompt 短块/完整展示块/预算、项目负责人管理基线不得回退手抄或短训且须含生产/不可逆变更任务书写清风险、回滚/止损、负责人、ETA/恢复条件与可问但非阻塞规则、体量硬预算。当前语义回归含：report/role 不得误限为仅 Leader、complete 的 evidence 不得对 released/blocked 一律必填、规划团队不得读取未提供的项目卡 northStar/指标、plan/start(planId) 不可用时不得等待未来接通、teamId 说明须写明团队汇报仅 sponsor 项目负责人可读。运行时 nextAction/错误文案源（`lib/tools.js`、`lib/task-entry.js`、`lib/work-projection.js`、`lib/work-queue.js`）也纳入扫描：不得承诺等待未来接通（`RUNTIME_NO_WAITING_PROMISE`），不得把内部预算字段 `maxWallMs` 当 agent 可见口径（`RUNTIME_INTERNAL_BUDGET_NAME`）；运行时源缺失阻断（`COVERAGE_RUNTIME_SOURCES_MISSING`）。`nextAction.entry` 的 tool/action 是否落在公开工具及公开 enum 另有源码与投影回归扫描（`tests/nextaction-entry-contract.test.js`）。脚本抓不到新的事实错误、跨文件矛盾或新增的实现细节泄露。
+- **脚本（自动、阻断）**：防已知回归——可见版本/日期/工单/发布状态等噪声、禁用错话与术语漂移、关键语义（定时任务口径、行为纪律非自动硬闸门、可问但只挂依赖分支/其余继续/不轮询等等待边界等）、六条价值观顺序/名称/角色矩阵/core 短句、红线两行 prompt 短块/完整展示块/预算、项目负责人管理基线不得回退手抄或短训且须含生产/不可逆变更任务书写清风险、回滚/止损、负责人、ETA/恢复条件与可问但非阻塞规则、体量硬预算。当前语义回归含：report/role 不得误限为仅 Leader、complete 的 evidence 不得对 released/blocked 一律必填、规划团队不得读取未提供的项目卡 northStars（或旧 northStar）/指标、plan/start(planId) 不可用时不得等待未来接通、teamId 说明须写明团队汇报仅 sponsor 项目负责人可读。运行时 nextAction/错误文案源（`lib/tools.js`、`lib/task-entry.js`、`lib/work-projection.js`、`lib/work-queue.js`）也纳入扫描：不得承诺等待未来接通（`RUNTIME_NO_WAITING_PROMISE`），不得把内部预算字段 `maxWallMs` 当 agent 可见口径（`RUNTIME_INTERNAL_BUDGET_NAME`）；运行时源缺失阻断（`COVERAGE_RUNTIME_SOURCES_MISSING`）。`nextAction.entry` 的 tool/action 是否落在公开工具及公开 enum 另有源码与投影回归扫描（`tests/nextaction-entry-contract.test.js`）。脚本抓不到新的事实错误、跨文件矛盾或新增的实现细节泄露。
 - **独立审阅（语义，不得用脚本代替）**：通读现行全套提示词与渲染结果，检查单一权威、角色可达、隐藏冲突、信息密度和覆盖层边界。审阅者不参与实现、不能替人类委托人签收验收；实现者自测通过不等于独立审阅，也不等于可发布。
 - **项目负责人对最终放行负责**。
 
