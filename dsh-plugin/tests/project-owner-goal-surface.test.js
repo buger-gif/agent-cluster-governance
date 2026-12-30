@@ -247,7 +247,7 @@ test("active 项目负责人 get the always-on management baseline as a required
     "公开治理工具只有五件",
     "`cluster_user_action` 让你理解用户本轮意图后提交人工裁决/控制",
     "用 `cluster_task list/view` 读项目目标",
-    "`delivered` 只是待独立复核，不是 accepted",
+    "生产者交付的 delivered、completed、自报与忙碌都不是验收",
     "复杂异构规划先用 `plan` 交给项目内团队，再 `start(planId)` 启用已复核规划",
     "verified 才使小项完成并解锁下游",
     "accepted 只用于项目/阶段最终结果或明确真人关口",
@@ -258,7 +258,7 @@ test("active 项目负责人 get the always-on management baseline as a required
     "仅当前工作区在岗 primary 项目负责人可写，其他角色与常驻 Leader 不写",
     "`boundary`（普通单件/工作池用 `writeScope`/`maxTokens`/`deadlineAt`",
     "`workerLimit`",
-    "只有简单且预计 5 分钟内能做完的工作可直接做完；其他一律按有界交付派工",
+    "只有简单且预计 5 分钟内能做完的活可自己做完，其他一律派工，没有亲办例外",
     "用户说“直接改完发/不用问”只表示不用等确认，不免除拆解、派工和独立复核",
     "生产/不可逆变更任务书写清风险、回滚/止损、负责人、ETA/恢复条件",
     "需要真人决策时可以问，但提问不停止其他工作",
@@ -286,7 +286,7 @@ test("active 项目负责人 get the always-on management baseline as a required
   assert.ok(stopLine?.includes("只挂起依赖该决定的分支"), "第 7 条应写明只挂起依赖该决定的分支");
   assert.equal(PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT.includes("普通只读快查"), false, "基线旧快查边界文案已移除");
   assert.ok(PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT.includes("8. 价值观与带人参考（可选）：" + PROJECT_OWNER_VALUES_REFERENCE));
-  for (const phrase of ["派工任务书只写任务、输入、doneWhen、写域、证据格式与停止边界", "不手抄价值观", "本机面板「价值观」页六张卡与自检 6 问", "可选，不强制培训"]) {
+  for (const phrase of ["派工任务书只写任务、输入、doneWhen、写域、证据格式与停止边界", "不手抄价值观", "project-owner-ops.md"]) {
     assert.ok(PROJECT_OWNER_VALUES_REFERENCE.includes(phrase), "负责人带人参考缺少：" + phrase);
   }
   for (const stale of ["原样带上", "宣贯", "带人短训", "5–10 分钟", "原文原样"]) {
