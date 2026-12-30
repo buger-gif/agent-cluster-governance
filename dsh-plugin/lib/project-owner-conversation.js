@@ -15,12 +15,14 @@ export const PROJECT_OWNER_USER_ACTION_NAMES = Object.freeze([
   "pause", "resume_campaign", "cancel", "retry", "archive", "unarchive", "abandon",
   "add_constraint", "adjust_budget", "capacity", "project_parallelism",
   "model_tier", "model_clear", "reset_values", "reset_rules",
+  "revoke_project_owner", "rebind_supervisor",
 ]);
 
 const USER_ACTION_NAME_SET = new Set(PROJECT_OWNER_USER_ACTION_NAMES);
 const USER_ACTION_TEXT_LIMITS = Object.freeze({
   intent: 1000, taskId: 200, gate: 200, requestId: 200, reportId: 200, questionId: 200,
   optionId: 200, effect: 32, answer: 4000, scope: 4000, reason: 2000, text: 8000, model: 300, workspaceId: 300,
+  sessionId: 300, projectOwnerId: 300, role: 16,
 });
 
 function cleanUserActionString(value, max) {
@@ -160,6 +162,36 @@ function buildResetCommand(action) {
   return { action };
 }
 
+function buildOwnerAdminCommand(action, { take }) {
+  if (action === "revoke_project_owner") {
+    const role = take("role");
+    if (role && role !== "primary" && role !== "temp") {
+      actionFail("role_invalid", "role 只能是 primary 或 temp");
+    }
+    const taskId = take("taskId");
+    const sessionId = take("sessionId");
+    const projectOwnerId = take("projectOwnerId");
+    if (taskId && !sessionId && !projectOwnerId) {
+      actionFail("revoke_target_required", "revoke_project_owner 不接受用 taskId 猜撤销目标；撤销其他负责人请传 sessionId 或 projectOwnerId，缺省才撤销本人。");
+    }
+    return {
+      action,
+      workspaceId: take("workspaceId"),
+      sessionId,
+      projectOwnerId,
+      role,
+      reason: take("reason", { required: true }),
+    };
+  }
+  const reason = take("reason");
+  return {
+    action,
+    target: take("taskId"),
+    sessionId: take("sessionId"),
+    ...(reason ? { reason } : {}),
+  };
+}
+
 const ACTION_BUILDERS = {
   approve: buildApprovalCommand,
   approve_scope: buildApprovalCommand,
@@ -182,6 +214,8 @@ const ACTION_BUILDERS = {
   model_clear: buildConfigCommand,
   reset_values: buildResetCommand,
   reset_rules: buildResetCommand,
+  revoke_project_owner: buildOwnerAdminCommand,
+  rebind_supervisor: buildOwnerAdminCommand,
 };
 
 /**
@@ -531,6 +565,114 @@ function handleResetRules(engine, command, ctx) {
   return replayResult(engine.resetStandingRules({ actor: ctx.actor }));
 }
 
+function ownerWorkspaceForRevoke(command, ctx) {
+  const owned = new Set((Array.isArray(ctx.activeProjectOwners) ? ctx.activeProjectOwners : [])
+    .map((entry) => entry?.workspaceId).filter((value) => typeof value === "string" && value));
+  if (command.workspaceId) {
+    return owned.has(command.workspaceId)
+      ? { workspaceId: command.workspaceId }
+      : { error: "owner_workspace_not_owned" };
+  }
+  if (owned.size === 1) return { workspaceId: [...owned][0] };
+  return { error: owned.size ? "owner_workspace_ambiguous" : "owner_workspace_not_found" };
+}
+
+function activeOwnerTarget(engine, workspaceId, command) {
+  const ws = engine?.projectOwners?.workspace?.(workspaceId);
+  if (!ws) return null;
+  const matches = (entry, role) => Boolean(entry)
+    && (entry.state || "active") === "active"
+    && (!command.sessionId || entry.sessionId === command.sessionId)
+    && (!command.projectOwnerId || entry.projectOwnerId === command.projectOwnerId)
+    && (!command.role || command.role === role);
+  if ((!command.role || command.role === "primary") && matches(ws.primary, "primary")) {
+    return { role: "primary", entry: ws.primary };
+  }
+  if (command.role !== "primary") {
+    const temp = (Array.isArray(ws.temps) ? ws.temps : []).find((entry) => matches(entry, "temp"));
+    if (temp) return { role: "temp", entry: temp };
+  }
+  return null;
+}
+
+function handleRevokeProjectOwner(engine, command, ctx) {
+  const action = "revoke_project_owner";
+  const resolved = ownerWorkspaceForRevoke(command, ctx);
+  if (resolved.error === "owner_workspace_not_owned") {
+    return campaignError(action, resolved.error, {
+      status: 403, error: "只能撤销当前负责人在岗工作区内的项目负责人名册条目。",
+    });
+  }
+  if (!resolved.workspaceId) return campaignError(action, resolved.error);
+  const workspaceId = resolved.workspaceId;
+  const target = {
+    sessionId: command.sessionId,
+    projectOwnerId: command.projectOwnerId,
+    role: command.role,
+  };
+  if (!target.sessionId && !target.projectOwnerId) target.sessionId = ctx.sessionId;
+  const found = activeOwnerTarget(engine, workspaceId, target);
+  if (found && found.entry.sessionId !== ctx.sessionId) {
+    const actorPrimary = (Array.isArray(ctx.activeProjectOwners) ? ctx.activeProjectOwners : [])
+      .some((entry) => entry?.workspaceId === workspaceId && entry.role === "primary");
+    if (!actorPrimary) {
+      return campaignError(action, "revoke_owner_not_allowed", {
+        status: 403, error: "只有本人或本项目在岗 primary 项目负责人可以撤销其他负责人名册条目。",
+      });
+    }
+  }
+  const result = engine.revokeProjectOwner({
+    workspaceId,
+    sessionId: target.sessionId,
+    projectOwnerId: target.projectOwnerId,
+    role: target.role,
+    reason: command.reason,
+    actor: ctx.actor,
+  });
+  if (!result?.ok) return replayResult(result || {}, { workspaceId });
+  return {
+    ok: true, action, workspaceId, role: result.role, revoked: result.revoked,
+    generation: result.generation, epoch: result.epoch, seq: result.seq,
+    ledgerRecorded: result.ledgerRecorded,
+    ...(result.ledgerError ? { ledgerError: result.ledgerError } : {}),
+    text: "已撤销项目负责人名册身份；DSH 会话、任务与工作区未删除，已有 campaign.supervisor 绑定不会自动转移。新项目负责人需在目标工作区新会话发起 cluster_task action=plan/start 认领 primary，接管后可用 rebind_supervisor 逐单换绑。",
+    nextAction: {
+      owner: "user", verb: "replace_owner",
+      text: "在目标工作区新会话让新项目负责人认领 primary；已有任务按需用 rebind_supervisor 逐单换绑。",
+    },
+  };
+}
+
+async function handleRebindSupervisor(engine, command, ctx) {
+  const action = "rebind_supervisor";
+  const chosen = pickOne(ctx.nonTerminal, command.target, (campaign) => campaign.id);
+  if (!chosen.item) return campaignError(action, chosen.error);
+  const campaign = chosen.item;
+  const targetSessionId = command.sessionId || ctx.sessionId;
+  const workspaceId = workspaceIdOf(engine, campaign);
+  let livePrimary = null;
+  try { livePrimary = workspaceId && engine.projectOwners?.livePrimary?.(workspaceId); } catch { livePrimary = null; }
+  if (!livePrimary || livePrimary.sessionId !== targetSessionId) {
+    return campaignError(action, "target_not_active_primary", {
+      status: 409,
+      error: "换绑目标必须是该任务工作区当前在岗 primary 项目负责人；请先在新会话认领 primary 再换绑。",
+    });
+  }
+  const result = await engine.rebindSupervisor(campaign.id, {
+    sessionId: targetSessionId, actor: ctx.actor,
+  });
+  if (!result?.ok) return result;
+  return {
+    ok: true, action, campaignId: campaign.id, workspaceId,
+    supervisor: result.supervisor || null, previous: result.previous || null,
+    text: `已将任务 ${campaign.id} 的负责人/监工会话换绑为 ${targetSessionId}；旧绑定已留痕。`,
+    nextAction: {
+      owner: "agent", verb: "continue",
+      text: "由接手的在岗 primary 项目负责人继续该任务；用 cluster_task action=view 核对状态。",
+    },
+  };
+}
+
 const ACTION_HANDLERS = {
   approve: handleApprove,
   ack_report: handleAckReport,
@@ -553,6 +695,8 @@ const ACTION_HANDLERS = {
   model_clear: handleModelClear,
   reset_values: handleResetValues,
   reset_rules: handleResetRules,
+  revoke_project_owner: handleRevokeProjectOwner,
+  rebind_supervisor: handleRebindSupervisor,
 };
 
 /**

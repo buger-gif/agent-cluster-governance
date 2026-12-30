@@ -29,7 +29,9 @@ const USER_ACTION_DESCRIPTION =
   "answer=回答待决问题（用 effect 或 optionId 提交结构化选择，answer 仅作原话记录/精确选项匹配，引擎不按文本猜 effect）；" +
   "ack_report=确认收到汇报；accept_delivery=验收通过；reject_delivery=拒收；" +
   "pause/resume_campaign/cancel/retry/archive/unarchive/abandon=任务控制；" +
-  "add_constraint/adjust_budget/capacity/project_parallelism/model_tier/model_clear/reset_values/reset_rules=约束与配置。";
+  "add_constraint/adjust_budget/capacity/project_parallelism/model_tier/model_clear/reset_values/reset_rules=约束与配置；" +
+  "revoke_project_owner=撤销/更任当前在岗项目负责人名册身份（reason 必填；缺省本人；工作区须本人在岗）；" +
+  "rebind_supervisor=把一条任务换绑给该工作区当前在岗 primary 项目负责人（taskId 指定任务；sessionId 缺省当前会话）。";
 
 const USER_ACTION_OUTPUT_SCHEMA = {
   type: "object", required: ["ok", "text"], additionalProperties: true,
@@ -53,6 +55,7 @@ const USER_ACTION_RESULT_FIELDS = Object.freeze([
   "actorKind", "principalId", "revision", "kind", "unblocked", "reblocked", "unblockedFrom",
   "hardTripCleared", "scope", "field", "fixHints", "details", "overrides", "resumedTotal",
   "accepted", "delivery", "duplicate", "ledgerError", "softExceeded", "observation",
+  "role", "revoked", "supervisor", "previous", "generation", "epoch", "seq",
 ]);
 
 /** 工具输出必须是 lossless JSON：只挑有界、可序列化的字段，剔除 undefined/函数/循环引用。 */
@@ -94,14 +97,17 @@ function buildProjectOwnerUserActionTool(engine) {
         effect: { type: "string", enum: ["approve", "revise", "abandon"], description: "问题输出 effect；answer 的结构化选择（模型理解用户意图后提交，引擎不按文本猜）" },
         answer: { type: "string", description: "用户回答/原话记录；可单独用于精确匹配选项 id/label，非精确匹配会被拒绝" },
         scope: { type: "string", description: "批准范围；approve_scope 必填，approve 也接受" },
-        reason: { type: "string", description: "原因/备注；cancel、abandon、reject_delivery、adjust_budget 等可用" },
+        reason: { type: "string", description: "原因/备注；cancel、abandon、reject_delivery、adjust_budget、revoke_project_owner 可用（撤销时必填）" },
         text: { type: "string", description: "约束文本；add_constraint 必填（approve_scope 也可用它传范围）" },
         model: { type: "string", description: "模型显示名或 provider/model；model_tier/model_clear 必填" },
         tier: { type: "integer", enum: [1, 2, 3], description: "模型强度 1-3；model_tier 必填" },
         maxTotalTokens: { type: "integer", minimum: 0, description: "token 软上限正整数；0 表示取消（adjust_budget）" },
         maxWallMs: { type: "integer", minimum: 1, description: "墙钟硬上限毫秒（adjust_budget）" },
         effectiveK: { type: "integer", minimum: 1, maximum: 4096, description: "全局并行度 1..4096；capacity 必填" },
-        workspaceId: { type: "string", description: "工作区稳定 id；project_parallelism 必填" },
+        workspaceId: { type: "string", description: "工作区稳定 id；project_parallelism 必填；revoke_project_owner 可选（缺省当前在岗工作区）" },
+        sessionId: { type: "string", description: "会话 id；revoke_project_owner 指定要撤销的负责人（缺省当前会话）；rebind_supervisor 指定接手会话（缺省当前会话）" },
+        projectOwnerId: { type: "string", description: "项目负责人名册 id；revoke_project_owner 可选" },
+        role: { type: "string", enum: ["primary", "temp"], description: "项目负责人名册角色；revoke_project_owner 可选" },
         limit: { type: "integer", minimum: 1, description: "项目默认并行度限额；project_parallelism 必填" },
       },
     },

@@ -24,6 +24,11 @@
 - 放置：项目仓库根 `AGENTS.md`（DSH 按 workspace 加载）；长流程用 `.agents/skills/<name>/SKILL.md`（DSH 按需加载，入口在 AGENTS.md 指一下）；单次任务特化用任务 `boundary`/简报，只引用项目规则并写本次差异。
 - 不得用实例级全局手册写项目规则（会污染所有项目）；必须影响拆解/规划的规则要落 `AGENTS.md` 或首轮任务简报（引 `AGENTS.md@<short-sha>`），不能只写在约束/手册。规则用项目 git 管理版本/撤销/复核，文件写 owner/复核日；文档规则只影响提示，不替代硬闸门与真人签字，不放宽任何限制。
 
+## 5. 负责人名册撤销 / 更任（会话内）
+- 用户在当前会话明确要求撤销或更换负责人时，你调用 `cluster_user_action`：`revoke_project_owner` 撤销当前负责人在岗工作区的名册条目，`reason` 必填，缺省撤销本人；本人可撤销自己，本项目在岗 primary 可清退本区 temp，temp 不能撤销 primary，也不能跨区。只释放名册身份，不删除会话/任务/工作区，也不自动改已有任务的负责人绑定；被撤销会话在本区永久不能再认领。
+- 新负责人需在目标工作区新会话发起合法 `cluster_task action=plan/start` 认领 primary；接手的在岗 primary 用 `cluster_user_action action=rebind_supervisor` 逐单换绑旧任务，`taskId` 指定任务，`sessionId` 缺省当前会话，目标必须是该任务工作区当前在岗 primary。
+- 面板/HTTP 入口保留；不要说成只能去面板。仍以用户本轮明确要求为前提，agent 不自签。
+
 ## 6. 项目卡主目标（northStars）
 - 项目卡主目标写 `northStars`，1–5 项；只放真正并列、不能合并、各自有可核对完成口径的最终成果。关键过程指标用 `metric`，不要因为它先被记录或数值更醒目就升格为主目标。
 - 5 是结构上限，不是目标数；优先最少必要。要写满 5 项时，先检查是否应拆项目或阶段。

@@ -24,7 +24,7 @@
 
 5. 需要批准、回答或验收时，在会话里继续说人话，或在左侧「集群治理」面板的「待决策」里操作。模型会理解当前回合的真人意图并调用 `cluster_user_action`；`verified` 不等于你 `accepted`。
 
-想更换主控：先按 [项目负责人交接 runbook](../docs/implementation/runbooks/project-owner-handover.md) 交清，再在面板「项目负责人名册身份管理」撤销/更任旧主负责人，最后由新会话在目标工作区发起任务自动认领。仅关闭旧会话不保证自动释放主控位。
+想更换主控：先按 [项目负责人交接 runbook](../docs/implementation/runbooks/project-owner-handover.md) 交清，再在负责人会话里明确要求撤销/更任（由负责人调用 `cluster_user_action action=revoke_project_owner`）或在面板「项目负责人名册身份管理」撤销旧主负责人，最后由新会话在目标工作区发起任务自动认领；接手的在岗 primary 可在会话中用 `cluster_user_action action=rebind_supervisor` 逐单换绑旧任务。仅关闭旧会话不保证自动释放主控位。
 
 更完整的安装、主控选择、第一句话、审批和面板说明见[仓库根 README](https://github.com/buger-gif/agent-cluster-governance#readme)。
 
@@ -75,6 +75,8 @@
 | 并行度 | `capacity`（`effectiveK`）、`project_parallelism`（`workspaceId`/`limit`） |
 | 模型强度 | `model_tier`（`model`/`tier`）、`model_clear`（`model`） |
 | 恢复默认规则/价值观 | `reset_rules` / `reset_values` |
+| 撤销/更任负责人名册身份 | `revoke_project_owner`（`reason` 必填；缺省本人；只能撤销当前负责人在岗工作区的条目） |
+| 换绑任务负责人 | `rebind_supervisor`（`taskId`；`sessionId` 缺省当前会话；目标须为该任务工作区当前在岗 primary） |
 | 停止/恢复项目负责人（紧急安全旁路） | 直接发精确短令 `停`/`恢复` 等；不经过模型动作工具 |
 
 工具调用失败时，项目负责人应把原因用自然语言告诉用户并询问；不要猜测目标或用旧消息重试。

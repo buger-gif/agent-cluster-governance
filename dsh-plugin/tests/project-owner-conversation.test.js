@@ -149,6 +149,22 @@ test("结构化动作构造：模型 action/target/intent 归一，参数缺失/
     [{ action: "model_clear", intent: "清除模型", model: "moonshot/kimi-k3" }, { action: "model_clear", target: "moonshot/kimi-k3" }],
     [{ action: "reset_values", intent: "恢复默认价值观" }, { action: "reset_values" }],
     [{ action: "reset_rules", intent: "恢复默认规则" }, { action: "reset_rules" }],
+    [
+      { action: "revoke_project_owner", intent: "更任负责人", reason: "用户要求换人" },
+      { action: "revoke_project_owner", workspaceId: null, sessionId: null, projectOwnerId: null, role: null, reason: "用户要求换人" },
+    ],
+    [
+      { action: "revoke_project_owner", intent: "更任负责人", workspaceId: "ws-1", sessionId: "sess-old", role: "primary", reason: "用户要求换人" },
+      { action: "revoke_project_owner", workspaceId: "ws-1", sessionId: "sess-old", projectOwnerId: null, role: "primary", reason: "用户要求换人" },
+    ],
+    [
+      { action: "rebind_supervisor", intent: "接手任务", taskId: "c-1" },
+      { action: "rebind_supervisor", target: "c-1", sessionId: null },
+    ],
+    [
+      { action: "rebind_supervisor", intent: "换绑负责人", taskId: "c-1", sessionId: "sess-new", reason: "用户要求新负责人接手" },
+      { action: "rebind_supervisor", target: "c-1", sessionId: "sess-new", reason: "用户要求新负责人接手" },
+    ],
   ];
   for (const [input, expected] of cases) {
     const built = buildProjectOwnerUserAction(input);
@@ -165,11 +181,125 @@ test("结构化动作构造：模型 action/target/intent 归一，参数缺失/
     [{ action: "adjust_budget", intent: "x" }, "budget_fields_required"],
     [{ action: "capacity", intent: "x", effectiveK: 0 }, "effectiveK_invalid"],
     [{ action: "model_tier", intent: "x", model: "m", tier: 4 }, "tier_invalid"],
+    [{ action: "revoke_project_owner", intent: "x" }, "reason_required"],
+    [{ action: "revoke_project_owner", intent: "x", role: "other", reason: "换人" }, "role_invalid"],
+    [{ action: "revoke_project_owner", intent: "x", taskId: "c-1", reason: "换人" }, "revoke_target_required"],
   ]) {
     const built = buildProjectOwnerUserAction(bad[0]);
     assert.equal(built.ok, false, JSON.stringify(bad[0]));
     assert.equal(built.code, bad[1], JSON.stringify(bad[0]));
   }
+});
+
+test("会话内撤销负责人：本人当前回合消息可撤销名册身份，错工作区与越权目标拒绝", async (t) => {
+  const env = await makeConversationEnv(t);
+  const noTurn = await runUserAction(env, {
+    action: "revoke_project_owner", reason: "没有当前用户消息", intent: "无当前用户消息时不能撤销",
+  }, { agent: currentTurnAgent({ message: null }) });
+  assert.equal(noTurn.ok, false);
+  assert.equal(noTurn.code, "human_turn_required");
+  assert.equal(env.engine.projectOwners.findActiveBySession(OWNER).length, 1, "无当前真人消息不得改动名册");
+
+  const denied = await runUserAction(env, {
+    action: "revoke_project_owner", workspaceId: "ws-not-owned", reason: "用户要求换人", intent: "用户要求撤销负责人",
+  }, { message: "撤销负责人", id: "m-revoke-wrong-ws" });
+  assert.equal(denied.ok, false);
+  assert.equal(denied.code, "owner_workspace_not_owned");
+  assert.equal(denied.status, 403);
+  assert.equal(env.engine.projectOwners.findActiveBySession(OWNER).length, 1, "错工作区不得改动名册");
+  const misTargeted = await runUserAction(env, {
+    action: "revoke_project_owner", taskId: "c-any", reason: "用户在说某个任务", intent: "不能把 taskId 当撤销目标",
+  }, { message: "把那个任务的负责人撤掉", id: "m-revoke-taskid" });
+  assert.equal(misTargeted.ok, false);
+  assert.equal(misTargeted.code, "revoke_target_required");
+  assert.equal(env.engine.projectOwners.findActiveBySession(OWNER).length, 1, "taskId 不能被静默当成撤销本人");
+
+  const revoked = await runUserAction(env, {
+    action: "revoke_project_owner", reason: "用户要求更任负责人", intent: "用户要求撤销当前负责人名册身份以便换人",
+  }, { message: "撤销你的负责人身份，我要换人", id: "m-revoke-self" });
+  assert.equal(revoked.ok, true, JSON.stringify(revoked));
+  assert.equal(revoked.action, "revoke_project_owner");
+  assert.equal(revoked.workspaceId, env.wsDir);
+  assert.equal(revoked.revoked.sessionId, OWNER);
+  assert.equal(revoked.revoked.state, "revoked");
+  assert.match(revoked.text, /campaign\.supervisor/);
+  assert.equal(env.engine.projectOwners.findActiveBySession(OWNER).length, 0);
+  const ledger = env.engine.ledger();
+  const record = ledger.find((entry) => entry.kind === "project_owner.revoked" && entry.payload?.sessionId === OWNER);
+  assert.ok(record, "撤销须写 project_owner.revoked 账本");
+  assert.equal(record.payload.reason, "用户要求更任负责人");
+  const audit = ledger.find((entry) => entry.kind === "human_action.applied" && entry.payload?.action === "revoke_project_owner");
+  assert.ok(audit, "撤销须写人类动作审计");
+  assert.equal(audit.payload.messageId, "m-revoke-self");
+
+  const again = await runUserAction(env, {
+    action: "revoke_project_owner", reason: "再撤一次", intent: "再次撤销",
+  }, { message: "再撤销一次", id: "m-revoke-again" });
+  assert.equal(again.ok, false);
+  assert.equal(again.code, "project_owner_only");
+});
+
+test("会话内撤销负责人：临时负责人不能撤销 primary，primary 可撤销临时条目", async (t) => {
+  const env = await makeConversationEnv(t);
+  const tempSession = "sess-temp-owner";
+  const created = env.engine.projectOwners.createTemp({
+    workspaceId: env.wsDir, sessionId: tempSession, scope: "duty", objective: "临时负责人", ttlMs: 3_600_000,
+  });
+  assert.equal(created.temp.sessionId, tempSession);
+  const denied = await runUserAction(env, {
+    action: "revoke_project_owner", sessionId: OWNER, role: "primary", reason: "越权撤销", intent: "临时负责人试图撤销 primary",
+  }, {
+    agent: currentTurnAgent({ sessionId: tempSession, message: ownerMessage("撤销 primary", "m-temp-revoke") }),
+  });
+  assert.equal(denied.ok, false);
+  assert.equal(denied.code, "revoke_owner_not_allowed");
+  assert.equal(denied.status, 403);
+  assert.equal(env.engine.projectOwners.findActiveBySession(OWNER).length, 1);
+  const revoked = await runUserAction(env, {
+    action: "revoke_project_owner", sessionId: tempSession, role: "temp", reason: "用户要求撤掉临时负责人", intent: "用户要求清退临时负责人",
+  }, { message: "撤掉临时负责人", id: "m-primary-revoke-temp" });
+  assert.equal(revoked.ok, true, JSON.stringify(revoked));
+  assert.equal(revoked.role, "temp");
+  assert.equal(env.engine.projectOwners.findActiveBySession(tempSession).length, 0);
+});
+
+test("会话内换绑：在岗 primary 可把任务换绑给自己，先拒绝非在岗目标", async (t) => {
+  const env = await makeConversationEnv(t);
+  env.engine.ctx = {
+    get(name) {
+      if (name !== "agents") return null;
+      return { get: (id) => (id === OWNER ? { name: "新负责人" } : null) };
+    },
+  };
+  const taskId = "c-rebind-conversation";
+  saveCampaign(env.engine, craftedCampaign(env.wsDir, taskId, {
+    supervisor: { sessionId: "sess-old", name: "旧负责人" },
+    owner: { sessionId: "sess-old", name: "旧负责人" },
+    singleInterface: { sessionId: "sess-old" },
+  }));
+  const wrong = await runUserAction(env, {
+    action: "rebind_supervisor", taskId, sessionId: "sess-not-primary", intent: "用户想让不在岗会话接手",
+  }, { message: "把任务换给不在岗的会话", id: "m-rebind-wrong" });
+  assert.equal(wrong.ok, false);
+  assert.equal(wrong.code, "target_not_active_primary");
+  assert.equal(wrong.status, 409);
+  assert.equal(env.engine.store.getCampaign(taskId).supervisor.sessionId, "sess-old");
+
+  const rebound = await runUserAction(env, {
+    action: "rebind_supervisor", taskId, intent: "用户让当前在岗负责人接手任务",
+  }, { message: "你接手这个任务", id: "m-rebind-self" });
+  assert.equal(rebound.ok, true, JSON.stringify(rebound));
+  assert.equal(rebound.action, "rebind_supervisor");
+  assert.equal(rebound.campaignId, taskId);
+  assert.equal(rebound.supervisor.sessionId, OWNER);
+  assert.equal(rebound.previous.supervisor.sessionId, "sess-old");
+  const campaign = env.engine.store.getCampaign(taskId);
+  assert.equal(campaign.owner.sessionId, OWNER);
+  assert.equal(campaign.singleInterface.sessionId, OWNER);
+  assert.equal(campaign.supervisorHistory.length, 1);
+  const audit = env.engine.ledger().find((entry) => entry.kind === "human_action.applied" && entry.payload?.action === "rebind_supervisor");
+  assert.ok(audit);
+  assert.equal(audit.payload.messageId, "m-rebind-self");
 });
 
 test("真实流程：模型理解会话意图后调用工具，high_risk 与 project_final 都无需 UI 面板", async (t) => {

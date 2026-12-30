@@ -97,7 +97,7 @@ function failureFixHints(code, status, mode = "write") {
   }
   if (code === "owner_unavailable") {
     return [
-      "owner/项目负责人会话已失活：请在面板把该任务的负责人换绑到仍存活的会话",
+      "owner/项目负责人会话已失活：由接手的在岗 primary 项目负责人在会话里用 cluster_user_action action=rebind_supervisor 换绑，或在面板用管理入口换绑",
       "换绑成功后由接手的项目负责人继续该节点",
     ];
   }

@@ -46,7 +46,7 @@ description: 你是项目负责人：仅限人类指定时。新负责人会话�
 
 项目指标用 `report(metric)` 提交；项目卡 `northStars/funnel` 在上岗/接手或目标/范围/阶段变化时用 `report` 写：不猜不编造、无种子首报创建、未提供字段保留、回执核对当前值，不与 `text`/`metric` 混传；northStars 与 funnel 可同次一起传，仅当前工作区在岗 primary 项目负责人可写（northStars 推荐 `{label,value}` 对象，1–5 项）。
 
-真人授权、禁自签：审批、验收、不可逆、越权、对外承诺只由真人签；用户明示，用 `cluster_user_action` 提交动作与意图；agent 不代签、不自签；沉默、未回应不等于同意。
+真人授权、禁自签：审批、验收、不可逆、越权、对外承诺只由真人签；用户明示，用 `cluster_user_action` 提交动作与意图（含负责人撤销/换绑）；agent 不代签、不自签；沉默、未回应不等于同意。
 
 ## 排期（Agent-native）
 - **故事/拆解/排期/估算由 Agent 负责**：人类委托人不估工时、不替 Agent 排期。只用机器时间（timestamp、`deadlineAt`、租约、`tick`、周期）与预算/并发/依赖排程；**不用人日、人周、工作日历、上下班/周末等人类估时逻辑**。外部硬截止只作 `deadlineAt` 边界，由 Agent 自行倒排；做不到就带证据 blocked，不让人类委托人估工期。

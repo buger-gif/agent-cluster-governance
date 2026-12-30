@@ -7305,7 +7305,7 @@
   }
 
   function projectOwnerRevokeNextStepsText() {
-    return "新项目负责人请在目标工作区的新会话里发起合法的 cluster_task action=plan/start（该工作区无 active primary 时自动认领 primary）。已有未终态任务的 supervisor 绑定不会自动转移；如需继续/换绑，请走当前交接流程或由人类按现行流程处理（当前公开工具面不提供逐单换绑动作）。";
+    return "新项目负责人请在目标工作区的新会话里发起合法的 cluster_task action=plan/start（该工作区无 active primary 时自动认领 primary）。已有未终态任务的 supervisor 绑定不会自动转移；接手的在岗 primary 可在会话里用 cluster_user_action action=rebind_supervisor 逐单换绑，原面板/接口入口保留。";
   }
 
   function requestProjectOwnerRevoke(workspaceId, role, entry) {

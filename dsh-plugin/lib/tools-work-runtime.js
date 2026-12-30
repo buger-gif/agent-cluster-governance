@@ -265,7 +265,7 @@ function appendStartSupervisorNotice(value, request, agentId) {
   if (agentId && request.owner?.sessionId && request.supervisor?.sessionId) return;
   value.supervisorNotice = "no_supervisor";
   value.summary = `${value.summary}\n警告：本次 campaign 的汇报/待决策无人接收（exec.agent 没有可用的 sessionId/id，supervisor/owner 为空）；`
-    + "campaign 已启动，但后续汇报不会送达，请在面板给该 campaign 换绑项目负责人。";
+    + "campaign 已启动，但后续汇报不会送达；由接手的在岗 primary 项目负责人在会话里用 cluster_user_action action=rebind_supervisor 换绑，或在面板给该 campaign 换绑项目负责人。";
 }
 
 function buildStartWorkValue(runtime, result, request, agentId) {

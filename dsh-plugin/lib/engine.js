@@ -9009,7 +9009,7 @@ export class ClusterEngine {
    * temp 仅撤销该临时条目。只改 project-owners.json 与账本，不删除/停用 DSH 会话、campaign、
    * 工作区；被撤销会话写入持久墓碑，永久不能在该工作区再认领 primary/temp，但其它
    * 工具的全局拦截不在此入口强制实现。已有 campaign.supervisor 绑定原样保留：
-   * 新项目负责人先在接管会话 ensure primary，需要换绑时由已验证人类（面板控制接口）或
+   * 新项目负责人先在接管会话 ensure primary，需要换绑时由已验证人类（面板入口或当前轮真实用户消息）或
    * 接管后的新在任 primary 可逐单换绑；被撤销的
    * 旧会话不再凭旧 supervisor 身份换绑（新 primary 权限见 0013）。
    * - 用 sessionId 或 projectOwnerId 定位，二者都给时必须命中同一在岗条目；可选 role 消歧；
@@ -17141,7 +17141,7 @@ export class ClusterEngine {
    *
    * 身份只认 sessionId：supervisor / singleInterface / owner 三处同源更新，旧值留痕到
    * supervisorHistory 并落账 campaign.supervisor.rebound。换绑目标必须真实存在，
-   * 调用者必须是已核验人类或换绑前的 owner/supervisor（fail-closed）。
+   * 调用者必须是面板已核验人类、当前轮真实用户消息或换绑前的 owner/supervisor（fail-closed）。
    */
   async rebindSupervisor(campaignId, { sessionId, actor, name } = {}) {
     const closed = this.disposedGuard("rebindSupervisor");
@@ -17189,10 +17189,10 @@ export class ClusterEngine {
         ok: false,
         status: 403,
         code: "rebind_not_allowed",
-        error: "只有已核验的人类或换绑前的 owner/supervisor 可以换绑监工",
+        error: "只有面板已核验人类、当前轮真实用户消息或换绑前的 owner/supervisor 可以换绑监工",
         campaign,
         fixHints: [
-          "由当前监工会话（agent:<sessionId>）或面板以已核验人类身份发起 reassign",
+          "由当前监工会话（agent:<sessionId>）、面板已核验人类或当前轮真实用户消息发起 reassign",
           "其余 agent 一律拒绝，避免任意节点劫持监工归属",
         ],
       };
@@ -17289,13 +17289,13 @@ export class ClusterEngine {
   }
 
   /**
-   * 换绑授权：已核验人类；或该 campaign 工作区当前实际在岗的 primary（agent 身份，
+   * 换绑授权：面板已核验人类或宿主当前轮真实用户消息；或该 campaign 工作区当前实际在岗的 primary（agent 身份，
    * workspaceId 需匹配名册且 livePrimary 的 sessionId 等于调用者）；或换绑前的
    * owner/supervisor 会话。若旧 supervisor 已被该工作区撤销（名册墓碑），不得再靠旧身份换绑。
    */
   rebindActorAllowed(campaign, actor) {
     if (!actor || typeof actor !== "object") return false;
-    if (actor.kind === "human" && actor.trust === "verified") return true;
+    if (actor.kind === "human" && (actor.trust === "verified" || isNativeHumanActor(actor))) return true;
     if (actor.kind !== "agent" || actor.trust !== "host") return false;
     const principal = typeof actor.principalId === "string" ? actor.principalId : "";
     if (!principal.startsWith("agent:")) return false;
