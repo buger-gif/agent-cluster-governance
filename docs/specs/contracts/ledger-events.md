@@ -248,7 +248,7 @@ campaign.saved
 
 **原生工作池 `queue.*`（5 个 kind）**：`queue.item_claimed`（`cluster_task next` 原子领取落盘后）、`queue.lease_expired`（回收过期 claim）、`queue.item_delivered` / `queue.item_blocked` / `queue.item_released`（`complete` 对应结果）。payload 含 `taskId,itemId,claimId,owner,ownerKey,leaseUntil,attempt,inputHash,outputDir,limit,expiredClaims,at` 等按动作字段；失败不写成功事件；事件与 claim/item 变更在同一次提交成功后才可回读；同一 ActionKey 重试回放同一 claim；迟到回执不得覆盖新 attempt；`delivered` 事件不替代独立复核或真人 `accepted`。
 
-**`workqueue.leader_notified`**：无 `teamId` 的 `items` 批次建池后，插件选 1 个 active 常驻团队并通知其 Leader 用 `cluster_task action=next` 领取时写入（挂工作池 campaign）；payload `{notifiedTeamId,leaderSessionId,delivered,itemCount,at}`，未确认送达时追加 `error`（截断 200 字）。`prompt` 抛错只更新 `campaign.workQueueDispatch`（`delivered:false`+`error`），不写本事件；写入尽力而为，失败不回滚工作池；通知失败不影响池可领取性。
+**`workqueue.leader_notified`**：无 `teamId` 的 `items` 批次建池后，插件选 1 个 active 常驻团队并通知其 Leader 用 `cluster_task action=next` 领取时写入（挂工作池 campaign）；payload `{notifiedTeamId,leaderSessionId,delivered,itemCount,at}`，未确认送达时追加 `error`（截断 200 字）；`prompt` 返回 `ok:false` 或 `accepted:false` 同样记 `delivered:false`+`error`（含 `reason`），不冒充成功。`prompt` 抛错只更新 `campaign.workQueueDispatch`（`delivered:false`+`error`），不写本事件；写入尽力而为，失败不回滚工作池；通知失败不影响池可领取性。
 
 > 以上为现行公开契约；更细的字段/回归以代码与 `dsh-plugin/tests/` 为准；尚未完成最终人类验收的能力不因本文记录视为已验收。
 

@@ -111,7 +111,7 @@
 
 模型会先理解你的本轮意图，再决定调用 `cluster_user_action` 还是任务工具；目标有歧义或缺少当前真人消息时会先问你，不会猜。**停** / **恢复** 是即时的安全短令，其余动作用自然语言即可。
 
-> 只读快查、取证或边界清楚的小改动，已有在岗的项目负责人可能直接做完，不建任务；如果你希望它留下任务、独立复核和账本，请明确说「按集群治理入账并独立复核」。
+> 只有简单且预计 5 分钟内能做完的活可由在岗项目负责人直接做完；其他工作一律拆解并派给团队或子代理，不存在亲办例外。若希望留下任务、独立复核和账本，请明确说「按集群治理入账并独立复核」。
 
 ### 4. 执行时会发生什么
 
@@ -129,7 +129,7 @@
 你：批准/回答问题/验收（项目最终结果或明确真人关口）
 ```
 
-- 项目负责人负责目标、边界、拆解、派工、复核与收口，不绕过团队包揽可交办的工作；已有在岗后，简单的只读快查和微改可以直接完成。
+- 项目负责人负责目标、边界、拆解、派工、复核与收口，不绕过团队包揽可交办的工作；只有简单且预计 5 分钟内能做完的活可由在岗项目负责人自己直接做完，其余一律拆解派工，没有亲办例外。
 - `verified` 是独立复核通过，不等于你 `accepted`；`teamId` 交办走 Leader 的 completed 报告，不进入独立复核，需要逐项复核请用 `items` 工作池或 `planId`。
 - 常驻团队由负责人管理和调度；每项目默认最多 5 支 active/draining 常驻团队（项目工作台可由人类调高或调低），`retired` 不占名额。
 - 预算、写域、时限、并发与审批是实际约束，不只是写进提示词。插件内部默认只读；写任务要在边界里显式给出写域。
@@ -194,7 +194,7 @@ bash scripts/gate.sh --quick
 - [安装/升级/回滚](docs/implementation/runbooks/plugin-upgrade-rollback.md)、[插件市场收录](docs/implementation/runbooks/market-listing.md)、[桌面端验证](docs/implementation/runbooks/desktop-validation.md)、[项目负责人交接](docs/implementation/runbooks/project-owner-handover.md)
 - [Agent 集群治理最终方案](docs/methodology/agent-cluster-final-plan.md)、[开发流程](docs/implementation/runbooks/development-workflow.md)、[提示词卫生](docs/implementation/runbooks/skill-hygiene.md)
 - [SKILL 极简迭代与 bench](docs/implementation/runbooks/skill-prompt-lean-bench.md)、[项目 Skill 编写方法论](docs/implementation/runbooks/skill-authoring-methodology.md)、[提醒与催办机制维护](docs/implementation/runbooks/reminder-mechanisms.md)、[Agent-native 故事、排期与估算](docs/implementation/runbooks/agent-native-planning-and-scheduling.md)
-- 安装后运行期可达的参考（随 skill 安装，不默认注入）：`reference/full-manual.md` 索引 → `mapreduce.md`、`agent-scheduling.md`、`skill-steward.md`、`project-skill-authoring.md`、`prompt-hygiene-and-bench.md`、`project-owner-ops.md`；公开快照的 `docs/implementation/runbooks/` 保留运行/维护 runbook 与契约，但不含内部进度、验收日志、审阅台账与历史规格。
+- 安装后运行期可达的参考（随 skill 安装，不默认注入）：`agent-cluster` skill 的 `reference/full-manual.md` 索引 → `mapreduce.md`、`agent-scheduling.md`、`project-owner-ops.md`；`prompt-craft` skill 的 `SKILL.md` 与 `reference/project-skill-authoring.md`、`prompt-hygiene-and-bench.md`、`skill-steward.md`；公开快照的 `docs/implementation/runbooks/` 保留运行/维护 runbook 与契约，但不含内部进度、验收日志、审阅台账与历史规格。
 
 当前公开面只有 `cluster_task`、`cluster_team`、`cluster_user_action`、`cluster_peers`、`cluster_peer_send` 五个工具。`docs/specs/contracts/` 中的 v3/旧契约和部分历史 runbook 里的其他 `cluster_*` 是历史内部工具名，不再是可调用公开面，仅作历史设计依据；现行口径以 `tool-schemas-v4.md` 与 0045 为准。
 

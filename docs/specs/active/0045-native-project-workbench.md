@@ -131,7 +131,7 @@ open → running → delivered → verified
 - **交办终局（现行实现；未最终人类验收）**：常驻 Leader 的最终交付走 `cluster_task action=report` 的 `kind=completed`，正文须给出结果摘要并附至少一条非空 `evidence` 引用/指针；这只是最低语法门槛，插件不核验路径存在或内容可读，也不称已核对/可回读。未完成项与残留须据实说明。插件在报告所在回合格正常结束、成员收口后回读当前交办的最新合格 completed 报告；缺合格报告不得 `completed`，落 `failed/final_report_missing`。报告不等于关闭或验收：收到报告而尚未收口时交办保持 `running`，工作台显示「已报待收口」；报告所在回合未正常结束仍按等待超时失败，报告本身不能代替回合结束。已收合格报告且该回合格正常结束后，仅纯 Leader 的后续待输入/空闲回合（`lead_pending_input`/`lead_turn_running`）不拖延收口；确有成员仍在运行（`members_running`）才继续有界追等。
 - **等待有界（现行实现；未最终人类验收）**：首次等待默认上限 60 分钟；追等总时限只在第一轮设置一次，默认上限 10 分钟并受初始总等待剩余约束，后续轮次不刷新；最多 8 轮只是轮次上限，不是 8 倍时限。追等自身总预算先到期记 `follow_up_wait_timeout`；被总等待剩余截短、到点由总等待到期记 `watch_timeout`；轮次耗尽记 `turn_follow_up_limit`。两项时长由插件配置项调整；超时或轮次耗尽按 failed 收口并保留原因，不无限保持 `running`。
 - **终态回执（现行实现；未最终人类验收）**：每次交办进入终态，插件自动生成并持久化终态回执，经既有 sponsor 通道投递；只有观测到送达才记 `delivered`，失败有界重试，无 sponsor 或停机闸门命中时记 `suppressed`。至少一次、非 exactly-once；回执只是收口通知，不是验收或人类授权。旧终态不回填；重启时仍 `running` 的交办按 `failed/runtime_restarted` 收口并补投回执。`prompt_failed` 同样先落盘终态，持久化成功后才记事件、清理运行周期或 finalize 退役 runtime，最后投递回执。
-- **角色先读、不包揽与价值观转交（现行）**：项目负责人开始项目/任务管理前加载配套的 `agent-cluster` skill；常驻 Leader 与非 Owner 角色没有 `skill` 工具，按插件注入的手册、交办提示与任务书给出的规则文本/工作区规则文件路径推进（规则文件路径由项目负责人下发）；负责人负责目标、边界、拆解、交办、复核、收口，不绕过团队自己埋头执行，也不替代团队完成可交办工作（已有在岗负责人的简单只读快查可直接完成）；Leader 接办后按手册组织 worker、复核与收口，不绕过团队自己埋头执行，也不亲自包揽可交办执行的工作。价值观按角色由插件以短句注入 prompt.context；派工与成员 prompt 不手抄六条价值观；已发出的提示词、历史证据与账本不追改。
+- **角色先读、不包揽与价值观/红线自动注入（现行）**：项目负责人开始项目/任务管理前加载配套的 `agent-cluster` skill；常驻 Leader 与非 Owner 角色没有 `skill` 工具，按插件注入的手册、交办提示与任务书给出的规则文本/工作区规则文件路径推进（规则文件路径由项目负责人下发）；负责人负责目标、边界、拆解、交办、复核、收口，不绕过团队自己埋头执行，也不替代团队完成可交办工作（只有简单且预计 5 分钟内能做完的活可由在岗项目负责人自己直接做完，其余一律拆解派工，没有亲办例外）；Leader 接办后按手册组织 worker、复核与收口，不绕过团队自己埋头执行，也不亲自包揽可交办执行的工作。价值观按角色由插件以 core 短句注入 prompt.context，常驻红线以两行短块同时注入；Owner 另经 role-surface 注入管理基线（order 230），含生产/不可逆变更任务书的写清风险、回滚/止损、负责人、ETA/恢复条件，并写明可问但提问不停止其他工作、只挂起依赖分支、其余继续、不轮询等待；问答与沉默不等于签字，high_risk/project_final/不可逆仍须用户本轮明示；派工任务书只写任务/输入/doneWhen/写域/证据格式/停止边界，不手抄价值观或红线；已发出的提示词、历史证据与账本不追改。
 
 ## 6. 工作区与特殊临时会话
 
@@ -146,7 +146,7 @@ open → running → delivered → verified
 跨区只有两种：
 
 1. 目标区已有 项目负责人：两边 项目负责人 用 `cluster_peer_send` 沟通，由目标 项目负责人 在本地创建和管理工作。
-2. 目标区确无 项目负责人 且确需当地完成：项目负责人 可显式 `workspaceId` 创建特殊临时会话，带 `objective/reason/writeScope/expiresAt/sponsor`。默认只读、限时、单次、到期停止，不占常驻团队名额、不写 primary、结果回传来源 项目负责人，也显示在目标区侧边栏。
+2. 目标区确无 项目负责人 且确需当地完成：项目负责人 可显式 `workspaceId` 创建特殊临时会话，带 `objective/reason/writeScope/expiresAt/sponsor`。默认只读、限时、单次、到期停止，不占常驻团队名额、不写 primary、结果回传来源 项目负责人，也显示在目标区侧边栏；结果/到期回传优先 `engine.steerSession`，缺失时才回退宿主 `sessionController.prompt(queue)`，两通道均按真实接受回执判定（`ok:false`/`accepted:false` 视为未送达、不记完成，下轮 tick 重试），来源负责人停机时插件来源通知一律抑制，回退通道不得绕过。
 
 ## 7. 上下文与工具裁剪
 
@@ -197,6 +197,7 @@ open → running → delivered → verified
 - 项目指标由同一在岗 primary 写入；`view` 只读当前工作区最多三项，写侧按同一工作区别名严格校验。写侧同时带 `workspaceId` 与 `workspacePath` 时，两个锚点必须分别解析到同一 canonical 工作区；任一未知/歧义、两锚点不一致或解析后仍冲突，一律 409/422 拒绝且不落盘，不用别名连通分量并集桥接；单个锚点保留合法别名解析。`complete` 的证据要求按结果区分：`delivered` 必带 evidence，`blocked` 必须给非空 summary，`released` 不需 evidence 但保留回执/原因。
 - 示例：样本验证数，以及候选 → probe_request → probe_outcome → confirmed 的各层数量。
 - 工作、团队、报告、证据列表默认收起；无 decision/P0 时零主动推送、零逐项验收、零团队聊天转发。
+- 常规进展、开工/派活/排队/预算提示发给 AI 项目负责人或留在 digest/inbox，不由 AI 项目负责人主动逐条转述给人类；人类可在会话中询问或按需查看。只有 P0、待决策、硬阻断、明确真人关口或用户明确要求才即时提醒人类；不改现有通知路由，不新增插件级人类直发通道。项目负责人可在项目开始时询问用户希望从哪里接收即时提醒；用户本人在当前会话中明确要求将某类通知通过指定 IM 渠道发给其本人的，可由项目负责人按该指示及范围直接发送，仅限用户本人、单向提醒、不接回复、不构成审批/验收，无需每次重问；未指定或发送失败回主会话/工作台，不猜目标、不发群或他人；不新增 tool/action/存储/开关。
 - 项目/阶段结束最多呈现一屏：目标是否达成、关键结果、证据链接、残留风险、下一动作。
 - 例行 schedule/followup 不 abort；同类提醒去重并先读实时状态。真实安全红线或真人叫停才 cancel。
 - 普通配置或执行错误只记 blocked、可操作的下一动作与证据，同类去重，不生成 P0 或自动唤醒链；明确真人 gates、最终结果与真实安全红线才升级。
@@ -224,8 +225,8 @@ open → running → delivered → verified
 - worker/verifier 按只读/写域面与沙箱限制。
 - reduce：`list/view/report`（只读输入并交整合证据/汇报，不领池/交割）；supervisor/auditor 按只读/报告面裁剪。
 - 工具面通过 `tools.restrict({ allow })` + 继承层 + own 窄 `cluster_task` 实现；`guard` 只做目标级兜底；回读已不可见的工具不在 prompt 中解释「已禁用」。
-- 价值观按角色由 `lib/values-core.js` 的 `VALUES_FOR_ROLE` 选条并以短句注入 `prompt.context`（Owner 4 条 ≤230 字、Leader 3 条 ≤200 字、planner 3 条 ≤200 字、worker/verifier 2 条 ≤140 字、reduce/supervisor/auditor 各 ≤140 字）；不注入长卡/behaviors，派工与成员 prompt 不手抄价值观。
-- 手册全文不再自动拼进节点 prompt；唯一保留项目内价值观页（`/api/values`，查看/编辑/自检），旧重复价值观页与标签删除；项目领域规则归项目自己的 `AGENTS.md`/skill。
+- 价值观按角色由 `lib/values-core.js` 的 `VALUES_FOR_ROLE` 选条并以各条 core 短句注入 `prompt.context`（projectOwner 5 条 ≤230 字、leader 5 条 ≤200 字、planner 4 条 ≤200 字、worker 3 条 ≤140 字、verifier 2 条 ≤140 字、reduce/supervisor 3 条/auditor 2 条各 ≤140 字；所有角色含 facts+integrity；campaignLead 同 leader、规划态同 planner；原生工作子代理走 worker，独立 verifier 仍走 verifier）；不注入完整解释/可观察行为/反例长卡，派工与成员 prompt 不手抄价值观。常驻红线由 `standingRulesPromptBlock()` 生成两行短块，经同一 `prompt.context` 到达项目负责人、常驻/受管 Leader、campaign 节点/执行体与原生工作子代理；Owner 另经同一 `role-surface` 安装管理基线（order 230，`PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT` 单一来源，含生产/不可逆变更任务书的写清风险、回滚/止损、负责人、ETA/恢复条件、可问但提问不停止其他工作、只挂依赖分支/其余继续/不轮询等待），不重复价值观/红线/工具面；`nodePrompt` 不拼红线与价值观；跨区临时会话、ordinary 与 preOwner 不注入。红线和价值观都不是技术拦截，不宣称代码层阻断。
+- 手册全文不再自动拼进节点 prompt；节点/成员只带短角色责任与最终接受边界（不自行验收、不代签、最终接受归真人或明确关口），常驻 Leader 交办与成员身份同步成员核验边界；唯一保留项目内价值观页（`/api/values`，查看/编辑/自检），旧重复价值观页与标签删除；项目领域规则归项目自己的 `AGENTS.md`/skill。
 
 ## 8.1 项目负责人工具面与第 0 批加固（已并入本文件）
 

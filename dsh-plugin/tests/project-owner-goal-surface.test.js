@@ -12,13 +12,18 @@ import {
   PROJECT_OWNER_ROLE_READING_REQUIREMENT,
   PROJECT_OWNER_VALUES_BASELINE_CONTEXT,
   PROJECT_OWNER_VALUES_BASELINE_ORDER,
-  PROJECT_OWNER_VALUES_TRAINING_REQUIREMENT,
+  PROJECT_OWNER_VALUES_REFERENCE,
   projectOwnerBlockingToolDeniedReason,
   projectOwnerGoalDeniedReason,
   createProjectOwnerGoalPolicy,
   installProjectOwnerGoalSurface,
 } from "../lib/project-owner-goal-surface.js";
-import { defaultValuesCards, valuesCoreBlock } from "../lib/values-core.js";
+import { defaultValuesCards, valuesRoleBlock } from "../lib/values-core.js";
+import {
+  STANDING_RULES_CONTEXT_NAME,
+  STANDING_RULES_CONTEXT_ORDER,
+  standingRulesPromptBlock,
+} from "../lib/standing-rules.js";
 
 const ALL_DENIED = [...PROJECT_OWNER_GOAL_DENIED_TOOLS, ...PROJECT_OWNER_BLOCKING_TOOL_NAMES];
 const PROJECT_OWNER_SURFACE_REGISTRY = Symbol.for("dsh-agent-cluster.projectOwnerGoalSurface.registry.v1");
@@ -154,8 +159,8 @@ function removeContext(seen, name) {
   if (index >= 0) seen.contexts.splice(index, 1);
 }
 
-function withoutValuesTrainingRule(text) {
-  return String(text).split("\n").filter((line) => !line.startsWith("8. 价值观宣贯：")).join("\n");
+function withoutValuesReferenceRule(text) {
+  return String(text).split("\n").filter((line) => !line.startsWith("8. 价值观与带人参考（可选）：")).join("\n");
 }
 
 function withoutRoleReadingRequirement(text) {
@@ -200,7 +205,7 @@ test("active 项目负责人 get the always-on management baseline as a required
     ok: true, applied: true, reason: null, context: PROJECT_OWNER_VALUES_BASELINE_CONTEXT,
     order: PROJECT_OWNER_VALUES_BASELINE_ORDER, dynamic: true,
   });
-  assert.equal(seen.contexts.length, 2);
+  assert.equal(seen.contexts.length, 3);
   assert.deepEqual(seen.contexts[0], {
     name: PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT,
     order: PROJECT_OWNER_MANAGEMENT_BASELINE_ORDER,
@@ -213,9 +218,11 @@ test("active 项目负责人 get the always-on management baseline as a required
   assert.equal(seen.contexts[1].interpolate, false);
   assert.equal(seen.contexts[1].required, true);
   assert.equal(typeof seen.contexts[1].text, "function", "价值观常驻 context 必须每次组装现读");
-  assert.equal(seen.contexts[1].text(), valuesCoreBlock());
-  assert.equal(seen.contexts[1].text().includes(PROJECT_OWNER_VALUES_TRAINING_REQUIREMENT), false,
-    "宣贯要求归管理基线，价值观 context 不重复堆同一句");
+  assert.equal(seen.contexts[1].text(), valuesRoleBlock("projectOwner"));
+  assert.ok(seen.contexts[1].text().includes("- 第一性原理：从目标和约束推导，不照抄惯例"));
+  assert.equal(seen.contexts[1].text().includes("可观察行为"), false, "角色价值观默认只注入 core 短句");
+  assert.equal(seen.contexts[1].text().includes(PROJECT_OWNER_VALUES_REFERENCE), false,
+    "带人参考归管理基线/旧 surface 补装，新装价值观 context 不重复堆");
   assert.equal(seen.contexts[1].text().includes(PROJECT_OWNER_ROLE_READING_REQUIREMENT), false,
     "先读 skill/不埋头执行的要求归管理基线，新装的价值观 context 不重复堆");
   const roleIndex = PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT.indexOf(PROJECT_OWNER_ROLE_READING_REQUIREMENT);
@@ -225,11 +232,17 @@ test("active 项目负责人 get the always-on management baseline as a required
     "先读 skill 要求只出现一次");
   for (const phrase of [
     "开始项目/任务管理前", "配套的 `agent-cluster` skill（角色手册）", "按手册使用治理工具推进",
-    "项目负责人", "负责目标、边界、拆解、交办、复核、收口", "不要绕过团队自己埋头执行", "不要替代团队完成可交办的工作",
-    "普通只读快查、取证与边界清楚的顺手微改可直接完成",
-    "连续多轮批量读写、扫描或核对不算快查，按有界交付派工",
+    "项目负责人", "负责目标、边界、拆解、交办、复核、收口", "不要绕过团队自己埋头执行",
+    "只有简单且预计 5 分钟内能做完的活可自己做完，其他一律派工，没有亲办例外",
   ]) assert.ok(PROJECT_OWNER_ROLE_READING_REQUIREMENT.includes(phrase), "负责人先读 skill 要求缺少关键语义：" + phrase);
-  assert.equal(PROJECT_OWNER_ROLE_READING_REQUIREMENT.includes("简单只读快查可以直接完成"), false, "旧快查边界文案已移除");
+  assert.equal(PROJECT_OWNER_ROLE_READING_REQUIREMENT.includes("普通只读快查"), false, "旧快查边界文案已移除");
+  assert.equal(seen.contexts[2].name, STANDING_RULES_CONTEXT_NAME);
+  assert.equal(seen.contexts[2].order, STANDING_RULES_CONTEXT_ORDER);
+  assert.equal(seen.contexts[2].required, true);
+  assert.equal(seen.contexts[2].text(), standingRulesPromptBlock());
+  assert.equal(seen.contexts[2].text().split("\n").length, 2, "常驻红线 prompt 块固定两行");
+  assert.equal(seen.contexts[2].text().includes("不是技术拦截"), false, "定位说明不进 prompt");
+  assert.equal(seen.contexts[2].text().includes("效力："), false, "效力说明不进 prompt");
   for (const phrase of [
     "公开治理工具只有五件",
     "`cluster_user_action` 让你理解用户本轮意图后提交人工裁决/控制",
@@ -245,14 +258,39 @@ test("active 项目负责人 get the always-on management baseline as a required
     "仅当前工作区在岗 primary 项目负责人可写，其他角色与常驻 Leader 不写",
     "`boundary`（普通单件/工作池用 `writeScope`/`maxTokens`/`deadlineAt`",
     "`workerLimit`",
-    "普通只读快查、取证与边界清楚的顺手微改可直接做完（不建任务）",
-    "连续多轮批量读写、扫描或核对不算快查，按有界交付派工",
+    "只有简单且预计 5 分钟内能做完的工作可直接做完；其他一律按有界交付派工",
+    "用户说“直接改完发/不用问”只表示不用等确认，不免除拆解、派工和独立复核",
+    "生产/不可逆变更任务书写清风险、回滚/止损、负责人、ETA/恢复条件",
+    "需要真人决策时可以问，但提问不停止其他工作",
+    "只挂起依赖该决定的分支，其余已授权且可独立推进的工作照常派工/执行",
+    "不暂停整个任务、不轮询等回复",
+    "只有所有可推进分支完成或受阻、仅剩该决定时才整体等待",
+    "`high_risk`/`project_final` 等关口只在需要的任务/分支上挂，不把无关工作一起挂住",
     "复盘中把有效做法写回角色方法或项目 skill，按内置沉淀指南过 bench",
+    "9. 汇报与人类注意力",
+    "不是给人类的即时通知",
+    "常规进展、开工/派活/排队/预算提示留在 digest/inbox",
+    "不主动逐条转述给人类",
+    "P0（含线上红线、新确认高危实证）、待决策、硬阻断",
+    "即时通知渠道",
+    "用户本人在当前会话中明确要求将某类通知（如发现新情况）通过指定 IM 渠道发给其本人的",
+    "由你按事件触发、无需每次重问",
+    "未指定或未配置时留在本会话/工作台",
+    "池项自动独立复核",
+    "campaign 按 verify/verifyPrompt",
   ]) assert.ok(PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT.includes(phrase), phrase);
-  assert.equal(PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT.includes("普通只读快查当前会话直接做完"), false, "基线旧快查边界文案已移除");
-  assert.ok(PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT.includes("8. 价值观宣贯：" + PROJECT_OWNER_VALUES_TRAINING_REQUIREMENT));
-  for (const phrase of ["每次派工", "本机面板「价值观」页的六张卡与自检 6 问", "5–10 分钟带人提纲", "原文原样"]) {
-    assert.ok(PROJECT_OWNER_VALUES_TRAINING_REQUIREMENT.includes(phrase), "负责人宣贯要求缺少：" + phrase);
+  const stopLine = PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT.split("\n").find((line) => line.startsWith("7. "));
+  assert.ok(stopLine?.includes("生产/不可逆变更任务书写清风险、回滚/止损、负责人、ETA/恢复条件"),
+    "生产/不可逆变更任务书要求应放在第 7 条边界与停止");
+  assert.ok(stopLine?.includes("需要真人决策时可以问，但提问不停止其他工作"), "可问但非阻塞规则应放在第 7 条边界与停止");
+  assert.ok(stopLine?.includes("只挂起依赖该决定的分支"), "第 7 条应写明只挂起依赖该决定的分支");
+  assert.equal(PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT.includes("普通只读快查"), false, "基线旧快查边界文案已移除");
+  assert.ok(PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT.includes("8. 价值观与带人参考（可选）：" + PROJECT_OWNER_VALUES_REFERENCE));
+  for (const phrase of ["派工任务书只写任务、输入、doneWhen、写域、证据格式与停止边界", "不手抄价值观", "本机面板「价值观」页六张卡与自检 6 问", "可选，不强制培训"]) {
+    assert.ok(PROJECT_OWNER_VALUES_REFERENCE.includes(phrase), "负责人带人参考缺少：" + phrase);
+  }
+  for (const stale of ["原样带上", "宣贯", "带人短训", "5–10 分钟", "原文原样"]) {
+    assert.equal(PROJECT_OWNER_VALUES_REFERENCE.includes(stale), false, `带人参考不应残留：${stale}`);
   }
   for (const stale of [
     "最终接受只认真人",
@@ -439,7 +477,7 @@ test("reload: dispose releases live-agent effects, so the next policy installs c
   const installed = first.policy.installAgent(agent);
   assert.equal(installed.ok, true);
   assert.equal(seen.hidden.size, ALL_DENIED.length);
-  assert.equal(seen.contexts.length, 2);
+  assert.equal(seen.contexts.length, 3);
   assert.equal(seen.sections.length, 1);
 
   const disposed = first.policy.dispose();
@@ -459,7 +497,7 @@ test("reload: dispose releases live-agent effects, so the next policy installs c
   assert.deepEqual(decision, { kind: "enter" });
   assert.equal(nextCalls, 1, "pre-step must enter the model step after reload, not reject");
   assert.equal(seen.restrict.length, 2);
-  assert.equal(seen.contexts.length, 2, "disposed contexts were released and the new policy registered each baseline exactly once");
+  assert.equal(seen.contexts.length, 3, "disposed contexts were released and the new policy registered each baseline exactly once");
   assert.equal(seen.hidden.size, ALL_DENIED.length);
   second.policy.dispose();
   assert.equal(seen.hidden.size, 0);
@@ -478,9 +516,10 @@ test("reload: a new policy adopts a live surface when the old instance never rel
   assert.equal(gate.receipt.installed, true);
   assert.equal(seen.restrict.length, 1, "adoption must not stack a second restrict layer");
   assert.equal(seen.sections.length, 1, "adoption must not shadow the goal prompt twice");
-  assert.equal(seen.contexts.length, 2, "adoption must not attempt duplicate baseline contexts");
+  assert.equal(seen.contexts.length, 3, "adoption must not attempt duplicate baseline contexts");
   assert.equal(seen.contexts.filter((item) => item.name === PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT).length, 1);
   assert.equal(seen.contexts.filter((item) => item.name === PROJECT_OWNER_VALUES_BASELINE_CONTEXT).length, 1);
+  assert.equal(seen.contexts.filter((item) => item.name === STANDING_RULES_CONTEXT_NAME).length, 1);
 
   // 旧实例迟到的 dispose 不得拆掉新实例接管的 surface。
   assert.deepEqual(first.policy.dispose(), { ok: true, released: 0 });
@@ -492,18 +531,20 @@ test("reload: a new policy adopts a live surface when the old instance never rel
   assert.ok(seen.releases.includes("context"));
 });
 
-test("reload: pre-fix surface (management only) is adopted, gets the current values baseline and training requirement, and pre-step enters", () => {
+test("reload: pre-fix surface (management only) is adopted, gets the current values short block and standing rules, and pre-step enters", () => {
   // 修复前的插件在 HMR 后没有交出旧 disposer；模拟活 agent 上只剩已生效的旧 surface。
   const { agent, seen } = makeAgent("project-owner-legacy", { strictContext: true });
   const oldDisposers = [];
   const legacy = installProjectOwnerGoalSurface(agent, { remember: (disposer) => oldDisposers.push(disposer) });
   assert.equal(legacy.ok, true);
-  assert.equal(seen.contexts.length, 2);
-  // 去掉旧版没有的价值观 context，并把管理基线还原成不含先读 skill/宣贯第 8 条的旧文本。
+  assert.equal(seen.contexts.length, 3);
+  // 去掉旧版没有的价值观/红线 context，并把管理基线还原成不含先读 skill/带人参考第 8 条的旧文本。
   removeContext(seen, PROJECT_OWNER_VALUES_BASELINE_CONTEXT);
+  removeContext(seen, STANDING_RULES_CONTEXT_NAME);
+  assert.equal(seen.contexts.length, 1);
   const legacyManagement = seen.contexts.find((item) => item.name === PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT);
   assert.ok(legacyManagement);
-  legacyManagement.text = withoutValuesTrainingRule(withoutRoleReadingRequirement(legacyManagement.text));
+  legacyManagement.text = withoutValuesReferenceRule(withoutRoleReadingRequirement(legacyManagement.text));
   assert.equal(legacyManagement.text.includes(PROJECT_OWNER_ROLE_READING_REQUIREMENT), false, "模拟旧管理基线没有先读 skill 要求");
 
   const state = { active: ["project-owner-legacy"], live: [agent] };
@@ -516,19 +557,26 @@ test("reload: pre-fix surface (management only) is adopted, gets the current val
   assert.equal(gate.receipt.valuesGuidance.ok, true);
   assert.equal(gate.receipt.valuesGuidance.applied, true);
   assert.equal(gate.receipt.valuesGuidance.adopted, undefined, "旧 surface 没有 values context，必须真正补装");
+  assert.equal(gate.receipt.standingRulesGuidance.ok, true);
+  assert.equal(gate.receipt.standingRulesGuidance.applied, true);
+  assert.equal(gate.receipt.standingRulesGuidance.adopted, undefined, "旧 surface 没有红线 context，必须真正补装");
   assert.equal(gate.receipt.ok, true);
+  assert.equal(seen.contexts.length, 3);
   assert.equal(seen.contexts.filter((item) => item.name === PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT).length, 1);
   assert.equal(seen.contexts.filter((item) => item.name === PROJECT_OWNER_VALUES_BASELINE_CONTEXT).length, 1);
+  assert.equal(seen.contexts.filter((item) => item.name === STANDING_RULES_CONTEXT_NAME).length, 1);
   const valuesContext = seen.contexts.find((item) => item.name === PROJECT_OWNER_VALUES_BASELINE_CONTEXT);
   const valuesText = valuesContext.text();
-  assert.ok(valuesText.includes(valuesCoreBlock()), "补装 context 正文应含当前全员基线");
-  assert.equal(valuesText.split("【共同行为准则 · 全员基线】").length - 1, 1, "价值观基线只出现一次");
+  assert.ok(valuesText.includes(valuesRoleBlock("projectOwner")), "补装 context 正文应含当前角色 core 短句");
+  assert.equal(valuesText.includes("【共同行为准则 · 全员基线】"), false, "不再注入完整六条基线");
   assert.ok(valuesText.includes(PROJECT_OWNER_ROLE_READING_REQUIREMENT), "旧 surface 的在岗负责人补拿先读 skill/不埋头执行要求");
   assert.equal(valuesText.split(PROJECT_OWNER_ROLE_READING_REQUIREMENT).length - 1, 1, "先读 skill 要求只出现一次");
-  assert.ok(valuesText.indexOf(PROJECT_OWNER_ROLE_READING_REQUIREMENT) < valuesText.indexOf("【共同行为准则 · 全员基线】"),
+  assert.ok(valuesText.indexOf(PROJECT_OWNER_ROLE_READING_REQUIREMENT) < valuesText.indexOf("【行为准则】"),
     "补装的先读 skill 要求放在该 context 开头，不埋在末尾");
-  assert.ok(valuesText.includes(PROJECT_OWNER_VALUES_TRAINING_REQUIREMENT), "旧 surface 的在岗负责人补拿宣贯要求");
-  assert.equal(valuesText.split(PROJECT_OWNER_VALUES_TRAINING_REQUIREMENT).length - 1, 1, "宣贯要求只出现一次");
+  assert.ok(valuesText.includes(PROJECT_OWNER_VALUES_REFERENCE), "旧 surface 的在岗负责人补拿可选带人参考");
+  assert.equal(valuesText.split(PROJECT_OWNER_VALUES_REFERENCE).length - 1, 1, "带人参考只出现一次");
+  const standingContext = seen.contexts.find((item) => item.name === STANDING_RULES_CONTEXT_NAME);
+  assert.equal(standingContext.text(), standingRulesPromptBlock(), "补装红线 context 使用两行短块");
   assert.equal(seen.hidden.size, ALL_DENIED.length, "the strict pre-existing restriction remains in force");
 
   // 新策略接管后，后续 pre-step 走缓存，不重复注册/报错。
@@ -554,7 +602,7 @@ test("owner values baseline context reads default then saved custom cards on the
   assert.equal(receipt.valuesGuidance.dynamic, true);
   const valuesContext = seen.contexts.find((item) => item.name === PROJECT_OWNER_VALUES_BASELINE_CONTEXT);
   assert.ok(valuesContext);
-  assert.equal(valuesContext.text(), valuesCoreBlock(), "默认覆盖层为空时现读内置基线");
+  assert.equal(valuesContext.text(), valuesRoleBlock("projectOwner"), "默认覆盖层为空时现读内置 core 短句");
 
   const firstCustom = defaultValuesCards();
   firstCustom[0].name = "实事求证";
@@ -562,17 +610,17 @@ test("owner values baseline context reads default then saved custom cards on the
   firstCustom[0].behaviors = ["先列回读证据，再给结论"];
   firstCustom[0].counter = "先下结论再补依据";
   current = firstCustom;
-  assert.equal(valuesContext.text(), valuesCoreBlock(firstCustom), "保存自定义六卡后下一次组装现读新值");
+  assert.equal(valuesContext.text(), valuesRoleBlock("projectOwner", { cards: firstCustom }), "保存自定义六卡后下一次组装现读新值");
 
   const secondCustom = JSON.parse(JSON.stringify(firstCustom));
   secondCustom[1].name = "追源求证";
   current = secondCustom;
-  assert.equal(valuesContext.text(), valuesCoreBlock(secondCustom), "再次保存后同一 context 继续现读，不靠重装");
-  assert.equal(seen.contexts.length, 2, "刷新只换文本，不重复注册 context");
+  assert.equal(valuesContext.text(), valuesRoleBlock("projectOwner", { cards: secondCustom }), "再次保存后同一 context 继续现读，不靠重装");
+  assert.equal(seen.contexts.length, 3, "刷新只换文本，不重复注册 context");
   assert.equal(seen.restrict.length, 1, "刷新不叠 restrict 层");
 
   engine.valuesItemsForPrompt = () => { throw new Error("overrides unavailable"); };
-  assert.equal(valuesContext.text(), valuesCoreBlock(), "覆盖层读取失败时回退内置基线，不返回空提示");
+  assert.equal(valuesContext.text(), valuesRoleBlock("projectOwner"), "覆盖层读取失败时回退内置 core 短句，不返回空提示");
   policy.dispose();
 });
 
@@ -598,7 +646,7 @@ test("values baseline registration failure fails the owner step closed, releases
   const retried = policy.beforeStep(agent);
   assert.equal(retried.ok, true, JSON.stringify(retried.receipt || retried));
   assert.equal(retried.receipt.installed, true);
-  assert.equal(seen.contexts.length, 2);
+  assert.equal(seen.contexts.length, 3);
   assert.equal(seen.hidden.size, ALL_DENIED.length);
   assert.ok(seen.contexts.some((item) => item.name === PROJECT_OWNER_VALUES_BASELINE_CONTEXT));
   policy.dispose();
@@ -612,7 +660,7 @@ test("reload: a shared legacy surface without values guidance gets the live valu
   const first = makePolicy(state, agent, seen);
   const installed = first.policy.installAgent(agent);
   assert.equal(installed.ok, true);
-  assert.equal(seen.contexts.length, 2);
+  assert.equal(seen.contexts.length, 3);
 
   // 模拟旧策略留下的共享登记、旧管理基线和缺失的价值观 context。
   const registry = globalThis[PROJECT_OWNER_SURFACE_REGISTRY];
@@ -621,9 +669,11 @@ test("reload: a shared legacy surface without values guidance gets the live valu
   assert.ok(shared, "policy must keep its shared live registration");
   removeContext(seen, PROJECT_OWNER_VALUES_BASELINE_CONTEXT);
   delete shared.receipt.valuesGuidance;
+  removeContext(seen, STANDING_RULES_CONTEXT_NAME);
+  delete shared.receipt.standingRulesGuidance;
   const management = seen.contexts.find((item) => item.name === PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT);
   assert.ok(management);
-  management.text = withoutValuesTrainingRule(withoutRoleReadingRequirement(management.text));
+  management.text = withoutValuesReferenceRule(withoutRoleReadingRequirement(management.text));
   assert.equal(management.text.includes(PROJECT_OWNER_ROLE_READING_REQUIREMENT), false, "模拟旧共享登记没有先读 skill 要求");
 
   const custom = defaultValuesCards();
@@ -639,16 +689,20 @@ test("reload: a shared legacy surface without values guidance gets the live valu
   assert.equal(gate.receipt.valuesGuidance.ok, true);
   assert.equal(gate.receipt.valuesGuidance.applied, true);
   assert.equal(gate.receipt.valuesGuidance.adopted, undefined, "missing values context must be installed, not assumed");
+  assert.equal(gate.receipt.standingRulesGuidance.ok, true);
+  assert.equal(gate.receipt.standingRulesGuidance.applied, true);
+  assert.equal(gate.receipt.standingRulesGuidance.adopted, undefined, "missing standing rules context must be installed, not assumed");
   assert.equal(seen.restrict.length, 1, "adopting old effects must not add another restrict layer");
   assert.equal(seen.sections.length, 1, "adopting old effects must not shadow the goal prompt twice");
-  assert.equal(seen.contexts.length, 2);
+  assert.equal(seen.contexts.length, 3);
   assert.equal(seen.contexts.filter((item) => item.name === PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT).length, 1);
   assert.equal(seen.contexts.filter((item) => item.name === PROJECT_OWNER_VALUES_BASELINE_CONTEXT).length, 1);
+  assert.equal(seen.contexts.filter((item) => item.name === STANDING_RULES_CONTEXT_NAME).length, 1);
   const valuesContext = seen.contexts.find((item) => item.name === PROJECT_OWNER_VALUES_BASELINE_CONTEXT);
   const valuesText = valuesContext.text();
-  assert.ok(valuesText.includes(valuesCoreBlock(custom)), "补装时用当前自定义六卡，不是历史旧值");
-  assert.ok(valuesText.includes(PROJECT_OWNER_VALUES_TRAINING_REQUIREMENT), "旧管理基线缺第 8 条时由补装 context 带上宣贯要求");
-  assert.equal(valuesText.split("【共同行为准则 · 全员基线】").length - 1, 1);
+  assert.ok(valuesText.includes(valuesRoleBlock("projectOwner", { cards: custom })), "补装时用当前自定义六卡 core 短句，不是历史旧值");
+  assert.ok(valuesText.includes(PROJECT_OWNER_VALUES_REFERENCE), "旧管理基线缺第 8 条时由补装 context 带上可选带人参考");
+  assert.equal(valuesText.includes("【共同行为准则 · 全员基线】"), false);
   assert.ok(valuesText.includes(PROJECT_OWNER_ROLE_READING_REQUIREMENT), "旧共享登记的管理基线缺先读 skill 要求时由补装 context 带上");
   assert.equal((management.text + "\n" + valuesText).split(PROJECT_OWNER_ROLE_READING_REQUIREMENT).length - 1, 1,
     "旧 surface 整份负责人提示中先读 skill 要求只补一次");
@@ -657,7 +711,7 @@ test("reload: a shared legacy surface without values guidance gets the live valu
   assert.equal(again.ok, true);
   assert.equal(again.receipt, gate.receipt);
   assert.deepEqual(first.policy.dispose(), { ok: true, released: 0 }, "old owner must not release the adopted surface");
-  assert.equal(seen.contexts.length, 2);
+  assert.equal(seen.contexts.length, 3);
   assert.deepEqual(second.policy.dispose(), { ok: true, released: 1 });
   assert.equal(seen.contexts.length, 0);
   assert.equal(seen.hidden.size, 0);
@@ -688,9 +742,9 @@ test("beforeStep failure is retried and not cached: partial effects are released
   assert.equal(retried.ok, true, JSON.stringify(retried.receipt || retried));
   assert.equal(retried.receipt.installed, true);
   assert.equal(seen.hidden.size, ALL_DENIED.length);
-  assert.equal(seen.contexts.length, 2, "a successful retry installs both baselines exactly once");
+  assert.equal(seen.contexts.length, 3, "a successful retry installs management/values/standing rules contexts exactly once");
   assert.equal(policy.beforeStep(agent).ok, true);
-  assert.equal(seen.contexts.length, 2, "the successful receipt is cached after retry");
+  assert.equal(seen.contexts.length, 3, "the successful receipt is cached after retry");
   policy.dispose();
   assert.equal(seen.hidden.size, 0);
 });

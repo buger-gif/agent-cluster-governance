@@ -249,7 +249,7 @@ NODE:     pending→{running,deferred,failed,cancelled}
 - `approve` / `answerQuestion` / `pause` / `resume` / `cancel` 先检查终态，返回 `409 campaign_terminal`（cancel/pause/resume 用 `{ok:false,error}`，approve/answer 用 `code`）。
 - `cancel`：campaign → cancelled；`running` 节点 → `failed`；open 问题 → `cancelled`；pending 审批 → `cancelled`；写 `campaign.cancelled {closedQuestions}` 后 abort 执行。
 - `resume`：awaiting-human 必须已有 `state ∈ {granted,grant}` 的审批，否则返回原文 `{ok:false,error:"awaiting human approval; approve first"}`；running 节点 → pending（`restartedFrom`），有 pending 则 planned，否则 running，写 `campaign.resumed` 后调度。
-- `finalize`：awaiting-human 节点优先；未完成且存在 deferred → `deferred`；失败/未验收 → `blocked`；长驻 → `listening`；否则 `completed`。
+- `finalize`：存在等待闭包种子且闭包外仍有可推进分支时早退 `waiting:true`（不整体等待、不取消独立分支）；否则 awaiting-human 节点优先；未完成且存在 deferred → `deferred`；失败/未验收 → `blocked`；长驻 → `listening`；否则 `completed`。`approve`/`answerQuestion` 恢复对应节点时，若 campaign 仍在 running 且还有独立分支则保持 running；全部只剩等待时才整体进入 awaiting-human/deferred。
 
 ## 7. 账本事件
 

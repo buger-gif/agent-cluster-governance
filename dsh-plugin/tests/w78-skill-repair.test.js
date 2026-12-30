@@ -2,7 +2,7 @@
  * w78-skill-repair.test.js — W78 收敛修复回归：
  *  - 定时任务正确口径（见 w77-timer-closure.test.js）之外，钉全员共同行为准则基线注入；
  *  - 六类节点（executor/verifier/integrator/auditor/cell-leader/lead）都收到基线；
- *  - 常驻红线仍居最前；lead 手册要求成员 prompt 原样转达基线与红线；
+ *  - 常驻红线与价值观由角色 prompt.context 注入；lead 手册不要求成员手抄；
  *  - 自验口径不再漂移为「自验通过」。
  */
 import assert from "node:assert/strict";
@@ -22,9 +22,10 @@ const VALUES_CORE_SRC = readFileSync(new URL("../lib/values-core.js", import.met
 const SIX = ["实事求是", "第一性原理", "向前一步·当责授权", "诚信守界", "勤俭可持续", "复盘进化"];
 
 test("W78: values-core 是零依赖的六条精简基线（仅 node 内置/无 import、无 env、几百字）", () => {
-  assert.equal(VALUES_CORE_VERSION, "4");
+  assert.equal(VALUES_CORE_VERSION, "6");
   assert.equal(VALUES_CORE_ITEMS.length, 6);
   assert.deepEqual(VALUES_CORE_ITEMS.map((item) => item.name), SIX);
+  assert.equal(VALUES_CORE_ITEMS.find((item) => item.id === "ownership").core, "授权内主动补位，授权后不甩责；报告带证据、下一步、负责人与 ETA");
   const block = valuesCoreBlock();
   for (const name of SIX) assert.ok(block.includes(name), `基线缺「${name}」`);
   assert.ok(block.startsWith("【共同行为准则 · 全员基线】"));
@@ -100,8 +101,8 @@ test("W78/0046: buildPlan 生成的全部节点 prompt 不含红线/长基线，
 });
 
 test("W78/0046: lead 手册写明价值观由 prompt.context 按角色注入、派工不转抄；SKILL/values/lead 不用错自验口径", () => {
-  assert.match(LEAD, /^<!-- manual: id=lead role=lead version=10 -->$/m);
-  assert.match(LEAD, /成员与 Leader 的价值观由插件经 `prompt\.context` 按角色注入精选短句/);
+  assert.match(LEAD, /^<!-- manual: id=lead role=lead version=11 -->$/m);
+  assert.match(LEAD, /成员与 Leader 的价值观按角色由插件经 `prompt\.context` 注入 core 短句/);
   assert.match(LEAD, /派工 prompt 只写任务、输入、doneWhen、可写范围、证据格式与停止边界，不转抄价值观或红线原文/);
   assert.match(LEAD, /成员看不到上级对话，也不能再分派或调用治理\/团队工具/);
   assert.match(LEAD, /可用原生 `subagent` 派一次性成员，用 `send_message` 给本队成员催办纠偏/);
@@ -124,8 +125,8 @@ test("W78/W79: 活跃 prompt 只写现行规则，内部版本元数据一致", 
   assert.equal(/\bW\d+\b|20\d{2}-\d{2}-\d{2}|(?<![A-Za-z0-9_-])v\d+(?:[–-]v?\d+)?(?![A-Za-z0-9_])/.test(SKILL), false, "SKILL 不得写工单号/日期/可见版本");
   assert.equal(/\bW\d+\b|20\d{2}-\d{2}-\d{2}|(?<![A-Za-z0-9_-])v\d+(?:[–-]v?\d+)?(?![A-Za-z0-9_])/.test(LEAD), false, "lead 手册不得写工单号/日期/可见版本");
   assert.equal(/\bW\d+\b|20\d{2}-\d{2}-\d{2}|(?<![A-Za-z0-9_-])v\d+(?:[–-]v?\d+)?(?![A-Za-z0-9_])/.test(VALUES), false, "values 手册不得写工单号/日期/可见版本");
-  assert.match(LEAD, /version=10/);
-  assert.match(VALUES, /version=8/);
+  assert.match(LEAD, /version=11/);
+  assert.match(VALUES, /version=10/);
   // 活跃手册不残留「没有暂停／无暂停」旧错话（准确写「只有 update|delete」不算错话）。
   for (const [name, text] of [["SKILL.md", SKILL], ["values.md", VALUES], ["lead.md", LEAD]]) {
     assert.ok(!/没有「暂停」|无暂停/.test(text), `${name} 残留旧暂停口径`);

@@ -110,8 +110,8 @@ function failureFixHints(code, status, mode = "write") {
   if (code === TOOL_FAILURE_CODES.CAMPAIGN_ARCHIVED || status === 410) {
     return ["campaign 已归档：只读查询/导出请使用归档副本；新动作请新建 campaign"];
   }
-  if (code === "human_grant_required" || status === 403) {
-    return ["该动作需要人类授权：请人类在面板「待决策」以已验证身份批准后再重试"];
+  if (code === "human_grant_required") {
+    return ["该动作需要人类授权：请用户在本会话明确授权，由项目负责人理解本轮意图后调用 cluster_user_action 提交；也可在面板以已验证身份处理"];
   }
   if (code === "cancel_reason_required") {
     return [
@@ -119,8 +119,8 @@ function failureFixHints(code, status, mode = "write") {
       "reason 里同时说明残留单元与后续去向（trim 后 1..500 字）；不需要 confirmCancel",
     ];
   }
-  if (status === 409 || status === 422 || code === TOOL_FAILURE_CODES.INVALID_ARGUMENT) {
-    return ["检查参数与 campaign 状态后重试：details/text 里有引擎返回的结构化原因"];
+  if (status === 403 || status === 409 || status === 422 || code === TOOL_FAILURE_CODES.INVALID_ARGUMENT) {
+    return ["检查当前角色、权限、参数与 campaign/目标状态后重试：details/text 里有引擎返回的结构化原因"];
   }
   if (mode === "read") {
     return ["稍后重试；若持续失败，查看面板健康页与 error 文本"];

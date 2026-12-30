@@ -15,7 +15,7 @@
 2. **按需长流程**：`.agents/skills/<name>/SKILL.md`。DSH 识别项目技能，按需加载（不是自动全文注入）；适合长清单/复用手法，入口仍在 AGENTS.md 里指一下。
 3. **单次任务特化**：随任务交办（`cluster_task action=start` 的 `boundary` / 任务简报 / `items` 说明，见 §3），只引用项目规则并写本次差异，不复制正文。
 4. **不要这样放**：不要用内置手册写项目规则。手册存储是**实例级全局**的（`<stateDir>/shared/manuals`），同名用户手册会覆盖内置手册（包括 lead/verifier 等高层角色），未指定 ids 时默认把全部 active 手册按角色注入每个任务节点——一个项目写进去会污染所有其他项目。也不要为此新增 `workspaceProfile`/`projectConventions` 之类字段、新存储或新工具：现有 `AGENTS.md` 已够用。
-5. **必须影响拆解的规则**：插件 planner 只拿常驻红线，**不读** values-core/manual；凡必须影响拆解/规划的规则，落 `AGENTS.md` 或首轮任务简报 / `node.taskText`（在文本里写 `AGENTS.md@<short-sha>`），不能只写在手册里。
+5. **必须影响拆解的规则**：插件 planner 只经角色上下文拿到 core 价值观短句与两行常驻红线，**不读**完整 values 手册/长卡；凡必须影响拆解/规划的领域规则，落 `AGENTS.md` 或首轮任务简报 / `node.taskText`（在文本里写 `AGENTS.md@<short-sha>`），不能只写在手册里。
 
 ## 3. 临时/任务特化：随任务 boundary/简报
 

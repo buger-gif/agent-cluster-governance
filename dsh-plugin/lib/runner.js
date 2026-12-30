@@ -2642,9 +2642,9 @@ export class NodeRunner {
    * 仍可提问 / 弹卡的工具开跑。证据写 attempt.nodeSurface，经 withPermissionEvidence 进 outcome。
    * window：仅旧宿主忽略预留 childId 时的已知窗口；支持预留时在 agent/created 前置裁剪。
    */
-  readValuesCardsSafe() {
+  readValuesCardsSafe(name = "valuesItemsForPrompt") {
     try {
-      if (typeof this.valuesItemsForPrompt === "function") return this.valuesItemsForPrompt();
+      if (typeof this[name] === "function") return this[name]();
     } catch { /* ignore */ }
     return undefined;
   }
@@ -2684,9 +2684,9 @@ export class NodeRunner {
         ? (target) => this.isLeaderTeamMemberTargetSync(sessionId, target)
         : null;
       const receipt = await applyManagedWhitelist({
-        ctx: this.ctx, sessionId, profileKey, writeScope, isTargetAllowed, ownerToken: this.surfaceOwnerToken || undefined,
+        ctx: this.ctx, sessionId, profileKey, writeScope, isTargetAllowed, valuesRole: node?.manualRole === "planner" ? "planner" : null, ownerToken: this.surfaceOwnerToken || undefined,
         ...(agent ? { agent } : {}),
-        readCards: () => this.readValuesCardsSafe(),
+        readCards: () => this.readValuesCardsSafe(), readStandingRules: () => this.readValuesCardsSafe("standingRulesItemsForPrompt"),
       });
       if (!receipt || receipt.ok !== true) {
         throw new RunnerError(
@@ -3043,7 +3043,7 @@ export class NodeRunner {
             sessionId: subagentId,
             profileKey: access.readonly ? "workerReadonly" : "worker",
             ...(access.writeScopes.length ? { writeScope: access.writeScopes } : {}),
-            includeValuesContext: false,
+            includeValuesContext: false, readStandingRules: () => this.readValuesCardsSafe("standingRulesItemsForPrompt"),
             ownerToken: this.surfaceOwnerToken || undefined,
           });
           if (!surface.ok) return surface;

@@ -182,14 +182,19 @@ MIT（见仓库根 `LICENSE`）。代码改编自 cyber-im-avatar 的第三方�
 
 ## 安装后的 skill 参考（按需，不默认注入）
 
-安装后 `~/.dsh/skills/agent-cluster/` 下包含 `SKILL.md` 与 `reference/*.md`；`reference/full-manual.md` 是索引：
+插件安装两个用户可见 skill，各自有 `SKILL.md` 与 `reference/*.md`：
+
+`~/.dsh/skills/agent-cluster/`（治理/角色；`reference/full-manual.md` 是索引）：
 
 - `mapreduce.md`：MapReduce 标准
 - `agent-scheduling.md`：Agent-native 排期与角色
-- `skill-steward.md`：工作沉淀与提示词 bench 指南
-- `project-skill-authoring.md`：项目 skill 编写与评测
-- `prompt-hygiene-and-bench.md`：提示词卫生与 bench
 - `project-owner-ops.md`：负责人交接/经营报告/协作/规则包
+
+`~/.dsh/skills/prompt-craft/`（提示词/技能编写与盲测）：
+
+- `project-skill-authoring.md`：项目 skill 编写与评测
+- `prompt-hygiene-and-bench.md`：提示词卫生与 bench（含共享盲测方法）
+- `skill-steward.md`：工作沉淀与提示词 bench 指南
 
 公开仓库包含运行/维护 runbook（`docs/implementation/runbooks/`）；内部进度、验收记录与审阅台账不随公开快照导出。安装后的 Agent 只依赖已装 SKILL、reference 与按角色注入的手册。
 

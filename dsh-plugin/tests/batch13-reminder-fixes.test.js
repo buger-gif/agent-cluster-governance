@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { createClusterTools } from "../lib/tools.js";
 import { maybeInjectSkillReviewOnCompaction } from "../lib/index.js";
 import { ProjectOwnerRegistry } from "../lib/project-owner-registry.js";
+import { createOccupancyTracker } from "../lib/occupancy.js";
 import { makeEngine, makeRunner, waitFor, withTempDir } from "./fake-runner.mjs";
 
 const AT = "2026-12-25T10:20:00.000Z";
@@ -320,5 +321,43 @@ test("上下文压缩 compaction/end：真实 ProjectOwnerRegistry 返回数组�
   assert.equal(injected.length, 1);
   assert.equal(injected[0].id, "skill-review-compaction:s-po:6");
   assert.equal(injected[0].source?.kind, "plugin-compaction-skill-review");
+  assert.equal(steered.length, 0);
+});
+
+test("上下文压缩 compaction/end：在岗段已满阈值且未 idle 时追加同一张在岗检查卡；idle 后不追加；不唤醒、不计数", () => {
+  let clock = Date.parse("2026-12-25T10:00:00.000Z");
+  const tracker = createOccupancyTracker({ thresholdMs: 5 * 60 * 1000, now: () => clock });
+  tracker.applySample(clock, ["s-po"], { "s-po": true });
+  clock += 5 * 60 * 1000;
+  tracker.applySample(clock, ["s-po"], { "s-po": true });
+
+  const injected = [];
+  const steered = [];
+  const agent = { id: "s-po", status: "idle", inject(m) { injected.push(m); }, steer(m) { steered.push(m); } };
+  const ctx = { get: (n) => (n === "agents" ? { get: (id) => (id === "s-po" ? agent : null) } : null) };
+  const engine = {
+    disposed: false, readOnly: false, quarantined: false,
+    projectOwners: { findActiveBySession: (sid) => (sid === "s-po" ? [{ sessionId: sid, role: "primary", state: "active" }] : []) },
+    isProjectOwnerStoodDown: () => false,
+    occupancy: tracker,
+  };
+
+  assert.equal(maybeInjectSkillReviewOnCompaction({ ctx, engine, session: { id: "s-po", header: {} }, event: { type: "compaction/end", seq: 21 } }), true);
+  const withBusy = injected[0].content[0].text;
+  assert.match(withBusy, /摘要可能遗漏现行规则/);
+  assert.match(withBusy, /未处理的在岗提醒继续有效：/);
+  assert.match(withBusy, /拆解—构型—团队—复核/);
+  assert.match(withBusy, /即使已有 subagent 或常驻团队/);
+  assert.equal(steered.length, 0, "压缩补发不 steer、不唤醒");
+  assert.equal(tracker.view("s-po", clock).nudgesToday, 0, "压缩补发不计主动提醒次数");
+
+  // 确认 idle 后，压缩复习恢复原样，不再附带在岗检查卡。
+  clock += 60 * 1000;
+  tracker.applySample(clock, ["s-po"], { "s-po": false });
+  assert.equal(maybeInjectSkillReviewOnCompaction({ ctx, engine, session: { id: "s-po", header: {} }, event: { type: "compaction/end", seq: 22 } }), true);
+  const afterIdle = injected[1].content[0].text;
+  assert.match(afterIdle, /摘要可能遗漏现行规则/);
+  assert.doesNotMatch(afterIdle, /未处理的在岗提醒继续有效：/);
+  assert.doesNotMatch(afterIdle, /拆解—构型—团队—复核/);
   assert.equal(steered.length, 0);
 });

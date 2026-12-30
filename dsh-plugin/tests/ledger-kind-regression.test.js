@@ -290,29 +290,43 @@ test("真实账本：tick 的 temp_expired 映射为 project_owner.temp_expired�
   }
 });
 
-test("真实账本：nudge 先落 campaign.project_owner.nudged 且能继续到 report；thrash 409 落 project_owner.thrash", async () => {
+test("真实账本：50 分钟提醒成功送达才落 campaign.project_owner.nudged 并主动 steer；thrash 409 落 project_owner.thrash", async () => {
   const tmp = withTempDir("ac-ledger-nudge-thrash-");
   try {
-    const { writer, store, engine } = makeCommitEngine(tmp.dir);
+    const steered = [];
+    const ctx = {
+      get: (name) => (name === "agents"
+        ? { get: (id) => (id === "sess-nudge" ? { status: "idle", steer: async (message) => { steered.push(message); } } : null) }
+        : null),
+    };
+    const { writer, store, engine } = makeCommitEngine(tmp.dir, ctx);
     await engine.init();
     store.saveCampaign({
       id: "c-nudge", status: "running", objective: "nudge 回归", workspaceId: "ws-nudge",
-      createdAt: FIXED,
+      createdAt: FIXED, supervisor: { sessionId: "sess-nudge" },
+      nodes: [{ id: "u1", kind: "unit", status: "running", attempts: 1, startedAt: FIXED }],
     });
     assert.equal(engine.claimProjectOwner({
       workspaceId: "ws-nudge", sessionId: "sess-nudge", agentName: "nudge 回归项目负责人",
     }).ok, true);
+    const baseline = Date.parse(FIXED);
+    assert.deepEqual(await engine.nudgeStaleProjectOwner(baseline), [], "首次观察只建立基线");
     const nudgeNow = Date.parse(FIXED) + 51 * 60 * 1000;
     const reminded = await engine.nudgeStaleProjectOwner(nudgeNow);
     assert.equal(reminded.length, 1);
     assert.equal(reminded[0].campaignId, "c-nudge");
-    assert.ok(reminded[0].reportId, "nudge 持久化后必须能继续 report");
+    assert.equal(reminded[0].deliveredCount, 1, "成功送达 1 次");
+    assert.equal(reminded[0].reportId, undefined, "50 分钟提醒不再生成 inbox report");
     const nudgedEntries = store.listEntries(null).filter((entry) => entry.kind === "campaign.project_owner.nudged");
     assert.equal(nudgedEntries.length, 1);
     assert.equal(nudgedEntries[0].payload.minutes, 51);
     assert.equal(store.listEntries(null).some((entry) => entry.kind === "campaign.projectOwner.nudged"), false);
     const after = store.getCampaign("c-nudge");
-    assert.ok(after.reports.some((report) => report.kind === "digest" && report.deliveryState === "inbox"), "report 必须真正到达并落为 inbox");
+    assert.equal((after.reports || []).some((report) => report.kind === "digest"), false, "不落 inbox digest");
+    assert.equal(steered.length, 1, "应主动 steer 到在岗负责人");
+    assert.equal(steered[0].source.kind, "plugin-owner-progress-nudge");
+    assert.equal(steered[0].id, "owner-progress-nudge:c-nudge:1");
+    assert.match(steered[0].content[0].text, /独立分支/);
     assert.equal(after.events.some((event) => event.kind === "campaign.project_owner.nudged"), true);
     assert.equal(after.events.some((event) => event.kind === "campaign.projectOwner.nudged"), false);
 

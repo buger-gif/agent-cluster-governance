@@ -301,7 +301,7 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 - **请求**：`{action:"save",items:[六卡]}` 或 `{action:"reset"}`（缺省 action 按 `save` 处理；其它 action → 400 `values_action_invalid`）。六卡字段、固定 id/顺序、单行化、体量上限与总块 ≤4000 的校验见 `state-files.md` 文末「提示词卫生与价值观覆盖层补充」。
 - **成功**：200 `{ok:true,values:{source:"builtin"|"custom",items:[…六卡…],corrupt:false}}`。`save` 保存自定义后返回 `custom`；内容恰好等于内置默认时按恢复默认处理并返回 `builtin`。`reset` 删除覆盖文件并返回内置默认（文件本就不存在时也成功）。
 - **失败**：非法/不完整六卡 → 422 `{ok:false,code:"invalid_values",error,errors[]}`（至多 24 条人可读错误，不回传路径）；未知 action → 400 `values_action_invalid`；只读或隔离实例 → 503 `state_read_only`；engine 未提供 `saveValues`/`resetValues` → 503 `values_unavailable`；没有运行期目录 → 503 `values_dir_unavailable`；保存/恢复落盘失败 → 503 `values_write_failed`（保留旧覆盖值）。错误体不包含路径或堆栈。
-- **边界**：保存/恢复只写或删除运行期 `values.json`，不写 `state.json`、campaign、证据；**目前未新增账本事件**，也不改变既有 prompt/证据/账本。
+- **边界**：保存/恢复只写或删除运行期 `values.json`，不写 `state.json`、campaign、证据；**目前未新增账本事件**；之后新组装的各角色价值观上下文（core 短句）生效，不追溯既有 prompt/证据/账本。
 
 ### 5.16 `POST /api/standing-rules`（2026-12-21，人类面板专用）
 
@@ -309,7 +309,7 @@ token 只放请求头 `x-agent-cluster-token`（旧 REST 也接受 `?token=`，S
 - **请求**：`{action:"save",items:[{title,text}]}`（可省略唯一规则 id）或 `{action:"reset"}`；缺省 action 按 `save` 处理，其它 action → 400 `standing_rules_action_invalid`。只允许一条常驻规则，固定 id `feishu-human-outreach-consent`；标题 ≤80、原文 ≤2000，空白合并为单行去首尾，拒绝空值与控制字符。只改标题/原文，最高优先级效力说明与“不是技术拦截”的定位固定，不开放修改。校验见 `state-files.md` §6.4。
 - **成功**：200 `{ok:true,standingRules:{source:"builtin"|"custom",items:[{id,title,text}],corrupt:false}}`。`save` 返回 `custom`；内容恰等于内置默认时按恢复默认处理并返回 `builtin`；`reset` 删除覆盖文件并返回内置默认（文件缺失也成功）。
 - **失败**：非法/不完整输入 → 422 `{ok:false,code:"invalid_standing_rules",error,errors[]}`（至多 24 条人可读错误，不回传路径）；未知 action → 400 `standing_rules_action_invalid`；只读或隔离实例 → 503 `state_read_only`；engine 未提供 `saveStandingRules`/`resetStandingRules` → 503 `standing_rules_unavailable`；没有运行期目录 → 503 `standing_rules_dir_unavailable`；保存/恢复落盘失败 → 503 `standing_rules_write_failed`（保留旧覆盖值）。错误体不含路径或堆栈。
-- **边界**：保存/恢复只写或删除运行期 `standing-rules.json`，不写 `state.json`、campaign、证据；目前未新增账本事件。仅影响之后的提示词/角色上下文与当前状态读取面（面板、`GET /api/state`、`GET /api/workbench` 等；任务/团队查询用 `cluster_task action=list/view`、`cluster_team list`，字段以当前实现为准），不追改历史证据/账本。顶部常驻横幅已从所有页面移除，编辑入口在 `#/values`。
+- **边界**：保存/恢复只写或删除运行期 `standing-rules.json`，不写 `state.json`、campaign、证据；目前未新增账本事件。仅影响之后新组装的受管角色提示词上下文（两行红线短块；项目负责人、团队 Leader、任务节点/执行体、原生工作子代理）与当前状态读取面（面板、`GET /api/state`、`GET /api/workbench` 等；任务/团队查询用 `cluster_task action=list/view`、`cluster_team list`，字段以当前实现为准）；`nodePrompt`/交办正文不拼；不追改历史证据/账本。顶部常驻横幅已从所有页面移除，编辑入口在 `#/values`。
 
 ### 5.17 `POST /api/projects/parallelism`（2026-12-22，人类面板专用）
 

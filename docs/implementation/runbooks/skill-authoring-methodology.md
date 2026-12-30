@@ -1,6 +1,6 @@
 # Runbook：项目 Skill 编写方法论
-> 安装后按需版：`dsh-plugin/skill/agent-cluster/reference/project-skill-authoring.md`（随 skill 安装，已装 Agent 可按需读取）；本文件为完整/维护者版。
-> 运行期入口层级：先读随 skill 安装的 `reference/skill-steward.md`（负责人按需；Lead 用 lead 手册自包含版）；细版仍是 `project-skill-authoring.md` / `prompt-hygiene-and-bench.md`。
+> 安装后按需版：`dsh-plugin/skill/prompt-craft/reference/project-skill-authoring.md`（随 `prompt-craft` skill 安装，已装 Agent 可按需读取）；本文件为完整/维护者版。
+> 运行期入口层级：先加载随插件安装的 `prompt-craft` skill，按需读其 `reference/skill-steward.md`（负责人按需；Lead 用 lead 手册自包含版）；细版仍是 `project-skill-authoring.md` / `prompt-hygiene-and-bench.md`。
 
 > 适用：给项目/团队编写或重构 SKILL（DSH skill 或项目自带规则技能）的作者。不含具体领域规则；项目领域内容写在项目自己的 skill 与文档里。与 [skill-prompt-lean-bench.md](skill-prompt-lean-bench.md)（精简迭代）、[skill-hygiene.md](skill-hygiene.md)（提示词卫生）配套。
 > 核心判断：skill 教模型**它不知道的项目契约与判断方法**，不是写教材；放不下或会变的细节进脚本/验证器或按需 reference，靠 bench 验真而不是靠作者感觉。

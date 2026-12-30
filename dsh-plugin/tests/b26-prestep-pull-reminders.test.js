@@ -81,3 +81,58 @@ test("同一游标拉取同时驱动 schedule 定时自检卡；子会话跳过"
   for (let i = 0; i < 30; i++) child.push({ type: "tool/call", data: { name: "bash" } });
   assert.equal(pullSessionEventsForOwnerReminders(w.engine, { session: child }), 0, "子会话游标直接跳过");
 });
+
+test("pre-step 拉模式：tool/call + tool/result 成功回执驱动真实派工；失败/拒绝不算；结果文本正确提取", async (t) => {
+  const w = makeWorld(t);
+  const seen = [];
+  const orig = w.engine.recordOwnerToolResult.bind(w.engine);
+  w.engine.recordOwnerToolResult = (args) => {
+    const res = orig(args);
+    seen.push({ args, res });
+    return res;
+  };
+  const session = w.makeSession();
+  pullSessionEventsForOwnerReminders(w.engine, { session });
+
+  session.push({ type: "tool/call", data: { name: "subagent", arguments: JSON.stringify({ name: "helper", prompt: "read" }), callId: "call-ok" } });
+  session.push({ type: "tool/result", data: { message: { role: "tool", toolCallId: "call-ok", isError: false, content: [{ type: "text", text: "started subagent helper" }] } } });
+  session.push({ type: "tool/call", data: { name: "cluster_task", arguments: JSON.stringify({ action: "start", teamId: "team-x", goal: "x", doneWhen: "y" }), callId: "call-fail" } });
+  session.push({ type: "tool/result", data: { message: { role: "tool", toolCallId: "call-fail", isError: false, content: [{ type: "text", text: "交办失败：当前没有可用团队，未交办" }] } } });
+
+  assert.equal(pullSessionEventsForOwnerReminders(w.engine, { session }), 4, "拉取 4 条新增事件");
+  assert.equal(seen.length, 2, "只对候选派工调用的回执做判定");
+  assert.equal(seen[0].args.callId, "call-ok");
+  assert.equal(seen[0].args.isError, false);
+  assert.equal(seen[0].args.text, "started subagent helper");
+  assert.equal(seen[0].res?.delegated, true, "成功回执记为真实派工");
+  assert.equal(seen[1].args.callId, "call-fail");
+  assert.equal(seen[1].res?.delegated, false, "逻辑失败回执不算真实派工");
+});
+
+test("首次 pre-step 基线：只跳过历史轮次，当前轮次尾部的 schedule 与 compaction/end 照常处理且不重复", async (t) => {
+  const w = makeWorld(t);
+  w.engine.workMetrics = () => ({ projects: [{ workspaceId: "ws-p1", goal: "全量闭环", doneWhen: "全部闭环", northStar: { label: "闭环进度", value: 4 } }] });
+  const session = w.makeSession();
+  // 旧轮次历史：30 次 bash 与旧定时唤醒都不应被回放（若误计 bash 会触发下沉提醒）。
+  session.push({ type: "turn/start", data: { turn: 1 } });
+  for (let i = 0; i < 30; i++) session.push({ type: "tool/call", data: { name: "bash", arguments: JSON.stringify({ command: "true" }) } });
+  session.push({ type: "user/message", data: { message: { source: { kind: "schedule" }, content: [{ type: "text", text: "旧定时提醒" }] } } });
+  session.push({ type: "compaction/end", data: { compactionId: "old-compaction" } });
+  session.push({ type: "turn/end", data: { reason: { kind: "completed" } } });
+  // 当前轮次尾部：schedule 与 compaction/end 属于当前应处理事件。
+  session.push({ type: "turn/start", data: { turn: 2 } });
+  session.push({ type: "user/message", data: { message: { source: { kind: "schedule" }, content: [{ type: "text", text: "当前定时提醒" }] } } });
+  session.push({ type: "compaction/end", data: { compactionId: "cur-compaction" } });
+
+  await runProjectOwnerPreStep(w.engine, { agent: { session } }, async () => ({ proceeded: true }), null);
+  const aligns = w.injected.filter((m) => m.source?.kind === "plugin-objective-align");
+  const reviews = w.injected.filter((m) => m.source?.kind === "plugin-compaction-skill-review");
+  const drifts = w.injected.filter((m) => m.source?.kind === "plugin-owner-exec-drift");
+  assert.equal(aligns.length, 1, "当前轮次 schedule 唤醒自检卡正常注入");
+  assert.equal(reviews.length, 1, "当前轮次 compaction/end 复习提示正常注入");
+  assert.equal(drifts.length, 0, "旧轮次 30 次 bash 历史不回放、不计入执行下沉统计");
+
+  assert.equal(pullSessionEventsForOwnerReminders(w.engine, { session }), 0, "已处理游标推进到末尾");
+  assert.equal(w.injected.filter((m) => m.source?.kind === "plugin-objective-align").length, 1, "重复 pre-step 不重放当前事件");
+  assert.equal(w.injected.filter((m) => m.source?.kind === "plugin-compaction-skill-review").length, 1, "压缩复习不重复注入");
+});

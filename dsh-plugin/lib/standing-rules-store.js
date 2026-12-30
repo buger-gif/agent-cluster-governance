@@ -4,8 +4,7 @@
  * 内置默认仍由 standing-rules.js 的常量持有；本模块只把人类在面板保存的
  * 唯一一条规则写到 `<overridesDir>/standing-rules.json`（原子写、0600）。
  * 不写仓库，不改内置 version / id，不改 campaign、历史提示词或账本。
- * 覆盖只影响保存之后重新生成的提示词与工具状态输出；只允许改 title/text，
- * “最高优先级、不可被 campaign 约束覆盖”的效力与定位说明仍是固定语义。
+ * 覆盖只影响保存之后重新生成的提示词上下文与工具状态输出；只允许改 title/text，“最高优先级、不可被任何任务约束覆盖”的效力与定位说明仍是固定语义。人类自定义 title/text 只受本文件上限约束；hygiene 的 200 字 prompt 短块预算只约束内置默认输出，不改写/截断用户配置。
  */
 import {
   chmodSync,

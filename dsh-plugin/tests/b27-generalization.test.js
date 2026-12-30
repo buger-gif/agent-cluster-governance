@@ -89,7 +89,7 @@ test("SKILL 与 lead 手册固化派单/构型规约且版本一致", () => {
   assert.match(reference, /唯一写入者|唯一写者/);
   assert.match(reference, /终态/);
   const lead = readFileSync(new URL("../skill/manuals/lead.md", import.meta.url), "utf8");
-  assert.match(lead, /<!-- manual: id=lead role=lead version=10 -->/);
+  assert.match(lead, /<!-- manual: id=lead role=lead version=11 -->/);
   assert.match(lead, /派单与规则引用/);
   assert.match(lead, /任务书附带的规则文本或工作区规则文件/);
   assert.match(lead, /MapReduce 领片与写边界/);

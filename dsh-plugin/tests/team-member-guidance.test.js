@@ -118,8 +118,8 @@ test("身份提示：getContextOrder 缺失/非有限值回退 120；namesOf 抛
   assert.doesNotMatch(text, /Do not call/i);
   assert.doesNotMatch(text, /To message other agents, use send_message/i);
   // 纯文案函数也必须能单独覆盖 fallback。
-  assert.equal(memberIdentityGuidanceText({ self: "solo" }), "你是受管执行成员（名字：solo）：最终结果直接写在最终回复里，会自动交回给派活的上级。");
-  assert.equal(memberIdentityGuidanceText(), "你是受管执行成员（名字：unknown-member）：最终结果直接写在最终回复里，会自动交回给派活的上级。");
+  assert.equal(memberIdentityGuidanceText({ self: "solo" }), "你是受管执行成员（名字：solo）：最终结果直接写在最终回复里，会自动交回给派活的上级。只做上级交给你的子任务，在任务边界内交付；不派工、不自验、不代签、不对外承诺；最终接受不由你决定。");
+  assert.equal(memberIdentityGuidanceText(), "你是受管执行成员（名字：unknown-member）：最终结果直接写在最终回复里，会自动交回给派活的上级。只做上级交给你的子任务，在任务边界内交付；不派工、不自验、不代签、不对外承诺；最终接受不由你决定。");
   assert.doesNotMatch(memberIdentityGuidanceText({ self: "a\nb" }), /\n/, "自名单行清洗，不换行");
 });
 
@@ -166,7 +166,7 @@ function teamFixture() {
   const leadAgent = { id: "lead-session", sessionId: "lead-session", ctx: {} };
   agents.set("lead-session", leadAgent);
 
-  function addAgent(id, { systemPrompt = true, contextThrow = null } = {}) {
+  function addAgent(id, { systemPrompt = true, contextThrow = null, contextThrowName = null } = {}) {
     const allowed = new Set();
     const own = new Map();
     const guards = [];
@@ -207,7 +207,7 @@ function teamFixture() {
       },
       context(spec) {
         rec.contextCalls += 1;
-        if (contextThrow) throw contextThrow;
+        if (contextThrow && (!contextThrowName || contextThrowName === spec.name)) throw contextThrow;
         if (rec.contexts.has(spec.name)) throw new Error(`duplicate context ${spec.name}`);
         rec.contexts.set(spec.name, spec);
         return () => {
@@ -317,7 +317,8 @@ test("runner：接纳成员同步注册身份提示并留证；end 幂等释放�
     mechanism: "agent.ctx.systemPrompt.context",
     order: 145,
   });
-  assert.equal(rec.contexts.size, 1, "只注册 identity 一条（delegation 由 suppressRuntimeContext 抑制）");
+  assert.equal(rec.contexts.size, 2, "成员注册身份段与常驻红线两行短块（delegation 由 suppressRuntimeContext 抑制）");
+  assert.equal(rec.contexts.has("agent-cluster:standing-rules"), true);
   assert.equal(rec.contexts.has("subagent:identity"), true);
   assert.equal(rec.contexts.has("subagent:delegation"), false);
   assert.ok(rec.suppressed.calls >= 1, "宿主运行期 context 被抑制");
@@ -331,16 +332,19 @@ test("runner：接纳成员同步注册身份提示并留证；end 幂等释放�
 
   assert.equal(endMember(f.runner, "member-a").matched, true);
   assert.equal(rec.contexts.size, 0);
-  assert.equal(rec.disposeCount, 1);
+  assert.equal(rec.disposeCount, 2, "身份段与红线段均被释放");
   assert.equal(f.runner.memberGuidance.size, 0);
   // 重复 end 幂等，不会二次调用释放函数。
   endMember(f.runner, "member-a");
-  assert.equal(rec.disposeCount, 1);
+  assert.equal(rec.disposeCount, 2);
   assert.deepEqual(f.runner.teams.peek("lead-session").violations, []);
 });
 
 test("runner：身份提示注册失败（缺 systemPrompt/注册抛错）→ member_surface_failed，成员不接纳、不装提示", async (t) => {
-  for (const variant of [{ systemPrompt: false }, { systemPrompt: true, contextThrow: new Error("prompt factory exploded") }]) {
+  for (const variant of [
+    { systemPrompt: false },
+    { systemPrompt: true, contextThrow: new Error("prompt factory exploded"), contextThrowName: "subagent:identity" },
+  ]) {
     const f = teamFixture();
     t.after(async () => { await f.runner.dispose(); });
     const rec = f.addAgent("member-a", variant);
@@ -371,14 +375,14 @@ test("runner：团队关闭时只释放本团队 guidance，关闭幂等；成�
   const recB = f.addAgent("member-b");
   assert.equal(startMember(f.runner, "member-a").accepted, true);
   assert.equal(startMember(f.runner, "member-b").accepted, true);
-  assert.equal(recA.contexts.size, 1);
-  assert.equal(recB.contexts.size, 1);
+  assert.equal(recA.contexts.size, 2);
+  assert.equal(recB.contexts.size, 2);
 
   const closed = f.runner.closeTeamForAttempt({ teamId: f.team.id, sessionId: "lead-session" }, "test_closed");
   assert.equal(closed.status, "closed");
   assert.equal(closed.members[0].surface.guidance.ok, true);
   assert.equal(closed.members[0].surface.guidance.context, "subagent:identity");
-  assert.equal(recA.disposeCount, 1);
+  assert.equal(recA.disposeCount, 1, "关闭团队只释放身份 guidance，红线 surface 由 end/dispose 释放");
   assert.equal(recB.disposeCount, 1);
   assert.equal(f.runner.memberGuidance.size, 0);
   // 再关一次（closeForLead 返回 finalized summary）不会重复释放。

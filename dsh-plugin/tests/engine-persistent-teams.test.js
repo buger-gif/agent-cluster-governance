@@ -505,6 +505,9 @@ test("persistentTeamAssignmentPrompt carries current goal/doneWhen/boundary rule
     "report 向招聘你的项目负责人汇报进度",
     "汇报不等于关闭或验收，终局以插件终态回执为准",
     "缺合格 completed 报告最多补催 2 次，仍缺按 failed/final_report_missing 收口",
+    "成员产出由你逐项核验",
+    "成员交付不等于独立验收",
+    "最终接受只归真人或明确关口",
   ]) assert.ok(defaultPrompt.includes(phrase), "Leader 交办缺少当前执行规则：" + phrase);
   assert.doesNotMatch(defaultPrompt, /(?<!\d)20\d{2}-\d{2}-\d{2}(?!\d)/, "交办正文不写日期流水");
   assert.doesNotMatch(defaultPrompt, /\bW\d+\b/, "交办正文不写工单号");

@@ -429,11 +429,10 @@ function applyResultAndProvenance(engine, campaign, node, outcome, started, clas
   return false;
 }
 
-/** awaiting-human：挂起节点并确保存在可回答的 deferred 问题。 */
+/** awaiting-human：只挂起该节点并确保存在可回答的 deferred 问题；整单收口由 step 在无可推进分支时判断。 */
 function handleAwaitingHumanOutcome(engine, campaign, node, outcome) {
   node.status = "awaiting-human";
-  if (campaign.status !== "awaiting-human") { campaign.awaitingRedeliveries = 0; campaign.awaitingReportAt = null; } campaign.status = "awaiting-human";
-  campaign.awaitingReason = `节点 ${node.id} 请求人工决定`;
+  if (campaign.status !== "awaiting-human") { campaign.awaitingRedeliveries = 0; campaign.awaitingReportAt = null; }
   campaign.deferredUnits = campaign.nodes
     .filter((item) => item.status === "deferred" || item.status === "awaiting-human")
     .map((item) => item.id);

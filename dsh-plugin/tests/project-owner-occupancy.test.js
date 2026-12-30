@@ -6,8 +6,8 @@
  * - 无目标 / 无 controller / 只读：0 次调用，目标标 unavailable/unknown；
  * - list 抛错、超时、缺行、非 boolean running：unknown（不计时、不提醒、不重置 busySince/streak/提醒进度）；
  * - 名册里没有 campaign 的 primary 与 temp 都被提醒；temp 过期 / revoke 后剪除；
- * - 每段连续忙碌满 5 分钟真实投递一次，继续忙不重复；只有 delivered===true 才计数，失败不计数、下一轮同一 id 重试；
- * - 只看连续忙碌时长：期间有 subagent/cluster_task start 派工或没有工具调用都照常提醒；
+ * - 连续忙碌每累计满 5 分钟真实投递一次，持续到 idle；只有 delivered===true 才计数，失败不计数、同一 id 重试，送达后累计下一间隔；
+ * - 只看连续忙碌时长：即使已有成功派工的 subagent/团队或没有工具调用也照常提醒；真实派工回执只影响下沉自检；
  * - 占用观测零持久化：账本、state.json、project-owners.json、campaign 快照均不被写，campaign 无 projectOwnerBusyNudgedAt；
  * - projectOwnersView 的 primary / tempCandidates / ended 条目附 occupancy；
  * - actor 进入 cancel/pause/resume/abandon 事件 payload（保留原字段）；
@@ -29,8 +29,9 @@ const MIN = 60_000;
 const T0 = Date.parse("2026-12-17T02:00:00.000Z"); // 10:00 Asia/Shanghai
 const REMINDER_PREFIX = "plugin-project-owner-busy:";
 
-function expectedId(sessionId, busySinceMs) {
-  return `${REMINDER_PREFIX}${createHash("sha256").update(`${sessionId}:${busySinceMs}`).digest("hex").slice(0, 12)}`;
+function expectedId(sessionId, busySinceMs, seq = 1) {
+  const base = `${REMINDER_PREFIX}${createHash("sha256").update(`${sessionId}:${busySinceMs}`).digest("hex").slice(0, 12)}`;
+  return seq > 1 ? `${base}:${seq}` : base;
 }
 
 function makeEngine(dir, { config = {}, ctx = { get: () => null }, logger = () => {}, runner = {} } = {}) {
@@ -58,7 +59,7 @@ function ledgerKinds(engine) {
   return engine.ledger().map((entry) => entry.kind);
 }
 
-test("W60 引擎：无 campaign 的 primary 与 temp 都按名册被采样，满 5 分钟各真实投递一次、继续忙不重复；每轮 list 至多 1 次；projectOwnersView 附 occupancy", async () => {
+test("W60 引擎：primary 与 temp 每 5 分钟持续提醒到 idle；已有成功派工的 subagent/团队也不停止", async () => {
   const { dir, cleanup } = withTempDir("ac-occ-targets-");
   try {
     const steers = [];
@@ -94,7 +95,6 @@ test("W60 引擎：无 campaign 的 primary 与 temp 都按名册被采样，满
     let clock = T0;
     const engine = makeEngine(dir, { ctx, config: { now: () => new Date(clock) } });
     await engine.init();
-    // 只有名册，没有任何 campaign。
     assert.equal(engine.claimProjectOwner({ workspaceId: "ws-primary", sessionId: "project-owner-primary", agentName: "Primary 项目负责人" }).ok, true);
     const temp = await engine.projectOwnerEnsure({
       workspaceId: "ws-temp", kind: "temp", sessionId: "project-owner-temp", objective: "临时值守", scope: "duty", ttlMs: 3_600_000,
@@ -106,15 +106,33 @@ test("W60 引擎：无 campaign 的 primary 与 temp 都按名册被采样，满
       const result = await engine.supervisorTick(clock);
       assert.equal(result.ticked, true);
     };
+    const sentFor = (sessionId) => steers.filter((item) => item.sessionId === sessionId);
 
-    // t0：first sample busy，从 0 起算，不提醒。
+    // t0：首次 busy 采样，从 0 起算，不提醒。
     await tickAt(0);
-    // 即使期间有 subagent / cluster_task start 派工，也只按连续忙碌时长判断是否提醒。
-    engine.recordOwnerToolCallBehavior({ sessionId: "project-owner-primary", toolName: "subagent", args: { prompt: "delegate" }, nowMs: T0 });
-    engine.recordOwnerToolCallBehavior({ sessionId: "project-owner-primary", toolName: "cluster_task", args: { action: "start" }, nowMs: T0 });
     assert.equal(calls.list, 1, "每轮 tick 恰好一次 list");
     assert.deepEqual(args[0], {}, "只传空对象，绝不传 sessionId/AbortSignal");
     assert.equal(steers.length, 0);
+
+    // 已有真实派工回执（子代理 + 团队任务），但只在岗提醒只看负责人是否仍连续忙碌。
+    const subCall = engine.recordOwnerToolCallBehavior({
+      sessionId: "project-owner-primary", toolName: "subagent",
+      args: { name: "helper", prompt: "读文件并汇总" }, callId: "call-subagent", nowMs: T0,
+    });
+    assert.ok(subCall, "在岗 primary 的行为观测生效");
+    assert.equal(engine.recordOwnerToolResult({
+      sessionId: "project-owner-primary", callId: "call-subagent", isError: false,
+      text: "started subagent helper", nowMs: T0,
+    })?.delegated, true, "子代理成功回执记为真实派工");
+    const teamCall = engine.recordOwnerToolCallBehavior({
+      sessionId: "project-owner-primary", toolName: "cluster_task",
+      args: { action: "start", teamId: "team-demo", goal: "切片", doneWhen: "回执" }, callId: "call-team", nowMs: T0,
+    });
+    assert.ok(teamCall, "cluster_task start 行为观测生效");
+    assert.equal(engine.recordOwnerToolResult({
+      sessionId: "project-owner-primary", callId: "call-team", isError: false,
+      text: "已向常驻 Leader「示例团队」交办 as-demo；结果未回，不代表完成。（assignmentId=as-demo）", nowMs: T0,
+    })?.delegated, true, "团队任务成功回执记为真实派工");
 
     let view = engine.projectOwnersView();
     let primaryWs = view.workspaces.find((w) => w.workspaceId === "ws-primary");
@@ -136,16 +154,17 @@ test("W60 引擎：无 campaign 的 primary 与 temp 都按名册被采样，满
     assert.equal(calls.list, 2);
     assert.equal(steers.length, 0, "未到阈值不提醒");
 
-    // t0+5min：两者同时满 5 分钟，各真实投递一条提醒。
+    // t0+5min：两者各收到第一条；primary 已有成功派工也不豁免。
     await tickAt(5 * MIN);
     assert.equal(calls.list, 3);
     assert.equal(steers.length, 2, "primary 与未过期 temp 各投递一条在岗提醒");
     for (const sessionId of ["project-owner-primary", "project-owner-temp"]) {
-      const sent = steers.find((item) => item.sessionId === sessionId);
-      assert.ok(sent, `${sessionId} 应收到在岗提醒`);
-      assert.equal(sent.payload.id, expectedId(sessionId, T0));
-      assert.equal(sent.payload.source?.kind, "plugin-project-owner-reminder");
-      assert.match(sent.payload.content?.[0]?.text || "", /^【在岗提醒】/);
+      const sent = sentFor(sessionId);
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].payload.id, expectedId(sessionId, T0, 1));
+      assert.equal(sent[0].payload.source?.kind, "plugin-project-owner-reminder");
+      assert.match(sent[0].payload.content?.[0]?.text || "", /^【在岗提醒】/);
+      assert.match(sent[0].payload.content?.[0]?.text || "", /即使已有 subagent 或常驻团队/);
     }
     view = engine.projectOwnersView();
     primaryWs = view.workspaces.find((w) => w.workspaceId === "ws-primary");
@@ -155,24 +174,42 @@ test("W60 引擎：无 campaign 的 primary 与 temp 都按名册被采样，满
     assert.equal(tempWs.tempCandidates[0].occupancy.nudgesToday, 1);
     assert.equal(tempWs.tempCandidates[0].occupancy.busyForMs, 5 * MIN);
 
-    // t0+6min：同一段不重复；每轮仍只 1 次 list，且从不调 inspect/state。
+    // t0+6min：未到下一个 5 分钟，不重复。
     await tickAt(6 * MIN);
-    assert.equal(steers.length, 2, "同一段继续忙不重复提醒");
+    assert.equal(steers.length, 2, "未满下一间隔不重复提醒");
     assert.equal(calls.list, 4);
-    assert.equal(calls.state, 0);
-    assert.equal(calls.inspect, 0);
-    primaryWs = engine.projectOwnersView().workspaces.find((w) => w.workspaceId === "ws-primary");
-    assert.equal(primaryWs.primary.occupancy.nudgesToday, 1);
-    assert.equal(primaryWs.primary.occupancy.busyForMs, 6 * MIN);
-    assert.equal(primaryWs.primary.occupancy.busyMsToday, 6 * MIN);
 
-    // t0+10min：同一段继续忙到 10 分钟，仍只提醒过一次。
+    // t0+10min：持续忙碌，两者都收到第二条；已有 subagent/团队仍提醒。
     await tickAt(10 * MIN);
-    assert.equal(steers.length, 2, "同一连续忙碌段仍不重复提醒");
+    assert.equal(calls.list, 5);
+    assert.equal(steers.length, 4, "已有成功派工仍继续每 5 分钟提醒");
+    for (const sessionId of ["project-owner-primary", "project-owner-temp"]) {
+      const sent = sentFor(sessionId);
+      assert.equal(sent.length, 2);
+      assert.equal(sent[1].payload.id, expectedId(sessionId, T0, 2));
+    }
     primaryWs = engine.projectOwnersView().workspaces.find((w) => w.workspaceId === "ws-primary");
     tempWs = engine.projectOwnersView().workspaces.find((w) => w.workspaceId === "ws-temp");
-    assert.equal(primaryWs.primary.occupancy.nudgesToday, 1);
-    assert.equal(tempWs.tempCandidates[0].occupancy.nudgesToday, 1);
+    assert.equal(primaryWs.primary.occupancy.nudgesToday, 2);
+    assert.equal(tempWs.tempCandidates[0].occupancy.nudgesToday, 2);
+
+    // t0+11min：未到下一间隔，不重复。
+    await tickAt(11 * MIN);
+    assert.equal(steers.length, 4);
+    assert.equal(calls.list, 6);
+
+    // t0+15min：第三条继续；确认不是只坚持两轮。
+    await tickAt(15 * MIN);
+    assert.equal(calls.list, 7);
+    assert.equal(steers.length, 6, "连续忙碌继续每 5 分钟提醒");
+    for (const sessionId of ["project-owner-primary", "project-owner-temp"]) {
+      assert.equal(sentFor(sessionId)[2]?.payload.id, expectedId(sessionId, T0, 3));
+    }
+    primaryWs = engine.projectOwnersView().workspaces.find((w) => w.workspaceId === "ws-primary");
+    tempWs = engine.projectOwnersView().workspaces.find((w) => w.workspaceId === "ws-temp");
+    assert.equal(primaryWs.primary.occupancy.nudgesToday, 3);
+    assert.equal(primaryWs.primary.occupancy.busyMsToday, 15 * MIN);
+    assert.equal(tempWs.tempCandidates[0].occupancy.nudgesToday, 3);
     assert.equal(calls.state, 0);
     assert.equal(calls.inspect, 0);
     engine.dispose();
@@ -376,7 +413,7 @@ test("W60 引擎：list 抛错/缺行/缺 sessionId/非 boolean running → unkn
     assert.equal(occ.nudgesToday, 1);
 
     await tickAt(15 * MIN, "busy");
-    assert.equal(steers.length, 1, "同一段不再重复提醒");
+    assert.equal(steers.length, 1, "下一间隔未满不重复提醒");
     assert.equal(listCalls, 11, "11 轮 tick 各 1 次 list");
     engine.dispose();
   } finally {
@@ -521,7 +558,7 @@ test("W60 引擎：list 超时按 unknown（在途不重入、超时释放单飞
 
     clock = T0 + 8 * MIN;
     await engine.observeProjectOwnerOccupancy(clock);
-    assert.equal(steers.length, 1, "同一段继续忙不重复投递");
+    assert.equal(steers.length, 1, "下一间隔未满不重复投递");
     occ = occOf();
     assert.equal(occ.nudgesToday, 1);
     assert.equal(occ.busyForMs, 6 * MIN);
@@ -615,7 +652,7 @@ test("W60 引擎：revoke 与 temp 过期后目标被剪除、不再提醒；无
   }
 });
 
-test("W60 引擎：满 5 分钟真实投递；失败不计数、下一 tick 同 id 重试；成功后计数 1 且继续忙不重复；不写账本/state/project-owners.json/campaign", async () => {
+test("W60 引擎：满 5 分钟真实投递；失败不计数、下一 tick 同 id 重试；成功后计数、下一间隔前不重复；不写账本/state/project-owners.json/campaign", async () => {
   const { dir, cleanup } = withTempDir("ac-occ-delivery-");
   try {
     const attempts = [];
@@ -723,11 +760,11 @@ test("W60 引擎：满 5 分钟真实投递；失败不计数、下一 tick 同 
     assert.equal(occ.busyMsToday, 7 * MIN);
     assert.equal(occ.busyForMs, 7 * MIN);
 
-    // 后续继续忙到 8、9、10 分钟：同一段只提醒一次，不再投递也不新增计数。
+    // 成功后继续忙到 8、9、10 分钟：仍未满下一个 5 分钟间隔，不投递也不新增计数。
     await tickAt(8 * MIN);
     await tickAt(9 * MIN);
     await tickAt(10 * MIN);
-    assert.equal(attempts.length, 3, "同一段继续忙不重复投递");
+    assert.equal(attempts.length, 3, "下一间隔未满不重复投递");
     occ = occOf();
     assert.equal(occ.nudgesToday, 1);
     assert.equal(occ.busyMsToday, 10 * MIN);

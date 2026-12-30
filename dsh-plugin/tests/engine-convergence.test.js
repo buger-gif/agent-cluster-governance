@@ -143,12 +143,12 @@ test("D：answerQuestion 只关本次问题，其余 open 问题与未覆盖 def
   }
 });
 
-test("E：canary 首单元非 pending/running 时不得静默留 running，转 blocked(canary_deferred) 并汇报", async () => {
+test("E：canary 首单元停在 cancelled 等非执行/非等待态时不得静默留 running，转 blocked(canary_deferred) 并汇报", async () => {
   const { dir, cleanup } = withTempDir("agent-cluster-canary-");
   const { engine } = makeEngine(dir, makeRunner());
   try {
     const campaign = craftedCampaign("c-canary", [
-      { id: "u1", kind: "unit", status: "deferred" },
+      { id: "u1", kind: "unit", status: "cancelled" },
       { id: "u2", kind: "unit", status: "pending" },
     ], { policy: { retryLimit: 1, canary: true } });
     engine.store.saveCampaign(campaign, "campaign.saved", {});

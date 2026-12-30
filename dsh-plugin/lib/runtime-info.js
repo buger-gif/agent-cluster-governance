@@ -4,13 +4,12 @@
 //   - package.json version、index.js VERSION、/api/state.runtime、cluster_capacity.runtime、
 //     cluster_run 回执里的运行时行、以及 SKILL 头部版本断言都从这里取（或由同步测试钉死）；
 //   - 这里只做只读自检：不安装/刷新技能（installSkill 的安全刷新规则在 index.js，保持不动）。
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { TOPOLOGIES } from "./contracts.js";
 import { PRESET_IDS, PRESET_VERSION } from "./presets.js";
+import { CLUSTER_SKILL_NAME, PROMPT_CRAFT_SKILL_NAME, bundledSkillPath } from "./skill-install.js";
+import { SKILL_STATUSES, inspectSkill as inspectSkillBase, parseSkillVersion, readBundledSkill } from "./skill-status.js";
+
+export { SKILL_STATUSES, bundledSkillPath, parseSkillVersion, readBundledSkill };
 
 /** 运行时版本（与 package.json version 同步，由测试钉死）。 */
 export const RUNTIME_VERSION = "0.1.1";
@@ -19,7 +18,7 @@ export const DEFAULTS_VERSION = "2026-12-18.1";
 /** 已知 defaultsVersion 列表（只增不改；未知值 fail-closed）。 */
 export const KNOWN_DEFAULTS_VERSIONS = Object.freeze([DEFAULTS_VERSION]);
 /** 本插件携带的 SKILL 内部版本号；不写进给项目负责人的提示词正文。 */
-export const SKILL_VERSION = "40";
+export const SKILL_VERSION = "44";
 /** 计划契约 additive v4。 */
 export const PLAN_SCHEMA_VERSION = 4;
 
@@ -53,78 +52,9 @@ export const RUNTIME_CAPABILITIES = Object.freeze({
   skillVersion: SKILL_VERSION,
 });
 
-export const SKILL_STATUSES = Object.freeze(["current", "stale", "locally_modified", "other_instance", "missing"]);
-
-/** 兼容解析旧 SKILL 头部 `agent-cluster vN`；现行提示词不写版本号，解析不到返回 null。 */
-export function parseSkillVersion(text) {
-  const match = /agent-cluster\s+v(\d+)/.exec(String(text || ""));
-  return match ? Number(match[1]) : null;
-}
-
-export function bundledSkillPath() {
-  return path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "skill", "agent-cluster", "SKILL.md");
-}
-
-export function readBundledSkill() {
-  const file = bundledSkillPath();
-  try {
-    return readFileSync(file, "utf8");
-  } catch {
-    return "";
-  }
-}
-
-function sha256(text) {
-  return createHash("sha256").update(text, "utf8").digest("hex");
-}
-
-function readJsonSafe(file) {
-  try {
-    if (!existsSync(file)) return null;
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 只读探测本机安装的技能副本状态（绝不写文件、绝不刷新/覆盖安装）：
- *   - missing          安装副本不存在；
- *   - other_instance   marker 属于另一个 instance（不碰它）；
- *   - locally_modified marker 记录的 digest 与安装副本当前内容不一致（本地手改）；
- *   - current          安装副本内容与插件携带的源一致；
- *   - stale            其它情况（同实例管理的旧版本、或较早无 marker 的不同版本副本）。
- * 返回 { status, installedVersion, installedDigest, markerDigest }。
- */
-export function inspectSkill({ home = null, stateDir = null, instanceId = "default", sourceText = null } = {}) {
-  const root = home || process.env.DSH_HOME || path.join(homedir(), ".dsh");
-  const state = stateDir || path.join(root, "storages", "agent-cluster");
-  const file = path.join(root, "skills", "agent-cluster", "SKILL.md");
-  const markerPath = path.join(state, "skill-owner.json");
-  const source = sourceText !== null ? String(sourceText) : readBundledSkill();
-  let installed = null;
-  try {
-    if (existsSync(file)) installed = readFileSync(file, "utf8");
-  } catch {
-    installed = null;
-  }
-  if (installed === null) {
-    return { status: "missing", installedVersion: null, installedDigest: null, markerDigest: null };
-  }
-  const marker = readJsonSafe(markerPath);
-  const owner = typeof marker?.instanceId === "string" ? marker.instanceId : null;
-  const claimedByThisInstance = Array.isArray(marker?.claims)
-    && marker.claims.some((claim) => claim && claim.instanceId === instanceId);
-  const installedDigest = sha256(installed);
-  const markerDigest = typeof marker?.digest === "string" ? marker.digest : null;
-  // 现行手册不在正文暴露版本号。current 副本用随包内部版本；旧副本仍可从头解析便于诊断。
-  const installedVersion = parseSkillVersion(installed) ?? (installed === source ? Number(SKILL_VERSION) : null);
-  let status;
-  if (owner !== null && owner !== instanceId && !claimedByThisInstance) status = "other_instance";
-  else if (markerDigest !== null && installedDigest !== markerDigest) status = "locally_modified";
-  else if (installed === source) status = "current";
-  else status = "stale";
-  return { status, installedVersion, installedDigest, markerDigest };
+/** 只读自检当前安装副本（agent-cluster 缺省 current 回退内部 SKILL_VERSION）。 */
+export function inspectSkill(options = {}) {
+  return inspectSkillBase({ ...options, currentVersion: SKILL_VERSION });
 }
 
 /**
@@ -132,10 +62,34 @@ export function inspectSkill({ home = null, stateDir = null, instanceId = "defau
  * skillVersion：旧副本头部可解析时用其版本，否则回退到本插件携带的 SKILL_VERSION（不向项目负责人提示词暴露）。
  * 附加只读自检块 skill:{status,installedVersion}；不改变 installSkill 的安全刷新规则。
  */
-export function buildRuntimeInfo({ version = RUNTIME_VERSION, home = null, stateDir = null, instanceId = "default", sourceText = null, skill = null } = {}) {
+export function buildRuntimeInfo({
+  version = RUNTIME_VERSION,
+  home = null,
+  stateDir = null,
+  instanceId = "default",
+  sourceText = null,
+  skill = null,
+  promptCraftSkill = null,
+  promptCraftSourceText = null,
+} = {}) {
   const inspected = skill || inspectSkill({ home, stateDir, instanceId, sourceText });
+  const inspectedPromptCraft = promptCraftSkill || inspectSkill({
+    home,
+    stateDir,
+    instanceId,
+    sourceText: promptCraftSourceText,
+    skill: PROMPT_CRAFT_SKILL_NAME,
+  });
   const status = SKILL_STATUSES.includes(inspected?.status) ? inspected.status : "missing";
   const installedVersion = Number.isInteger(inspected?.installedVersion) ? inspected.installedVersion : null;
+  const promptCraftStatus = SKILL_STATUSES.includes(inspectedPromptCraft?.status)
+    ? inspectedPromptCraft.status
+    : "missing";
+  const promptCraftInstalledVersion = Number.isInteger(inspectedPromptCraft?.installedVersion)
+    ? inspectedPromptCraft.installedVersion
+    : null;
+  const agentClusterSkill = { status, installedVersion };
+  const promptCraftSkillInfo = { status: promptCraftStatus, installedVersion: promptCraftInstalledVersion };
   const info = {
     version: String(version || RUNTIME_VERSION),
     defaultsVersion: DEFAULTS_VERSION,
@@ -149,7 +103,11 @@ export function buildRuntimeInfo({ version = RUNTIME_VERSION, home = null, state
       planSchemaVersion: RUNTIME_CAPABILITIES.planSchemaVersion,
       skillVersion: RUNTIME_CAPABILITIES.skillVersion,
     },
-    skill: { status, installedVersion },
+    skill: agentClusterSkill,
+    skills: {
+      [CLUSTER_SKILL_NAME]: agentClusterSkill,
+      [PROMPT_CRAFT_SKILL_NAME]: promptCraftSkillInfo,
+    },
   };
   return info;
 }
@@ -157,6 +115,15 @@ export function buildRuntimeInfo({ version = RUNTIME_VERSION, home = null, state
 /** 回执/工具输出用的一行运行时摘要。 */
 export function formatRuntimeLine(runtime) {
   if (!runtime || typeof runtime !== "object") return null;
-  const skill = runtime.skill && typeof runtime.skill === "object" ? `（${runtime.skill.status}）` : "";
+  const skills = runtime.skills && typeof runtime.skills === "object" && !Array.isArray(runtime.skills)
+    ? runtime.skills
+    : (runtime.skill && typeof runtime.skill === "object" ? { [CLUSTER_SKILL_NAME]: runtime.skill } : null);
+  const statuses = skills
+    ? Object.entries(skills)
+      .filter(([, item]) => item && typeof item.status === "string")
+      .map(([name, item]) => `${name}:${item.status}`)
+      .join(" · ")
+    : "";
+  const skill = statuses ? `（${statuses}）` : "";
   return `运行时：v${runtime.version} · defaultsVersion ${runtime.defaultsVersion} · skill v${runtime.skillVersion}${skill} · 预设 v${PRESET_VERSION}`;
 }

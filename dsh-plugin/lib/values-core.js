@@ -1,13 +1,12 @@
 /**
- * values-core.js — W78 全员共同行为准则基线（单一事实来源，零依赖）。
+ * values-core.js — 六条价值观与按角色短句上下文（单一事实来源，零依赖）。
  *
- * 设计边界：这是精简版「共同行为准则」，与常驻红线一起注入每个节点提示词
- * （executor / verifier / integrator / auditor / cell-leader / lead，含所有执行体）。
- * 完整版价值观/方法论细则仍在内置 lead 手册 `values`；默认 SKILL 只留一页任务入口卡。
- * 原生 subagent 成员不进 planner，由受管 lead 按 `lead.md` 要求把基线原文带进成员 prompt。
+ * 设计边界：角色短句经 `prompt.context` 按角色注入（常驻红线另行注入）；默认只取每条
+ * 价值观的 core 短句，不再把完整解释/可观察行为/反例灌进角色提示词。完整版六条仍在
+ * 内置 `values` 手册与面板价值观页；它们不是每个角色提示词的常驻内容。
  * 本模块只提供文本常量与拼接函数，不新增工具、引擎、依赖或 env 开关。
  */
-export const VALUES_CORE_VERSION = "4";
+export const VALUES_CORE_VERSION = "6";
 
 /** 六条精简行为基线（名称与 SKILL §0.2 / values 手册同源；顺序固定）。 */
 export const VALUES_CORE_ITEMS = Object.freeze([
@@ -39,7 +38,7 @@ export const VALUES_CORE_ITEMS = Object.freeze([
     id: "ownership",
     name: "向前一步·当责授权",
     text: "授权内主动推进到可验证结果或明确断点；报告带证据、下一步、负责人与 ETA，不越权、不代签。",
-    core: "授权内主动补位，授权后不甩责",
+    core: "授权内主动补位，授权后不甩责；报告带证据、下一步、负责人与 ETA",
     behaviors: Object.freeze([
       "接令即复；授权内、可逆缺口带方案（选项+风险+默认动作）推进到「可验证结果或明确交接断点」，不等指令。",
       "报告固定带：现状/证据/已尝试/建议下一步/负责人/ETA；可自解的不抛回用户。",
@@ -102,9 +101,9 @@ export function defaultValuesCards() {
 }
 
 /**
- * 共同行为准则基线块：几百字，供 nodePrompt 与 lead 转达成员 prompt 共用。
- * 无参返回精简默认基线；传入人编辑后的六张卡片时，把名称/核心句/可观察行为/反例
- * 一并渲染为之后节点提示词里的基线（历史快照与账本不回溯改写）。
+ * 完整六条卡片的展示块（名称/核心句/可观察行为/反例），仅作文档、面板说明与覆盖层
+ * 校验用途；不注入任何角色提示词，也不由 nodePrompt 拼接。
+ * 无参返回精简默认全文；传入人编辑后的六张卡片时渲染完整卡片（历史快照与账本不回溯改写）。
  */
 export function valuesCoreBlock(cards) {
   const lines = [
@@ -126,15 +125,15 @@ export function valuesCoreBlock(cards) {
   return lines.join("\n");
 }
 
-/** 按角色精选的价值观 id 列表（上下文注入专用，不按全量六条灌入所有角色）。 */
+/** 按角色精选的价值观 id 列表（角色 prompt.context 注入专用，不按全量六条灌入所有角色）。 */
 export const VALUES_FOR_ROLE = Object.freeze({
-  projectOwner: Object.freeze(["facts", "ownership", "integrity", "frugality"]),
-  leader: Object.freeze(["facts", "ownership", "frugality"]),
-  planner: Object.freeze(["first-principles", "facts", "ownership"]),
+  projectOwner: Object.freeze(["facts", "first-principles", "ownership", "integrity", "frugality"]),
+  leader: Object.freeze(["facts", "ownership", "integrity", "frugality", "retrospective"]),
+  planner: Object.freeze(["facts", "first-principles", "ownership", "integrity"]),
   worker: Object.freeze(["facts", "integrity", "frugality"]),
   verifier: Object.freeze(["facts", "integrity"]),
-  reduce: Object.freeze(["facts", "ownership"]),
-  supervisor: Object.freeze(["facts", "ownership"]),
+  reduce: Object.freeze(["facts", "ownership", "integrity"]),
+  supervisor: Object.freeze(["facts", "ownership", "integrity"]),
   auditor: Object.freeze(["facts", "integrity"]),
 });
 
@@ -168,15 +167,15 @@ function renderValuesRoleLines(ids, resolveLine) {
 }
 
 /**
- * 角色精选价值观块：默认用短句 text；自定义卡片用 core，若整段超过角色硬预算或卡片缺失，
- * 自动回退内置默认短句块（不截断半句、不带 behaviors/反例/通用动作尾段）。
+ * 角色精选价值观块：内置默认与自定义卡片都只用 core 短句；自定义整段超过角色硬预算
+ * 或卡片缺失时自动回退内置默认短句块（不截断半句、不带 behaviors/反例/通用动作尾段）。
  */
 export function valuesRoleBlock(role, { cards } = {}) {
   const ids = valuesRoleIds(role);
   const budget = valuesRoleBudget(role);
   const defaultText = () => renderValuesRoleLines(ids, (id) => {
     const item = VALUES_CORE_ITEMS.find((entry) => entry.id === id);
-    return item ? `- ${item.name}：${item.text}` : null;
+    return item ? `- ${item.name}：${item.core}` : null;
   });
   if (!Array.isArray(cards) || !cards.length) return defaultText();
   const byId = new Map(cards.filter((item) => item && typeof item.id === "string").map((item) => [item.id, item]));

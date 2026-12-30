@@ -28,9 +28,14 @@ export async function runMapReduceBench() {
     assert.ok(bytes <= 8700, `SKILL ${bytes} 字节超过 8700 预算`);
     assert.match(skill, /reference\/mapreduce\.md/);
     assert.match(skill, /reference\/full-manual\.md/);
-    for (const name of ["agent-scheduling.md", "skill-steward.md", "project-skill-authoring.md", "prompt-hygiene-and-bench.md", "project-owner-ops.md"]) {
+    for (const name of ["agent-scheduling.md", "project-owner-ops.md"]) {
       assert.match(skill, new RegExp(name.replace(".", "\\.")), `SKILL lacks pointer to ${name}`);
       assert.equal(existsSync(path.join(ROOT, "skill/agent-cluster/reference", name)), true, `missing reference ${name}`);
+    }
+    assert.match(skill, /`prompt-craft` skill/, "SKILL lacks prompt-craft pointer");
+    for (const name of ["project-skill-authoring.md", "prompt-hygiene-and-bench.md", "skill-steward.md"]) {
+      assert.equal(existsSync(path.join(ROOT, "skill/prompt-craft/reference", name)), true, `missing prompt-craft reference ${name}`);
+      assert.match(readFileSync(path.join(ROOT, "skill/prompt-craft/SKILL.md"), "utf8"), new RegExp(name.replace(".", "\\.")), `prompt-craft SKILL lacks pointer ${name}`);
     }
     assert.match(skill, /batch\(items\)/);
     assert.match(skill, /subagent 总并发上限 10/);
@@ -256,13 +261,19 @@ export async function runMapReduceBench() {
     for (const [name, terms] of [
       ["mapreduce.md", ["outputDir", "writeScope", "verified", "batch(items)", "teamId", "watch", "gates", "plan"]],
       ["agent-scheduling.md", ["人类委托人", "人日", "deadlineAt", "Agent"]],
-      ["skill-steward.md", ["沉淀", "三层", "盲读", "适用边界", "真人授权"]],
-      ["project-skill-authoring.md", ["知识边界", "bench", "reference", "盲读"]],
-      ["prompt-hygiene-and-bench.md", ["卫生", "三层 bench", "反模式"]],
       ["project-owner-ops.md", ["升级矩阵", "信封", "交接", "规则包"]],
     ]) {
       const ref = readFileSync(path.join(dir, name), "utf8");
       for (const term of terms) assert.ok(ref.includes(term), `${name} 缺 ${term}`);
+    }
+    const promptCraftDir = path.join(ROOT, "skill/prompt-craft/reference");
+    for (const [name, terms] of [
+      ["skill-steward.md", ["沉淀", "三层", "盲读", "适用边界", "真人授权"]],
+      ["project-skill-authoring.md", ["知识边界", "bench", "reference", "盲读"]],
+      ["prompt-hygiene-and-bench.md", ["卫生", "三层 bench", "反模式", "## 6. 盲测方法（共享）"]],
+    ]) {
+      const ref = readFileSync(path.join(promptCraftDir, name), "utf8");
+      for (const term of terms) assert.ok(ref.includes(term), `prompt-craft ${name} 缺 ${term}`);
     }
     assert.doesNotMatch(readFileSync(path.join(dir, "mapreduce.md"), "utf8"), /只写本片 out/, "reference 不应再要求硬编码 out/ 目录");
     return "all references hygiene + index + install-layout links ok";

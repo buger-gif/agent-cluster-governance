@@ -9,7 +9,7 @@
 
 ## 0. 设计不变量
 
-1. **收口单一入口**：`finalize(campaign)` 是唯一把 campaign 从活动态推入终态/监听态的函数；`runOne` 在最后一个节点完成后调用它，`schedule` 在不剩可跑节点时也会调用。重复调用幂等（已终态直接 `{ok:true, already:true}`）。
+1. **收口单一入口**：`finalize(campaign)` 是唯一把 campaign 从活动态推入终态/监听态的函数；`runOne` 在最后一个节点完成后调用它，`schedule` 在不剩可跑节点时也会调用。节点级等待只挂起等待闭包（`awaiting-human`/`deferred` 及其下游），等待闭包外仍有可推进分支时 `finalize` 不提交收口、直接返回 `{ok:true,status,waiting:true,awaitingReason}`；只有独立分支已完成/受阻、仅剩等待分支时才收口。重复调用幂等（已终态直接 `{ok:true, already:true}`）。
 2. **终态不可逆**：`completed` / `cancelled` 只能由 `finalize` 成功路径写入；`retryNode` / `reverifyNode` / 普通迁移表都不允许把 completed/cancelled 拉回活动态。恢复动作必须显式、可审计、留旧 attempt。
 3. **真实分母**：scorecard 的 `acceptedUnits/totalUnits` 直接来自 `campaign.units`；缺 usage 收据记 `known:false`，不填 0；`tokens` 只汇总已知数（节点 tokens + planner 已知 token）。
 4. **归档 fail-closed**：导出前校验账本 hash 链、envelope 与 campaign 绑定、完成节点 result hash、产物清单；任何不完整一律 409，不写半份归档。
@@ -33,9 +33,11 @@ const result = engine.finalize(campaign);
 
 传 campaignId 且不存在：`{ok:false, code:"campaign_not_found"}`。
 
+存在等待闭包种子（`awaiting-human`/`deferred`）且闭包外仍有 `pending/running/queued` 分支时，`finalize` 在主动作前早退返回 `waiting:true`，不写 scorecard、不写终态账本、不取消独立兄弟节点；`evaluateFinalize` 同样不会在独立分支存在时给出 `awaiting-human`。
+
 ### 1.2 判定顺序（第一个命中即返回）
 
-1. **awaiting-human**：存在 `node.status==="awaiting-human"` → campaign `awaiting-human`，`awaitingReason` 列出节点；不写 scorecard。
+1. **awaiting-human**：存在 `node.status==="awaiting-human"` 且等待闭包外没有可推进的 `pending/running/queued` 分支 → campaign `awaiting-human`，`awaitingReason` 列出节点；不写 scorecard。
 2. **deferred**：mission 不成立、无 failed、且有 deferred 节点 → campaign `deferred`，`deferredUnits` 为 deferred unit 节点 id；发一条 `decision` 汇报；不写 scorecard。
 3. **blocked**：mission 不成立或存在 failed 节点 → campaign `blocked`；`blockedReason` 为“节点失败：…”或“MissionComplete 不成立，缺：…”；写 `campaign.blocked`。
 4. **listening**（continuous）：`taskSpec.duration==="continuous"` → campaign `listening`，`eventsAccepted` 默认 0，`finalizedAt`+`finalized{at,status,executionRevision,residuals}`，写 `campaign.listening`。**不要求 eventsAccepted>0**。

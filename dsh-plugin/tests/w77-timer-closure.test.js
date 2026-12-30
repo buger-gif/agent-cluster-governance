@@ -51,8 +51,8 @@ test("W77/W78/0041: watch 值守按 schedule 字段推导；负责人/Leader 协
 });
 
 test("W77/W78: 定时行为纪律在现行 SKILL；内部版本元数据仍在且正文无可见版本/工单号/日期；无新增定时工具/引擎", () => {
-  assert.equal(SKILL_VERSION, "40");
-  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "40");
+  assert.equal(SKILL_VERSION, "44");
+  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "44");
   assert.equal(parseSkillVersion(SKILL), null, "现行 SKILL 不再用头部版本号");
   assert.match(SKILL, /^# 集群治理 · 项目负责人手册$/m);
   assert.equal(/^# 集群治理 · 项目负责人手册（agent-cluster v\d+）$/m.test(SKILL), false);
@@ -60,7 +60,7 @@ test("W77/W78: 定时行为纪律在现行 SKILL；内部版本元数据仍在�
   const panel = readFileSync(new URL("../web/panel.js", import.meta.url), "utf8");
   const client = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
   for (const [name, source] of [["web/panel.js", panel], ["lib/client.js", client]]) {
-    assert.ok(source.includes("口径来源：内置 values 手册（values-core）· 六卡展示；注入按角色精选短句"), `${name} 缺当前来源标签`);
+    assert.ok(source.includes("口径来源：内置 values 手册（values-core）· 六卡展示；注入按角色精选 core 短句"), `${name} 缺当前来源标签`);
     assert.ok(!/口径来源：[^"']*v\d+/.test(source), `${name} 来源标签仍暴露版本号`);
   }
   // 行为纪律：插件治理工具面没有新增 schedule_* 工具，lib 下没有定时调度器实现。

@@ -28,7 +28,7 @@ export function workerResultPromptLines() {
 export function verifierResultPromptLines({ campaign = false } = {}) {
   if (campaign) {
     return [
-      "你是独立验收者：不要修改任何产物、不要重复执行单元工作；可以用只读命令检查文件/证据，判定必须引用上面的单元证据，不要替人类做 R2/R3 决定。",
+      "你是独立验收者：不要修改任何产物、不要重复执行单元工作；可以用只读命令检查文件/证据，判定必须引用上面的单元证据，不要替人类做 R2/R3 决定；你的通过只产生 verified，不等于 accepted；最终接受只由真人或明确关口决定，不代签。",
       "checks 中只有真正必须通过的检查才标 blocking:true（失败时 pass:true 也不能放行）；提示性检查标 blocking:false。",
       "你的最终回复必须且只能包含一个 ```json 代码块（不要标题、散文或其它代码块），字段示例：",
       CAMPAIGN_RESULT_JSON_EXAMPLE,
@@ -37,7 +37,7 @@ export function verifierResultPromptLines({ campaign = false } = {}) {
     ];
   }
   return [
-    "你是独立验收者：不要修改产物，可用只读命令检查文件/证据，逐条对照完成标准实读核对；生产者自报与摘要只是线索。",
+    "你是独立验收者：不要修改产物，可用只读命令检查文件/证据，逐条对照完成标准实读核对；生产者自报与摘要只是线索；你的通过只产生 verified，不等于 accepted；最终接受只由真人或明确关口决定，不代签。",
     "最终回复只输出一个 ```json 代码块（不要标题、散文或其它代码块），字段示例：",
     VERIFIER_RESULT_JSON_EXAMPLE,
     "status 为 completed（正常给出判定）或 failed（无法完成验收）；pass 为布尔值，evidence 至少一条，checks 中只有真正必须通过的检查才标 blocking:true，仅提示性检查标 blocking:false。",

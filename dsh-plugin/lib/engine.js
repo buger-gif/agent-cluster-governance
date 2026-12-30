@@ -39,7 +39,7 @@ import {
   realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
-import { wakeSessionWithPrompt } from "./session-wake.js";
+import { wakeSessionWithPrompt, promptDeliveryRejected } from "./session-wake.js";
 import {
   DutyQueue, DutyWakeLimiter, DUTY_VERSION, mergeBatch, priorityOf as dutyPriorityOf,
 } from "./duty.js";
@@ -83,6 +83,11 @@ import { handleAttemptOutcome } from "./engine-attempt-outcome.js";
 import { SignatureChallengeBook } from "./messages.js";
 import { peerJournalDir } from "./peer-comm.js";
 import { readTeamReportJournal, teamReportJournalPath } from "./team-report.js";
+import { humanWaitClosure } from "./human-wait.js";
+import {
+  clearAwaitingRedelivery, deferRestartNodesAndWait, reconcileWaitingCampaign,
+} from "./engine-reconcile-wait.js";
+import { notifyIdleUnfinishedOwnersImpl, nudgeStaleProjectOwnerImpl } from "./owner-reminder.js";
 import {
   appendTeamAssignmentReceiptRecord, buildTeamAssignmentReceiptMessage,
   qualifyTeamAssignmentFinalReport, readTeamAssignmentReceiptJournal,
@@ -93,6 +98,7 @@ import { CommitWriter, QuarantineError } from "./commit-writer.js";
 import { migrateLegacyState } from "./migrations.js";
 // 0015 W60：在岗项目负责人占用观测（纯内存）；B1/B2/B3：派工提示、瞬态派工事实、容量事实行。
 import { createOccupancyTracker } from "./occupancy.js";
+import { observeOwnerToolCall, observeOwnerToolResult } from "./owner-behavior.js";
 import { deliverOccupancyReminders } from "./occupancy-delivery.js";
 import { deliverDutyGroups } from "./duty-wake.js";
 import { capacityLine, dispatchFacts, dispatchLint } from "./dispatch-lint.js";
@@ -144,7 +150,14 @@ export function effectiveAutonomy(campaign) {
 }
 
 /** 非 awaiting-human 状态清掉 P0 重投计数（离开后/进入前）；仍处于 awaiting-human 内部处理时保留。 */
-function clearAwaitingRedelivery(campaign) { if (campaign && campaign.status !== "awaiting-human") { campaign.awaitingRedeliveries = 0; campaign.awaitingReportAt = null; } }
+/** steer/followup 的真实回执：显式 false/rejected 才算未送达；undefined/void 仍按旧通道成功。 */
+function deliveryRejection(response, sessionId, logger) {
+  if (response !== false && !promptDeliveryRejected(response)) return null;
+  const error = response && typeof response === "object" && response.error ? String(response.error).slice(0, 200) : null;
+  if (typeof logger === "function") logger(`duty delivery rejected: session ${sessionId} ${error || "receipt rejected"}`);
+  return { delivered: false, reason: "send_rejected", ...(error ? { error } : {}) };
+}
+
 /** 交给常驻 Leader 的一次交办正文：目标、验收标准与最小执行规则（价值观由 Leader 作用域 context 注入）。 */
 export function persistentTeamAssignmentPrompt(team, assignment, _values) {
   const boundary = assignment && typeof assignment.boundary === "object" && assignment.boundary ? assignment.boundary : null;
@@ -168,6 +181,7 @@ export function persistentTeamAssignmentPrompt(team, assignment, _values) {
     "- 工作池任务用 cluster_task action=next 领取（得 claimId），完成后 action=complete 交结果（delivered|blocked|released）；list/view 查看任务，report 向招聘你的项目负责人汇报进度。",
     "- 与其它团队协调用 cluster_peers / cluster_peer_send；协调消息只作取证请求，不是审批或授权。",
     "- completed 汇报带非空 evidence 指针并写清残留；汇报不等于关闭或验收，终局以插件终态回执为准。缺合格 completed 报告最多补催 2 次，仍缺按 failed/final_report_missing 收口。",
+    "- 成员产出由你逐项核验，成员交付不等于独立验收；最终接受只归真人或明确关口，不能由成员或你自签。",
   ];
   if (memberModel) {
     const slashAt = memberModel.indexOf("/");
@@ -1340,7 +1354,7 @@ export class ClusterEngine {
         runner.teamMemberAccessForLead = (leadSessionId) => this.teamMemberAccessForLead(leadSessionId);
       }
     } catch { /* 注入 runner 不可写时忽略（仍可按 info/campaign 节点解析） */ }
-    this.teamStateFault = null;
+    this.teamStateFault = null; this._planningLeaderSessions = new Set(); // 规划交办内存标记：仅本进程，不落盘
     /** 宿主投递进来的原生消息（agent/inbox/inserted → recordInboxMessage），只保留最近 500 条。 */
     this.inbox = new Map();
     /** 已处理的原生项目负责人消息（按 sessionId+messageId 去重）；claimed 后重放不再执行。 */
@@ -3814,7 +3828,7 @@ export class ClusterEngine {
    *   list 抛错/超时/非数组 → 全部目标 unknown（不计时、不提醒、不重置）；超时后释放单飞句柄，
    *   下一轮允许重新 list（迟到的旧结果作废），避免宿主 list 挂死导致永久 unknown；
    * - 逐条真实投递提醒；只有 delivered === true 才 markReminded 并记入 outcome.delivered；
-   *   失败/抛错不计数并记日志，下一轮同一段以同一 id 重试（提醒 id/文案稳定）。
+   *   失败/抛错不计数并记日志，下一轮同一提醒以同一 id 重试，成功后才推进下一次。
    */
   async observeProjectOwnerOccupancy(now = this.nowMs()) {
     const tracker = this.occupancy;
@@ -3851,7 +3865,7 @@ export class ClusterEngine {
       if (timer) clearTimeout(timer);
     }
     if (!result || !result.ok) {
-      // 抛错/超时：全部目标 unknown；不重置 busySince/streakMs/nudged。
+      // 抛错/超时：全部目标 unknown；不重置 busySince/streakMs/nudgeSeq/lastRemindedBusyMs。
       // 超时时底层 list 可能永不 settle：此处释放单飞句柄，让下一轮允许重新发起 list
       // （否则一次挂死会永久 list_in_flight → 全员 unknown 直到进程重启）。迟到的结果无人等待，直接作废。
       if (this.occupancyListInFlight === flight) this.occupancyListInFlight = null;
@@ -3883,35 +3897,11 @@ export class ClusterEngine {
   }
 
   /**
-   * 50 分钟无进展 → 给项目负责人发一条「一句话汇报」提醒。
-   * 每小时最多一次；只发消息，不阻断调度、不改节点状态——这是 AI-native 的提醒，不是规则引擎。
+   * 50 分钟无进展 → 独立分支真实进展指纹不变时主动 steer 在岗项目负责人。
+   * 每 episode 最多 2 次成功送达、间隔≥60 分钟；失败不计数同 id 退避重试；不阻断调度、不改节点状态。
    */
   async nudgeStaleProjectOwner(now = this.nowMs()) {
-    const staleAfterMs = 50 * 60 * 1000;
-    const reminded = [];
-    for (const item of this.store.listCampaigns()) {
-      const campaign = this.store.getCampaign(item.id);
-      // 0047 G6：只提醒仍在 running 的 campaign；blocked 已是等人类/审批的终态，
-      // 每小时 persist nudge 与 digest report 只会制造噪音（不再对 blocked 催办）。
-      if (!campaign || campaign.status !== "running") continue;
-      // W80：停机项目负责人不产生新的 stale 提醒（不更新 projectOwnerNudgeAt、不 report）。
-      if (this.reportTargetIsStoodDown(campaign)) continue;
-      const lastAt = Date.parse(campaign.updatedAt || campaign.createdAt || "") || 0;
-      if (!lastAt || now - lastAt < staleAfterMs) continue;
-      const lastNudge = Date.parse(campaign.projectOwnerNudgeAt || "") || 0;
-      if (lastNudge && now - lastNudge < 60 * 60 * 1000) continue;
-      const minutes = Math.round((now - lastAt) / 60000);
-      campaign.projectOwnerNudgeAt = new Date(now).toISOString();
-      this.persist(campaign, "campaign.project_owner.nudged", { minutes });
-      const result = await this.report(
-        campaign,
-        "digest",
-        `【进度提醒】${minutes} 分钟没有新进展。请用一句话向用户说明当前状态、下一步和预计时间。`,
-        { forceThrottle: true, route: "inbox" },
-      );
-      reminded.push({ campaignId: campaign.id, reportId: result?.reportId ?? null });
-    }
-    return reminded;
+    return nudgeStaleProjectOwnerImpl(this, now);
   }
 
   /**
@@ -3948,61 +3938,23 @@ export class ClusterEngine {
 
   /**
    * 负责人角色确定性软提醒（仅统计/作用于在岗 primary Owner 根会话，纯提醒不拦截工具、不加开关）：
-   * ① 30 分钟内 bash/write/edit/apply_patch ≥25 次且 0 次派工（cluster_task start / subagent）→ 下沉提醒（冷却 60 分钟）；
+   * ① 30 分钟内 bash/write/edit/apply_patch ≥25 次且 0 次真实派工（成功回执的 subagent/subagent_fork、
+   *    cluster_task start 带 items/teamId/planId、plan 带 teamId）→ 下沉提醒（冷却 60 分钟）；
    * ③ 2 小时内 AGENTS.md 或规则脚本（preflight/rate_guard/policy/rules）写入 ≥4 次 → 规则频繁变动提醒（冷却 2 小时）。
    * 同时记录最近工具活动时间供「指标停滞但会话活跃」判定使用。
    */
-  recordOwnerToolCallBehavior({ sessionId, toolName, args = {}, nowMs = this.nowMs() } = {}) {
+  recordOwnerToolCallBehavior({ sessionId, toolName, args = {}, callId = null, nowMs = this.nowMs() } = {}) {
     if (!this._isPrimaryOwnerRootSession(sessionId)) return null;
-    const name = typeof toolName === "string" ? toolName : "";
-    if (!name) return null;
-    if (!this._ownerBehaviorTrack) this._ownerBehaviorTrack = new Map();
-    let tr = this._ownerBehaviorTrack.get(sessionId);
-    if (!tr) {
-      if (this._ownerBehaviorTrack.size >= 64) this._ownerBehaviorTrack.delete(this._ownerBehaviorTrack.keys().next().value);
-      tr = { execEvents: [], ruleWrites: [], lastExecRemindAt: 0, lastRuleRemindAt: 0, lastActivityAt: nowMs };
-      this._ownerBehaviorTrack.set(sessionId, tr);
-    }
-    tr.lastActivityAt = nowMs;
-    const EXEC_WINDOW = 30 * 60 * 1000, EXEC_MIN = 25, EXEC_CD = 60 * 60 * 1000;
-    const RULE_WINDOW = 2 * 60 * 60 * 1000, RULE_MIN = 4, RULE_CD = 2 * 60 * 60 * 1000;
-    tr.execEvents = tr.execEvents.filter((ev) => nowMs - ev.at <= EXEC_WINDOW);
-    tr.ruleWrites = tr.ruleWrites.filter((ev) => nowMs - ev.at <= RULE_WINDOW);
+    return observeOwnerToolCall(this, { sessionId, toolName, args, callId, nowMs });
+  }
 
-    let parsed = args;
-    if (typeof args === "string") { try { parsed = JSON.parse(args); } catch { parsed = {}; } }
-    if (!parsed || typeof parsed !== "object") parsed = {};
-
-    if (["bash", "write", "edit", "apply_patch"].includes(name)) tr.execEvents.push({ at: nowMs, name });
-    if (name === "subagent" || (name === "cluster_task" && ["start", "next", "complete"].includes(String(parsed.action || "")))) {
-      tr.execEvents.push({ at: nowMs, name: "delegate" });
-    }
-    if (["write", "edit", "apply_patch"].includes(name)) {
-      const rawPath = String(parsed.file_path || parsed.path || parsed.filePath || "");
-      const base = rawPath ? rawPath.split("/").pop() : "";
-      if (base === "AGENTS.md" || /(?:preflight|rate_guard|policy|rules?)/i.test(base) && /\.(?:py|js|mjs|cjs|sh|json)$/.test(base)) {
-        tr.ruleWrites.push({ at: nowMs, base });
-      }
-    }
-
-    let reminders = 0;
-    const execCount = tr.execEvents.filter((ev) => ev.name !== "delegate").length;
-    const delegateCount = tr.execEvents.filter((ev) => ev.name === "delegate").length;
-    if (execCount >= EXEC_MIN && delegateCount === 0 && (nowMs - tr.lastExecRemindAt) >= EXEC_CD) {
-      const mins = Math.max(1, Math.round((nowMs - tr.execEvents[0].at) / 60000));
-      const ok = this._injectOwnerSoftReminder(sessionId, `exec-drift-${sessionId}`,
-        `【负责人提醒】最近约 ${mins} 分钟，你在本会话直接执行了 ${execCount} 次命令或文件修改，期间没有派工或派子代理。能由他人独立完成的工作，用 cluster_task 或 subagent 下放，把时间留给方向、协调和验收。派工前取数、等待子任务返回、用户明确要求你亲自处理或少量收尾可继续。`,
-        "plugin-owner-exec-drift");
-      if (ok) { tr.lastExecRemindAt = nowMs; reminders += 1; }
-    }
-    if (tr.ruleWrites.length >= RULE_MIN && (nowMs - tr.lastRuleRemindAt) >= RULE_CD) {
-      const names = [...new Set(tr.ruleWrites.map((ev) => ev.base))].slice(0, 6).join("、");
-      const ok = this._injectOwnerSoftReminder(sessionId, `rule-churn-${sessionId}`,
-        `【负责人提醒】过去约 2 小时，你修改了 ${tr.ruleWrites.length} 次规则/策略文件（${names}）。请核对：放宽限制或修改规则是否有用户明确授权；相关 guard、脚本与参数是否同步生效。正常规则迭代可忽略。`,
-        "plugin-owner-rule-churn");
-      if (ok) { tr.lastRuleRemindAt = nowMs; reminders += 1; }
-    }
-    return { execCount, delegateCount, ruleWrites: tr.ruleWrites.length, reminders };
+  /**
+   * 负责人真实派工成功回执：只有 callId 对应的是待确认的派工调用且回执成功，
+   * 才计入行为窗口；失败/拒绝结果不计数。在岗提醒不因派工停止，只看是否仍连续忙碌。
+   */
+  recordOwnerToolResult({ sessionId, callId, isError = false, text = "", nowMs = this.nowMs() } = {}) {
+    if (!this._isPrimaryOwnerRootSession(sessionId)) return null;
+    return observeOwnerToolResult(this, { sessionId, callId, isError, text, nowMs });
   }
 
   /**
@@ -4108,58 +4060,7 @@ export class ClusterEngine {
   }
 
   notifyIdleUnfinishedOwners({ now = this.nowMs(), campaigns = null } = {}) {
-    if (this.disposed || this.readOnly || this.quarantined) return 0;
-    if (!this._ownerStallNudges) this._ownerStallNudges = new Map();
-    const map = this._ownerStallNudges;
-    const THRESHOLD_MS = 12 * 60 * 1000;
-    const COOLDOWN_MS = 30 * 60 * 1000;
-    const MAX_NUDGES = 2;
-    const list = Array.isArray(campaigns) ? campaigns
-      : (this.store.listCampaigns() || []).map((item) => this.store.getCampaign(item.id)).filter(Boolean);
-    const keepIds = new Set();
-    let dispatched = 0;
-    for (const c of list) {
-      if (!c || !c.id || c.status !== "running" || c.archived === true || c.paused === true) continue;
-      const nodes = Array.isArray(c.nodes) ? c.nodes : [];
-      const hasActiveNode = nodes.some((n) => n && (n.status === "running" || n.status === "queued"));
-      const driving = Boolean(this.driving && typeof this.driving.has === "function" && this.driving.has(c.id));
-      if (hasActiveNode || driving) {
-        map.delete(c.id);
-        continue;
-      }
-      keepIds.add(c.id);
-      let entry = map.get(c.id);
-      if (!entry) {
-        if (map.size > 1000) map.delete(map.keys().next().value);
-        entry = { sinceMs: now, nudges: 0, lastAttemptAt: 0 };
-        map.set(c.id, entry);
-      }
-      if (now - entry.sinceMs < THRESHOLD_MS || entry.nudges >= MAX_NUDGES) continue;
-      if (entry.lastAttemptAt && now - entry.lastAttemptAt < COOLDOWN_MS) continue;
-      const workspaceId = this.workspaceIdOf(c) || c.workspaceId || c.workspace?.id || null; const explicitSid = c.supervisor?.sessionId || c.owner?.sessionId || null;
-      let route = null;
-      try { route = this.resolveProjectOwnerSession({ workspaceId, projectOwnerSessionId: explicitSid }); } catch { route = null; }
-      const sid = route?.sessionId || null;
-      if (!sid || this.isProjectOwnerStoodDown(sid)) continue;
-      let agent = null;
-      try { agent = this.ctx?.get?.("agents")?.get?.(sid) || null; } catch { agent = null; }
-      if (agent && agent.status === "running") continue; // 只跳过 running（不打断）；缺失/disposed/idle 交给 steerSession 并经 wakeIfInactive 叫起
-      entry.lastAttemptAt = now;
-      const mins = Math.max(12, Math.round((now - entry.sinceMs) / 60000));
-      const text = `【进度提醒】任务 ${c.id} 仍是 running，但当前没有正在执行的工作节点（已持续约 ${mins} 分钟），你的会话处于空闲。请用 cluster_task action=view 传 taskId="${c.id}" 查看真实进度与卡点，决定继续派工推进、明确 paused 还是 stop；不要重复创建相同任务。`;
-      dispatched += 1;
-      Promise.resolve(this.steerSession(sid, {
-        id: `owner-stall-nudge:${c.id}:${entry.nudges + 1}`,
-        source: { kind: "plugin-owner-stall-nudge", campaignId: c.id },
-        text, wakeIfInactive: true,
-      })).then((out) => {
-        if (out && out.delivered === true) entry.nudges += 1;
-        else this.logger(`owner stall nudge not delivered: campaign ${c.id} session ${sid} reason ${String(out?.reason || "unknown").slice(0, 80)}`);
-      }).catch((error) => { this.logger(`owner stall nudge failed: campaign ${c.id} session ${sid} ${String(error?.message || error).slice(0, 160)}`); });
-    }
-    // 清理不再满足断档条件的旧记录（任务已终态/转 blocked/恢复活动等）。
-    for (const id of [...map.keys()]) if (!keepIds.has(id)) map.delete(id);
-    return dispatched;
+    return notifyIdleUnfinishedOwnersImpl(this, { now, campaigns });
   }
 
   /**
@@ -5147,7 +5048,7 @@ export class ClusterEngine {
     let notified = 0;
     for (const summary of this.store?.listCampaigns?.() || []) {
       const campaign = this.store.getCampaign(summary.id) || summary;
-      if (!campaign || campaign.status === "cancelled" || campaign.status === "blocked" || !campaign.workQueue) continue;
+      if (!campaign || !campaign.workQueue) continue;
       if (this.notifyPoolReadyForTeams(campaign)) notified += 1;
     }
     return { notified };
@@ -5155,6 +5056,8 @@ export class ClusterEngine {
 
   notifyPoolReadyForTeams(campaign) {
     if (!campaign?.workQueue || this.readOnly || this.quarantined || this.disposed) return false;
+    // paused/awaiting-human/blocked/终态或待批 high_risk 关口的池不可领取：不叫醒空闲 Leader。
+    if (this.queueAdmissionBlock(campaign)) return false;
     const items = Object.values(campaign.workQueue.items || {});
     const openCount = items.filter((item) => item && (item.state === "open" || item.state === "pending")).length;
     if (openCount <= 0) return false;
@@ -5477,12 +5380,12 @@ export class ClusterEngine {
         this.logger(`team leader approval policy: ${String(error?.message || error).slice(0, 200)}`);
       }
       // 常驻 Leader 统一白名单 surface（含窄 cluster_task、send_message 本队成员 guard 与分层价值观 context）。
-      const leaderValuesRole = /规划|plan/i.test(`${cleanName} ${cleanCharter}`) ? "planner" : "leader";
+      const leaderValuesRole = "leader";
       const leaderSurface = applyManagedWhitelistSync({
         ctx: this.ctx, sessionId, agent: leaderAgent || null, profileKey: "leader", valuesRole: leaderValuesRole,
         ownerToken: this.surfaceOwnerToken,
         isTargetAllowed: (target) => this.isLeaderTeamMemberTarget(sessionId, target),
-        readCards: () => this.valuesItemsForPrompt(),
+        readCards: () => this.valuesItemsForPrompt(), readStandingRules: () => this.standingRulesItemsForPrompt(),
       });
       if (!leaderSurface?.ok) throw new Error(leaderSurface?.error || leaderSurface?.reason || "leader surface install failed");
     } catch (error) {
@@ -5601,6 +5504,7 @@ export class ClusterEngine {
       const result = this.teamRoster.fire({ teamId: id, reason: cleanReason, at: this.isoNow() });
       if (!this.persistTeamState()) throw Object.assign(new Error("teams.json 写入失败"), { code: "state_write_failed", status: 503 });
       if (result.retiredNow) {
+        this._planningLeaderSessions.delete(result.team.leader.sessionId);
         const runtime = this.runner?.teams?.peek?.(result.team.leader.sessionId);
         if (runtime && runtime.status === "open") {
           try {
@@ -5640,6 +5544,18 @@ export class ClusterEngine {
     } catch {
       return null;
     }
+  }
+
+  /** 该 Leader 当前是否处于规划交办（内存标记，由 teamAssign(planningHostTaskId) 设置，不依赖团队命名）。 */
+  isPlanningLeaderSession(sessionId) {
+    return typeof sessionId === "string" && sessionId !== "" && this._planningLeaderSessions.has(sessionId) === true;
+  }
+
+  /** 设置/清除规划 Leader 内存标记（不落盘；由 teamAssign 的 planningHostTaskId 与退役清理调用）。 */
+  setPlanningLeaderSession(sessionId, planning) {
+    if (typeof sessionId !== "string" || sessionId === "") return;
+    if (planning) this._planningLeaderSessions.add(sessionId);
+    else this._planningLeaderSessions.delete(sessionId);
   }
 
   /** 队列单写者锁：同一 workspace/campaign 的 next/complete 串行；持锁者崩溃 30s 后可回收。 */
@@ -5714,6 +5630,17 @@ export class ClusterEngine {
       if (![input, output, cached].every(Number.isFinite)) return { known: false, input: 0, output: 0, cached: 0 };
       return { known: true, input, output, cached };
     } catch { return { known: false, input: 0, output: 0, cached: 0 }; }
+  }
+
+  /** 工作池领取时把真实团队/在跑交办写入 campaign 关联字段，供 50 分钟提醒核对团队汇报与状态。 */
+  linkQueueCampaignTeam(campaign, teamContext) {
+    if (!campaign || !teamContext?.id) return;
+    const teamIds = Array.isArray(campaign.teamIds) ? campaign.teamIds : [];
+    if (!teamIds.includes(teamContext.id)) campaign.teamIds = [...teamIds, teamContext.id];
+    const running = (teamContext.assignments || []).find((assignment) => assignment?.state === "running");
+    if (!running?.id) return;
+    const assignmentIds = Array.isArray(campaign.teamAssignmentIds) ? campaign.teamAssignmentIds : [];
+    if (!assignmentIds.includes(running.id)) campaign.teamAssignmentIds = [...assignmentIds, running.id];
   }
 
   /** 工作池领取闸门：真人 gate 未批或任务非活动态时拒绝 next，避免绕过 high_risk 等开工前关口。 */
@@ -5881,7 +5808,7 @@ export class ClusterEngine {
         return baseline;
       }
       claim.usageBaseline = usageBaseline;
-      claim.auditBaselineFile = baseline.file;
+      claim.auditBaselineFile = baseline.file; this.linkQueueCampaignTeam(campaign, teamContext);
       try {
         this.persist(campaign, "queue.item_claimed", {
           taskId: campaign.id, itemId: result.itemId, claimId: result.claimId, owner: result.owner, ownerKey,
@@ -7125,7 +7052,7 @@ export class ClusterEngine {
         await this.runner.seedTeamDescendants(team.leader.sessionId);
       }
       begun = this.teamRoster.beginAssignment({
-        teamId: team.id, goal, doneWhen, boundary: checkedBoundary,
+        teamId: team.id, goal, doneWhen, boundary: checkedBoundary, taskId: planningHostTaskId,
         ...(effectiveModel ? { model: effectiveModel } : {}), at: this.isoNow(),
       });
       this.runner.teams.beginTeamAssignment(team.leader.sessionId, {
@@ -7139,7 +7066,7 @@ export class ClusterEngine {
       try { this.restoreTeamRoster(before); } catch { /* 保留原始错误 */ }
       return this.teamFailure(error);
     }
-    const assignment = begun.assignment;
+    this.setPlanningLeaderSession(team.leader.sessionId, Boolean(planningHostTaskId)); const assignment = begun.assignment;
     let prompt = persistentTeamAssignmentPrompt(begun.team, assignment, this.valuesItemsForPrompt());
     if (plannerManual) {
       prompt += "\n\n## 本次交付：WorkPlan\n" +
@@ -7160,7 +7087,7 @@ export class ClusterEngine {
       }, controller.signal);
       if (prompted && prompted.ok === false) throw new Error(prompted.error || "宿主拒绝 prompt");
     } catch (error) {
-      const promptFailedAt = this.isoNow();
+      this._planningLeaderSessions.delete(team.leader.sessionId); const promptFailedAt = this.isoNow();
       const promptFailureSummary = `交办未送达 Leader：${String(error?.message || error).slice(0, 300)}`;
       const promptFailureReport = this.teamAssignmentFinalReport(team.id, assignment.id);
       const promptReceipt = this.teamTerminalReceipt({
@@ -7325,14 +7252,22 @@ export class ClusterEngine {
 
   /** items 批次池创建后唤醒一个指定的 active 团队 Leader 来 next/complete（失败不阻断池已创建事实）。 */
   async notifyPoolLeaderForBatch(campaign, team) {
+    const blocked = this.queueAdmissionBlock(campaign);
+    const itemCount = campaign?.workQueue?.items
+      ? Object.keys(campaign.workQueue.items).length
+      : (Array.isArray(campaign?.units) ? campaign.units.length : 0);
+    if (blocked) {
+      return {
+        ok: false, delivered: false, skipped: true,
+        notifiedTeamId: team?.id || null, leaderSessionId: team?.leader?.sessionId || null,
+        itemCount, code: blocked.code, status: blocked.status, error: blocked.error,
+      };
+    }
     const taskId = campaign?.id || null;
     const leaderSessionId = team?.leader?.sessionId || null;
     if (!taskId || !leaderSessionId || team?.status !== "active") {
       return { ok: false, delivered: false, notifiedTeamId: team?.id || null, leaderSessionId, error: "invalid_pool_notification_target" };
     }
-    const itemCount = campaign?.workQueue?.items
-      ? Object.keys(campaign.workQueue.items).length
-      : (Array.isArray(campaign?.units) ? campaign.units.length : 0);
     const sessionController = this.ctx?.get?.("sessionController");
     if (!sessionController || typeof sessionController.prompt !== "function") {
       return { ok: false, delivered: false, notifiedTeamId: team.id, leaderSessionId, error: "sessionController_unavailable" };
@@ -7345,10 +7280,10 @@ export class ClusterEngine {
         content: [{ type: "text", text }],
         mode: "queue",
       }, new AbortController().signal);
-      const delivered = !(result && result.ok === false);
+      const delivered = !promptDeliveryRejected(result);
       const info = {
         notifiedTeamId: team.id, leaderSessionId, delivered, itemCount,
-        at: this.isoNow(), ...(delivered ? {} : { error: String(result?.error || "prompt_not_ok").slice(0, 200) }),
+        at: this.isoNow(), ...(delivered ? {} : { error: String(result?.error || result?.reason || "prompt_rejected").slice(0, 200) }),
       };
       campaign.workQueueDispatch = info;
       try { this.persist(campaign, "workqueue.leader_notified", info); } catch { /* 账本记录尽力而为 */ }
@@ -8318,7 +8253,7 @@ export class ClusterEngine {
           break;
         }
         case "awaiting-human":
-          hint = camp?.awaitingReason || "等待真人处理（不得代签）";
+          hint = `${camp?.awaitingReason || "等待真人决定"}；仅依赖该决定的分支等待，其余继续；问答与沉默不等于签字，high_risk/project_final/不可逆仍须用户本轮明示`;
           break;
         case "planned.unscheduled":
           hint = "任务停在 planned 未调度，请 view 后推进或处理";
@@ -8347,7 +8282,7 @@ export class ClusterEngine {
     const merged = items.length ? mergeBatch(items, { horizonMs: 60_000 }) : { text: "[DUTY] ids=" };
     const lines = items.slice(0, 12).map((item) => this.dutyLineOf(item));
     const footer = lines.length
-      ? "提示：每行第 2 段（两个 · 之间）即 campaignId；先 cluster_task action=view 传该 taskId 回读详情再处理，不要凭提醒直接重开或代签。"
+      ? "提示：每行第 2 段（两个 · 之间）即 campaignId；先 cluster_task action=view 传该 taskId 回读详情再处理，不要凭提醒直接重开或代签。等待不等于停工：可问，但只挂依赖分支，其余继续，不轮询；问答与沉默不等于签字，high_risk/project_final/不可逆仍须用户本轮明示。"
       : "";
     return [merged.text, `共 ${items.length} 条待办：`, ...lines, ...(footer ? [footer] : [])].join("\n");
   }
@@ -8638,12 +8573,14 @@ export class ClusterEngine {
     if (!deliver) return { delivered: false, reason: "no_delivery" };
     if (!viaSteer) this.logger(`duty delivery fallback: session ${sessionId} agent 不支持 steer，退回 followup`);
     try {
-      await deliver({
+      const response = await deliver({
         id: id || `plugin-duty:${sha256(`${sessionId}:${this.isoNow()}`).slice(0, 12)}`,
         role: "user",
         content: [{ type: "text", text }],
         source: source || { kind: "plugin-duty" },
       });
+      const rejected = deliveryRejection(response, sessionId, (message) => this.logger(message));
+      if (rejected) return rejected;
       return { delivered: true, via: viaSteer ? "steer" : "followup" };
     } catch (error) {
       this.logger(`duty delivery failed: ${String(error?.message || error).slice(0, 200)}`);
@@ -11632,58 +11569,8 @@ export class ClusterEngine {
           if (!needHuman.length) continue;
         }
         if (!needHuman.length) continue;
-        const attempts = [];
-        const deferredIds = [];
-        for (const node of needHuman) {
-          if (!this.canTransition("node", node.status, "deferred")) continue;
-          // 挂起节点必须可被人类在面板里看到并决定：running 一律转 deferred，
-          // 由 question 的 deferredTargets 承载，approve 走 resumeDeferredNodes。
-          node.status = "deferred";
-          node.deferred = true;
-          node.deferredReason = `插件重启：节点 ${node.id} 执行中断（第 ${node.attempts || 1} 次尝试），需人工确认重试或放弃`;
-          node.restartedFrom = "running";
-          node.retryable = (node.attempts || 0) <= (campaign.policy?.retryLimit ?? 1);
-          deferredIds.push(node.id);
-          attempts.push({ nodeId: node.id, attempts: node.attempts || 0, retryable: node.retryable });
-        }
-        if (!deferredIds.length) continue;
-        clearAwaitingRedelivery(campaign); campaign.status = "awaiting-human";
-        campaign.awaitingReason = `插件重启：节点 ${deferredIds.join(",")} 执行中断，需人工确认（attempts 已保留）`;
-        const existing = this.openQuestions(campaign).find((question) => question.deferral === true);
-        let questionId = null;
-        if (existing) {
-          // 已有未决的 deferral 问题：只把新挂起的节点合并进去，不重复问。
-          const merged = new Set([...(existing.deferredTargets || []), ...deferredIds]);
-          existing.deferredTargets = [...merged];
-          existing.mergedAt = this.isoNow();
-          questionId = existing.id;
-        } else {
-          const asked = this.ask(campaign.id, {
-            text: `【需要你决定】插件重启：节点 ${deferredIds.join(",")} 执行中断（${attempts.map((item) => `${item.nodeId} 已尝试 ${item.attempts + 1} 次`).join("，")}），需人工确认重试或放弃。可在本会话说明重试（retry）或放弃（abandon），由项目负责人模型调用 cluster_user_action 提交。`,
-            kind: "decision",
-            options: [
-              { id: "retry", label: "重试", effect: "approve" },
-              { id: "abandon", label: "放弃", effect: "abandon" },
-            ],
-            defaultAnswer: null,
-            reversible: false,
-            deferral: true,
-            deferredTargets: deferredIds,
-          });
-          if (asked?.ok) questionId = asked.question.id;
-        }
-        this.persist(campaign, "campaign.reconciled", {
-          action: "awaiting-human",
-          reason: campaign.awaitingReason,
-          from,
-          to: campaign.status,
-          attempts,
-          deferred: deferredIds,
-          questionId,
-          reusedQuestion: Boolean(existing),
-        });
-        actions.push({ id: campaign.id, action: "awaiting-human", from, to: campaign.status });
-        this.redeliverPending(campaign);
+        const waiting = deferRestartNodesAndWait(this, campaign, from, needHuman);
+        if (waiting) actions.push(waiting);
         continue;
       }
       if (from === "listening") {
@@ -11698,16 +11585,7 @@ export class ClusterEngine {
         continue;
       }
       if (from === "awaiting-human" || from === "deferred") {
-        const recovered = this.recoverRestartDeferred(campaign);
-        if (recovered.length) {
-          this.schedule(campaign);
-          actions.push({ id: campaign.id, action: "restart-auto-retry", from, to: campaign.status });
-          continue;
-        }
-        const reason = `${from}：保留待办/问题并补投 ReportDelivery`;
-        this.persist(campaign, "campaign.reconciled", { action: "redeliver", reason, from, to: from });
-        actions.push({ id: campaign.id, action: "redeliver", from, to: from });
-        this.redeliverPending(campaign);
+        actions.push(reconcileWaitingCampaign(this, campaign, from));
         continue;
       }
       if (from === "paused") {
@@ -11933,6 +11811,7 @@ export class ClusterEngine {
       id: "planner",
       kind: "unit",
       title: "拆解任务",
+      manualRole: "planner",
       sessionMode: request.policy?.nodeMode || "session",
       model: null,
       writeMode: plannerWriteMode,
@@ -13406,66 +13285,50 @@ export class ClusterEngine {
       return false;
     }
 
+    // 节点级等待只挂起该节点及其下游；有独立可推进分支时继续调度。只有 pending 全部
+    // 落在等待闭包内，才交给 finalize 收口为 awaiting-human/deferred。
+    const { closure } = humanWaitClosure(campaign);
     const pending = campaign.nodes.filter((n) => n.status === "pending");
-    if (pending.length === 0) {
+    const blockedPending = pending.filter((node) => !closure.has(node.id));
+    if (blockedPending.length === 0) {
       const beforeFinalize = this.driveGate(campaign, signal);
       if (beforeFinalize.staleObject || beforeFinalize.aborted || beforeFinalize.frozen || beforeFinalize.cancelled) return false;
       await this.finalize(campaign);
       return false;
     }
-    // E：canary 首单元若停在 deferred/awaiting-human/cancelled，readyNodes 会一直挡住
-    // 其余单元，drive 又因为 pending>0/running=0 静默退出。必须显式停批（approve/resume 可恢复）。
-    const canaryUnits = campaign.nodes.filter((n) => n.kind === "unit");
-    if (this.canaryActive(campaign) && canaryUnits.length > 1 && !campaign.canaryDone) {
-      const firstUnit = canaryUnits[0];
-      if (!["pending", "running", "completed", "failed"].includes(firstUnit.status)) {
-        this.blockCampaign(campaign, {
-          code: BLOCK_CODES.CANARY_DEFERRED,
-          reason: `canary 首单元 ${firstUnit.id} 处于 ${firstUnit.status}，其余单元被 canary 挡住无法推进`,
-          nodeId: firstUnit.id,
-          evidence: {
-            firstUnit: {
-              id: firstUnit.id,
-              status: firstUnit.status,
-              deferredReason: firstUnit.deferredReason || null,
-            },
-            pending: pending.map((node) => node.id),
-            units: canaryUnits.map((node) => ({ id: node.id, status: node.status })),
-          },
-        });
-        return false;
-      }
-    }
+    // E：canary 首单元若停在 cancelled（或非人类等待的其他非执行态），readyNodes 会一直挡住
+    // 其余单元，drive 又因为 pending>0/running=0 静默退出。等待人类的节点/依赖闭包不误判为失败。
+    if (this.tryBlockCanaryDeferred(campaign, pending, closure)) return false;
     // 有 pending 但依赖没完成：依赖必须是 pending/running/completed 才可能继续；
-    // deferred/awaiting-human/cancelled/missing 都不可满足，必须显式停批（不能静默退出 drive）。
-    const deadlock = pending.every((node) => node.deps.some((dep) => {
+    // 非等待闭包内的 cancelled/missing 等不可满足，必须显式停批（不能静默退出 drive）。
+    const deadlock = blockedPending.every((node) => node.deps.some((dep) => {
       const depNode = campaign.nodes.find((n) => n.id === dep);
       return !depNode || !["pending", "running", "completed"].includes(depNode.status);
     }));
     if (deadlock) {
-      if (this.pendingBlockedOnlyByEnvelopeInvalid(campaign, pending)) {
+      if (this.pendingBlockedOnlyByEnvelopeInvalid(campaign, blockedPending)) {
         // 只被可重交的单节点信封失败卡住：转入 awaiting-human 等 retry，不写 DEPENDENCY_UNSATISFIABLE / blocked。
         await this.finalize(campaign);
         return false;
       }
-      const blockedNode = pending.find((node) => node.deps.some((dep) => {
+      const blockedNode = blockedPending.find((node) => node.deps.some((dep) => {
         const depNode = campaign.nodes.find((n) => n.id === dep);
         return !depNode || !["pending", "running", "completed"].includes(depNode.status);
-      })) || pending[0];
+      })) || blockedPending[0];
       const dependencies = (blockedNode.deps || []).map((dep) => {
         const depNode = campaign.nodes.find((n) => n.id === dep);
         return { id: dep, status: depNode ? depNode.status : "missing" };
       });
       this.blockCampaign(campaign, {
         code: BLOCK_CODES.DEPENDENCY_UNSATISFIABLE,
-        reason: `依赖不可满足无法继续：${pending.map((n) => n.id).join(",")}；`
+        reason: `依赖不可满足无法继续：${blockedPending.map((n) => n.id).join(",")}；`
           + dependencies.map((dep) => `${dep.id}=${dep.status}`).join("，"),
         nodeId: blockedNode.id,
         evidence: {
           nodeId: blockedNode.id,
           dependencies,
-          pending: pending.map((node) => node.id),
-          nodes: pending.map((node) => ({
+          pending: blockedPending.map((node) => node.id),
+          nodes: blockedPending.map((node) => ({
             id: node.id,
             status: node.status,
             deps: node.deps || [],
@@ -13474,6 +13337,30 @@ export class ClusterEngine {
       });
     }
     return false;
+  }
+
+  /** canary 首单元停在非执行/非等待态时显式停批；等待人类/依赖闭包不误判为失败。 */
+  tryBlockCanaryDeferred(campaign, pending, closure) {
+    if (!this.canaryActive(campaign) || campaign.canaryDone) return false;
+    const canaryUnits = campaign.nodes.filter((node) => node.kind === "unit");
+    if (canaryUnits.length <= 1) return false;
+    const firstUnit = canaryUnits[0];
+    if (closure.has(firstUnit.id) || ["pending", "running", "completed", "failed"].includes(firstUnit.status)) return false;
+    this.blockCampaign(campaign, {
+      code: BLOCK_CODES.CANARY_DEFERRED,
+      reason: `canary 首单元 ${firstUnit.id} 处于 ${firstUnit.status}，其余单元被 canary 挡住无法推进`,
+      nodeId: firstUnit.id,
+      evidence: {
+        firstUnit: {
+          id: firstUnit.id,
+          status: firstUnit.status,
+          deferredReason: firstUnit.deferredReason || null,
+        },
+        pending: pending.map((node) => node.id),
+        units: canaryUnits.map((node) => ({ id: node.id, status: node.status })),
+      },
+    });
+    return true;
   }
 
   /** G0-G2 已在计划期判过；这里是启动前的人工门与阶梯门复核（按自主模式分流）。 */
@@ -13553,7 +13440,7 @@ export class ClusterEngine {
 
   /**
    * r2/r3 永远不允许 agent/监工自决放行：auto/guided 一律 defer，strict 走 ask；
-   * 只有真人（human + verified + panel）的 grant 才能放行。保留此判定为 fail-closed 假值，
+   * 只有真人（面板已验证人类，或当前回合真实用户消息经项目负责人提交）的 grant 才能放行。保留此判定为 fail-closed 假值，
    * 让旧调用路径（answerQuestion approve / selfDecide）也同样被挡住。
    */
   selfDecideAllowed(campaign, risk = campaign.taskSpec?.risk) {
@@ -13784,7 +13671,7 @@ export class ClusterEngine {
    * 「批准」对应的 deferred 节点恢复 pending 并重新调度；人类签名按 grant 凭证链落账。
    *
    * 兼容旧调用：`{answer, by:"human"}`（无 actor）走 legacy 人类桥，不要求 attested proof；
-   * 新调用带 `actor` 时必须是 human+verified+panel（P0-1）。
+   * 新调用带 `actor` 时必须是面板已验证人类或当前轮原生用户消息（P0-1）。
    */
   answerQuestion(campaignId, questionId, { answer, choice = undefined, by = "human", actor = null } = {}) {
     const closed = this.disposedGuard("answerQuestion");
@@ -13836,7 +13723,7 @@ export class ClusterEngine {
       if (signingRequired && !humanSigner && !legacyHuman) {
         return {
           ok: false,
-          error: "不可逆/延期决定只能由人类（human + verified + panel）回答；无法用 body/agent 身份签名",
+          error: "不可逆/延期决定只能由用户本轮明确授权（由项目负责人调用 cluster_user_action 提交）或由面板已验证人类回答；无法用 body/agent 身份签名",
           code: "human_grant_required",
           status: 403,
           campaign,
@@ -13977,11 +13864,7 @@ export class ClusterEngine {
     campaign.deferredUnits = campaign.nodes
       .filter((node) => node.status === "deferred" && node.kind === "unit")
       .map((node) => node.id);
-    if (campaign.deferredUnits.length) {
-      campaign.status = "running"; clearAwaitingRedelivery(campaign);
-    } else if (this.canTransition("campaign", campaign.status, "planned")) {
-      campaign.status = "planned"; clearAwaitingRedelivery(campaign);
-    }
+    campaign.status = this.resumedCampaignStatus(campaign);
     campaign.awaitingReason = null; clearAwaitingRedelivery(campaign);
     const unresolvedReport = this.reportUnresolvedDeferrals(campaign);
     this.persist(campaign, "campaign.resumed", { resumed, resumedTotal: resumedIds.length, effect: effect.effect, actor: null });
@@ -14011,6 +13894,28 @@ export class ClusterEngine {
     }
     // 没有显式 targets 的旧问题沿用全量语义（兼容升级前落盘的 deferred）。
     return campaign.nodes.filter((node) => node.status === "deferred" || node.status === "awaiting-human");
+  }
+
+  /** answerQuestion 恢复后：running 中仍有分支等待时保持 running；否则沿用 planned 恢复语义。 */
+  resumedCampaignStatus(campaign) {
+    if (campaign.deferredUnits?.length) return "running";
+    if (campaign.status === "running") return "running";
+    return this.canTransition("campaign", campaign.status, "planned") ? "planned" : campaign.status;
+  }
+
+  /** approve 恢复后：running 且仍有独立可推进分支时保持 running，避免把其他分支降回 planned/等待。 */
+  resumedApprovalStatus(campaign) {
+    const stillAwaiting = campaign.nodes.filter((node) => node.status === "awaiting-human");
+    const hasPending = campaign.nodes.some((node) => node.status === "pending");
+    const independentActive = campaign.nodes.some((node) => ["pending", "running", "queued"].includes(node.status)
+      && !humanWaitClosure(campaign).closure.has(node.id));
+    if (campaign.status === "running" && independentActive) return { status: "running", reason: null };
+    if (hasPending) return { status: "planned", reason: null };
+    if (stillAwaiting.length) {
+      return { status: "awaiting-human", reason: `仍有节点等待人工确认：${stillAwaiting.map((node) => node.id).join(",")}` };
+    }
+    if (this.canTransition("campaign", campaign.status, "planned")) return { status: "planned", reason: null };
+    return { status: campaign.status, reason: null };
   }
 
   /**
@@ -14599,8 +14504,8 @@ export class ClusterEngine {
   }
 
   /**
-   * 开工汇报（W45）：campaign 一落地就把「构型 + 判据 + 选型 + 派活清单」给人类，
-   * 不等第一次 digest。首行带 campaign.id，便于人类/监工引用。
+   * 开工汇报（W45）：campaign 一落地就把「构型 + 判据 + 选型 + 派活清单」给项目负责人/监工，
+   * 不等第一次 digest。它是 AI 负责人工作指令，不是直接给人类的即时通知；首行带 campaign.id 便于引用。
    */
   reportStarted(campaign) {
     const units = campaign.nodes.filter((node) => node.kind === "unit");
@@ -14927,7 +14832,7 @@ export class ClusterEngine {
   }
 
   /**
-   * 人类审批（P0-1）：身份只认 human+verified+panel 的 actor；body 里的批准文字只是待办提示。
+   * 人类审批（P0-1）：身份只认面板已验证人类或当前轮原生用户消息的 actor；body 里的批准文字只是待办提示。
    * grant 必须绑定 {action,approvedScope,risk,policyVersion,actor,expiresAt} 且通过 revisions
    * 凭证复核，并推进 action 级 challenge 游标；审批同时清掉 deferred 节点与开放问题。
    *
@@ -15044,16 +14949,10 @@ export class ClusterEngine {
     // I：只恢复本次 grant / 当前 open deferral 问题覆盖的节点；其余保持 deferred。
     const coverage = this.approvalCoverageIds(campaign, request);
     const resumed = this.clearDeferred(campaign, coverage);
-    const stillAwaiting = campaign.nodes.filter((node) => node.status === "awaiting-human");
-    if (campaign.nodes.some((node) => node.status === "pending")) {
-      campaign.status = "planned"; clearAwaitingRedelivery(campaign);
-    } else if (stillAwaiting.length) {
-      clearAwaitingRedelivery(campaign); campaign.status = "awaiting-human";
-      campaign.awaitingReason = `仍有节点等待人工确认：${stillAwaiting.map((node) => node.id).join(",")}`;
-    } else if (this.canTransition("campaign", campaign.status, "planned")) {
-      campaign.status = "planned"; clearAwaitingRedelivery(campaign);
-    }
-    campaign.awaitingReason = campaign.status === "awaiting-human" ? campaign.awaitingReason : null; clearAwaitingRedelivery(campaign);
+    const approvedState = this.resumedApprovalStatus(campaign);
+    campaign.status = approvedState.status;
+    campaign.awaitingReason = approvedState.reason;
+    clearAwaitingRedelivery(campaign);
     // D：只关闭覆盖到的 deferral 问题；未覆盖问题继续 open，并在下面推未决清单。
     const closedQuestions = this.closeOpenQuestions(campaign, "approval-granted", "已批准当前范围，问题关闭", {
       nodeIds: coverage ? [...coverage] : null,
@@ -15225,7 +15124,11 @@ export class ClusterEngine {
     // canary 只盯第一个单元；只有首单元成功/失败才算结束，running 不代表 canary 已放行
     // （否则首单元还在跑就会提前放开其余单元）。canaryDone 丢失时仍由成功后的事件补记。
     const firstUnitSettled = units.length > 0 && ["completed", "failed"].includes(units[0].status);
-    const canaryPending = this.canaryActive(campaign) && units.length > 1 && !campaign.canaryDone && !firstUnitSettled;
+    // 首单元本身/其依赖闭包在等待真人时不算 canary 失败；独立单元照常调度，不把等待误判成停批。
+    const { closure } = humanWaitClosure(campaign);
+    const firstUnitWaiting = units.length > 0 && closure.has(units[0].id);
+    const canaryPending = this.canaryActive(campaign) && units.length > 1 && !campaign.canaryDone
+      && !firstUnitSettled && !firstUnitWaiting;
     // queued 也算在飞：否则 drive 在等待容量槽位期间会重复派活，突破 maxParallel 或把
     // 同一批节点重新塞进调度（2026-12-15 死锁的直接诱因之一）。
     const running = (kind) => campaign.nodes.filter((n) => n.kind === kind && (n.status === "running" || n.status === "queued")).length;
@@ -15236,7 +15139,6 @@ export class ClusterEngine {
       if (node.kind === "unit") {
         if (canaryPending) {
           if (node.id !== units[0].id) continue;
-          if (units.some((u) => u.status === "completed" || u.status === "failed" || u.status === "running")) continue;
         }
         if (running("unit") + ready.filter((n) => n.kind === "unit").length >= maxParallel) continue;
       }
@@ -16248,23 +16150,29 @@ export class ClusterEngine {
     }
   }
 
+  /** W66 P0：驱动对象已过期且权威投影已冻结/取消时，收口不得把它改回 completed/blocked。 */
+  finalizeStaleView(campaign) {
+    const fresh = this.freshCampaign(campaign);
+    if (fresh && fresh !== campaign
+      && (COMMIT_FROZEN_STATUSES.has(fresh.status) || fresh.cancelledAt)) {
+      return {
+        ok: true,
+        already: true,
+        status: fresh.status,
+        finalizedAt: fresh.finalizedAt || fresh.completedAt || null,
+      };
+    }
+    return null;
+  }
+
   finalize(campaign) {
     const closed = this.disposedGuard("finalize");
     if (closed) return closed;
     if (!campaign || typeof campaign !== "object") {
       return { ok: false, error: "campaign required", code: "invalid_campaign", status: 422 };
     }
-    // W66 P0：驱动对象已过期且权威投影已冻结/取消时，收口不得把它改回 completed/blocked。
-    const freshAtEntry = this.freshCampaign(campaign);
-    if (freshAtEntry && freshAtEntry !== campaign
-      && (COMMIT_FROZEN_STATUSES.has(freshAtEntry.status) || freshAtEntry.cancelledAt)) {
-      return {
-        ok: true,
-        already: true,
-        status: freshAtEntry.status,
-        finalizedAt: freshAtEntry.finalizedAt || freshAtEntry.completedAt || null,
-      };
-    }
+    const staleView = this.finalizeStaleView(campaign);
+    if (staleView) return staleView;
     if (["completed", "blocked", "cancelled", "paused"].includes(campaign.status)) {
       const already = {
         ok: true,
@@ -16272,10 +16180,9 @@ export class ClusterEngine {
         status: campaign.status,
         finalizedAt: campaign.finalizedAt || campaign.completedAt || null,
       };
-      // 崩溃恢复/重复收口：completed 但尚未退役的 campaign 仍需补收尾。
-      // 收口语义与正常路径一致：有 state 闸门就等退役完成（残留→blocked），无闸门保持同步 + 后台。
-      // 旧实现可能“先写 completed、退役 skipped/残留仍 ok:true”；这种 completed 也不算干净，
-      // 再次 finalize 时补做复核并 fail-closed 到 blocked（task-104）。
+      // 崩溃恢复/重复收口：completed 但尚未退役的 campaign 仍需补收尾；旧实现可能“先写 completed、
+      // 退役 skipped/残留仍 ok:true”，这种 completed 也不算干净，再次 finalize 时补做复核并
+      // fail-closed 到 blocked（task-104）。收口语义有 state 闸门就等退役完成，无闸门保持同步 + 后台。
       const priorRetirement = campaign.lifecycleRetirement;
       const priorDirty = priorRetirement && (
         priorRetirement.ok !== true
@@ -16302,6 +16209,7 @@ export class ClusterEngine {
         eventsAccepted: campaign.eventsAccepted || 0,
       };
     }
+    if (this.hasIndependentBranchWhileWaiting(campaign)) return { ok: true, status: campaign.status, waiting: true, awaitingReason: campaign.awaitingReason || null };
     // W8-F：有 artifactHash 时先在收口前重算已验收产物；无注入保持同步旧契约。
     if (this.runtimeConfig.artifactHash) return this.finalizeWithArtifactRecheck(campaign);
     const evaluation = this.evaluateFinalize(campaign);
@@ -16370,7 +16278,10 @@ export class ClusterEngine {
     const mission = missionComplete(campaign);
     const failed = campaign.nodes.filter((n) => n.status === "failed");
     const awaiting = campaign.nodes.filter((n) => n.status === "awaiting-human");
-    if (awaiting.length) {
+    const waitState = humanWaitClosure(campaign);
+    const independentActive = campaign.nodes.some((node) => ["pending", "running", "queued"].includes(node.status)
+      && !waitState.closure.has(node.id));
+    if (awaiting.length && !independentActive) {
       return {
         outcome: "awaiting-human",
         status: "awaiting-human",
@@ -16434,6 +16345,14 @@ export class ClusterEngine {
       status: campaign.taskSpec?.duration === "continuous" ? "listening" : "completed",
       mission,
     };
+  }
+
+  /** 存在等待人类的节点且闭包外仍有可独立推进节点时，整单不得提前收口等待。 */
+  hasIndependentBranchWhileWaiting(campaign) {
+    const waitState = humanWaitClosure(campaign);
+    if (!waitState.seeds.size) return false;
+    return campaign.nodes.some((node) => ["pending", "running", "queued"].includes(node.status)
+      && !waitState.closure.has(node.id));
   }
 
   /**

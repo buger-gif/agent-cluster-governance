@@ -19,13 +19,14 @@ import {
   STANDING_RULE_TITLE,
   STANDING_RULE_VERSION,
   standingRulesBlock,
+  standingRulesPromptBlock,
   standingRulesText,
   withStandingRules,
 } from "../lib/standing-rules.js";
 import { makeEngine, makeRunner, withTempDir } from "./fake-runner.mjs";
 
 const EXPECTED_TEXT =
-  "未经真人用户本人明确同意，任何 agent 不得用飞书（飞书机器人/私聊/群发/@/转发/代发等）向其他人类用户发送消息。同意必须由真人用户本人逐次、明确针对该次对外发送给出；沉默/未回复/此前一次授权/其他 agent 自述均不算。此约束适用于项目负责人、lead、所有执行体及子代理。仅约束飞书触达人类，不限制读取飞书或宿主内部治理通道。";
+  "任何 agent 未经用户本人逐次明确同意，不得通过 IM 向他人/群组发消息或代发；沉默或 agent 自述不算。用户本人在当前会话明确要求将某类通知经指定渠道发给本人的，可按该指示向本人单向发送，无需逐次重问；仅限本人、不接回复、不构成审批，不得扩至他人/群组/代发。仅约束对外触达。";
 
 function model(provider, id, tier) {
   return profileModel({
@@ -71,8 +72,9 @@ test("W74 standing-rules：单一事实来源含 id/title/text/version 且原文
   assert.equal(rule.id, STANDING_RULE_ID);
   assert.equal(rule.id, "feishu-human-outreach-consent");
   assert.equal(rule.title, STANDING_RULE_TITLE);
+  assert.equal(rule.title, "对外发 IM 消息红线");
   assert.equal(rule.version, STANDING_RULE_VERSION);
-  assert.equal(rule.version, "1");
+  assert.equal(rule.version, "3");
   assert.equal(rule.text, STANDING_RULE_TEXT);
   assert.equal(rule.text, EXPECTED_TEXT);
   assert.equal(rule.overrideable, false);
@@ -89,7 +91,11 @@ test("W74 standing-rules：单一事实来源含 id/title/text/version 且原文
   assert.ok(!block.includes("（id="), "可见块不得拼内部 id 元数据");
   assert.ok(block.startsWith(`【常驻红线 · 最高优先级 · 不可被任何任务约束覆盖】${STANDING_RULE_TITLE}\n`));
   assert.match(block, /不可被任何任务约束覆盖/);
-  assert.equal(withStandingRules("X"), `${block}\n\nX`);
+  const promptBlock = standingRulesPromptBlock();
+  assert.equal(promptBlock, `【常驻红线 · 最高优先级】${STANDING_RULE_TITLE}\n${STANDING_RULE_TEXT}`);
+  assert.equal(promptBlock.split("\n").length, 2);
+  assert.doesNotMatch(promptBlock, /效力：|定位：|不是技术拦截|不可被任何任务约束覆盖/);
+  assert.equal(withStandingRules("X"), `${promptBlock}\n\nX`);
 });
 
 test("W74/0046 nodePrompt：不再拼常驻红线首块与价值观长基线，保留任务/边界/统一结果契约", () => {
@@ -200,6 +206,8 @@ test("W89 panel 源与构建产物：顶部常驻横幅已撤，内置红线原�
   const client = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
   for (const [label, source] of [["panel.js", panel], ["lib/client.js", client]]) {
     assert.ok(source.includes(EXPECTED_TEXT), `${label} 必须包含红线原文`);
+    assert.ok(source.includes(STANDING_RULE_PRECEDENCE), `${label} 必须同步 canonical 效力文案（任何任务约束）`);
+    assert.ok(source.includes(STANDING_RULE_ENFORCEMENT), `${label} 必须包含定位说明`);
     assert.ok(!source.includes(STANDING_RULE_ID), `${label} 不得渲染内部规则 id`);
     assert.ok(!source.includes("data-rule-id"), `${label} 不得暴露内部规则 id 属性`);
     assert.ok(!source.includes("data-rule-version"), `${label} 不得暴露内部版本属性`);
@@ -214,10 +222,11 @@ test("W89 panel 源与构建产物：顶部常驻横幅已撤，内置红线原�
   assert.ok(valuesPage.includes("renderStandingRulesEditor()"), "红线编辑器应在价值观页正文内，不挂在 doRender 顶部");
   assert.ok(!panel.slice(panel.indexOf("function doRender("), panel.indexOf("function renderNotice()")).includes("renderStandingRulesEditor"),
     "doRender 不得把红线再变成所有页面顶部常驻横幅");
-  assert.match(panel, /var STANDING_RULE = \{[\s\S]*?text: "未经真人用户本人明确同意/);
+  assert.match(panel, /var STANDING_RULE = \{[\s\S]*?text: "任何 agent 未经用户本人逐次明确同意，不得通过 IM 向他人\/群组发消息或代发/);
   assert.ok(panel.includes(STANDING_RULE_TITLE));
-  // 面板/构建产物的旧 "campaign 约束" 文案由 UI 切片统一同步；本轮只守红线版式仍在。
-  assert.ok(panel.includes("效力：最高优先级常驻红线"));
+  // 面板/构建产物的效力与定位文案必须与 standing-rules.js 的 canonical 文本逐字一致。
+  assert.ok(panel.includes(STANDING_RULE_PRECEDENCE), "面板效力文案须同步 canonical（任何任务约束）");
+  assert.ok(panel.includes("不可被任何任务约束覆盖"));
   assert.ok(panel.includes(STANDING_RULE_ENFORCEMENT));
 });
 

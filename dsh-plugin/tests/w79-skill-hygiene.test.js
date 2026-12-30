@@ -18,6 +18,7 @@ import {
   VALUES_CORE_CHARS_LIMIT,
   VALUES_CORE_ORDER,
   SKILL_BYTES_LIMIT,
+  STANDING_RULES_PROMPT_CHARS_LIMIT,
   MANUAL_BYTES_LIMITS,
 } from "../scripts/check_skill_hygiene.js";
 import { ManualStore, parseManual, renderManual } from "../lib/manuals.js";
@@ -44,11 +45,11 @@ test("W79: 真实仓库技能卫生体检通过，CLI 输出体检表且 exit 0�
   const result = checkSkillHygiene(repoInput());
   assert.deepEqual(result.findings, [], JSON.stringify(result.findings));
   assert.equal(result.ok, true);
-  assert.equal(result.versions.skill, 40);
-  assert.equal(result.versions.valuesCore, "4");
-  assert.equal(result.versions.manuals.values, 8);
-  assert.equal(result.versions.manuals.lead, 10);
-  assert.equal(SKILL_BYTES_LIMIT, 9000, "默认 SKILL 紧预算 9000 bytes（不随文案上调）");
+  assert.equal(result.versions.skill, 44);
+  assert.equal(result.versions.valuesCore, "6");
+  assert.equal(result.versions.manuals.values, 10);
+  assert.equal(result.versions.manuals.lead, 11);
+  assert.equal(SKILL_BYTES_LIMIT, 8700, "默认 SKILL 紧预算 8700 bytes（不随文案上调）");
   assert.ok(result.sizes.skillBytes <= SKILL_BYTES_LIMIT, `SKILL 超 ${SKILL_BYTES_LIMIT} bytes`);
   assert.ok(result.sizes.valuesCoreChars <= VALUES_CORE_CHARS_LIMIT, "valuesCoreBlock 超 900 字符");
   assert.ok(result.sizes.valuesCoreCustomChars > 0 && result.sizes.valuesCoreCustomChars <= 4000, "自定义价值观完整渲染超 4000 字符");
@@ -60,8 +61,9 @@ test("W79: 真实仓库技能卫生体检通过，CLI 输出体检表且 exit 0�
   for (const [id, limit] of Object.entries(MANUAL_BYTES_LIMITS)) {
     assert.ok(result.sizes.manuals[id] <= limit, `${id}.md 超 ${limit} bytes`);
   }
-  const summaryLine = /^skill hygiene ok: skill v40, manuals .*SKILL \d+\/9000 bytes, baseline \d+\/900 chars$/;
+  const summaryLine = /^skill hygiene ok: skill v44, manuals .*SKILL \d+\/8700 bytes, baseline \d+\/900 chars$/;
   assert.match(result.summary, summaryLine);
+  assert.ok(result.sizes.standingRulesPromptChars > 0 && result.sizes.standingRulesPromptChars <= STANDING_RULES_PROMPT_CHARS_LIMIT);
   // 真 CLI 也必须 exit 0 并输出同样形态的体检表（零依赖 / 不依赖 cwd）。
   const out = execFileSync(process.execPath, [SCRIPT], { encoding: "utf8" });
   assert.match(out.trim(), summaryLine);
@@ -113,7 +115,7 @@ test("W79/W87: 给项目负责人的现行提示词不得夹带工单号/日期/
   assert.ok(codes(result).includes("VERSION_RUNTIME_MISSING"));
   // 手册头：id 与文件名不符 / role 非法 / version 缺失都必须报（这是内部元数据，不是展示版本）。
   bad = repoInput();
-  bad.manuals.lead = bad.manuals.lead.replace("id=lead role=lead version=10", "id=other role=nope version=");
+  bad.manuals.lead = bad.manuals.lead.replace("id=lead role=lead version=11", "id=other role=nope version=");
   const badHeader = checkSkillHygiene(bad);
   assert.ok(codes(badHeader).includes("MANUAL_ID_MISMATCH"));
   assert.ok(codes(badHeader).includes("MANUAL_ROLE_INVALID"));
@@ -197,7 +199,7 @@ test("W79: 默认 SKILL 不得回灌旧编排/名册词汇、旧长手册章节�
   assert.ok(codes(lectureResult).includes("SKILL_OLD_MANUAL_SECTIONS"));
 });
 
-test("W79: 预算硬闸——SKILL 超过 9000 bytes 阻断；values-core 默认基线仍限 900 字符", () => {
+test("W79: 预算硬闸——SKILL 超过 8700 bytes 阻断；values-core 默认基线仍限 900 字符", () => {
   let bad = repoInput();
   bad.skill = bad.skill.replace(ANCHOR, `${"冗余说明。".repeat(400)}\n\n${ANCHOR}`);
   let result = checkSkillHygiene(bad);
@@ -277,7 +279,7 @@ test("W79: cluster_task 一页卡的关键语义缺失/被否定会被抓", () =
     ["SEMANTIC_EXECUTION_ENTITIES", (s) => s.split("执行实体只有 `session` 和 `subagent`").join("执行实体只有 session 和 worker")],
     ["SEMANTIC_OWNER_IS_ROLE", (s) => s.split("owner 是角色，不是某个 session").join("owner session")],
     ["SEMANTIC_ATTEMPT_CONTINUES_SAME_TASK", (s) => s.split("换 attempt 或会话接续").join("换 attempt 或会话另建")],
-    ["SEMANTIC_QUICK_READONLY_SELF_SERVICE", (s) => s.split("当前会话直接做完").join("另起任务并调用工具")],
+    ["SEMANTIC_SELF_SERVICE_UNDER_FIVE_MINUTES", (s) => s.split("可自己直接做完").join("必须派工")],
     ["SEMANTIC_INDEPENDENT_VERIFY_DEFAULT", (s) => s.split("独立复核由插件自动产生").join("独立复核由执行者自验").split("插件自动安排").join("执行者自验")],
     ["SEMANTIC_VERIFIER_DISTINCT_ENTITY", (s) => s.split("生产者与独立 verifier 必须是不同的执行实体").join("生产者可兼独立 verifier")],
     ["SEMANTIC_NO_ACCEPTANCE_WITHOUT_EVIDENCE", (s) => s.split("没有独立复核回执与可回读证据，不得称已验收或已交付").join("自报完成即可称已验收并交付")],
@@ -488,4 +490,28 @@ test("W79: N-P2 语义回归注入可被卫生体检抓到（角色范围、comp
   bad.tools.find((tool) => tool.name === "cluster_task").parameters.properties.teamId.description = "可选：按团队过滤 view 拉取的团队汇报（report 不接受 teamId）";
   result = checkSkillHygiene(bad);
   assert.ok(codes(result).includes("SEMANTIC_TEAM_REPORT_SPONSOR_SCOPE"), `应抓到 teamId 未写 sponsor 范围：${codes(result).join(",")}`);
+});
+
+test("W79: 两个 skill 拆分后的卫生锚点：缺 prompt-craft、双权威、缺共享盲测节都必须抓", () => {
+  let bad = repoInput();
+  delete bad.promptCraftSkill;
+  assert.ok(codes(checkSkillHygiene(bad)).includes("COVERAGE_PROMPT_CRAFT_SKILL_MISSING"));
+
+  bad = repoInput();
+  bad.referenceFiles["skill-steward.md"] = "旧位置残留";
+  assert.ok(codes(checkSkillHygiene(bad)).includes("AGENT_CLUSTER_MOVED_REFERENCE"));
+
+  bad = repoInput();
+  bad.skill = bad.skill.replace(/[^\n]*prompt-craft[^\n]*\n/, "");
+  assert.ok(codes(checkSkillHygiene(bad)).includes("SEMANTIC_AGENT_CLUSTER_PROMPT_CRAFT_POINTER"));
+
+  bad = repoInput();
+  delete bad.promptCraftReferences["project-skill-authoring.md"];
+  assert.ok(codes(checkSkillHygiene(bad)).includes("SEMANTIC_PROMPT_CRAFT_REFERENCE_MISSING"));
+
+  bad = repoInput();
+  bad.promptCraftReferences["prompt-hygiene-and-bench.md"] = bad.promptCraftReferences["prompt-hygiene-and-bench.md"]
+    .replace("## 6. 盲测方法（共享）", "## 6. 盲测");
+  const got = checkSkillHygiene(bad);
+  assert.ok(codes(got).includes("SEMANTIC_PROMPT_CRAFT_SHARED_BENCH"), `应抓到共享盲测节缺失：${codes(got).join(",")}`);
 });

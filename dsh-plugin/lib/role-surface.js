@@ -7,16 +7,15 @@
  *   切换画像先逆序释放旧批，再整批装新层（restrict 多层取交集，绝不叠留旧 deny）。
  * - 白名单用 restrict({ allow })（作用于继承层含 preset 层）；窄 cluster_task 用 agent.ctx 的 own 层注册遮蔽继承同名工具；
  *   普通会话只裁治理 cluster_*（保留普通用户工具），可认领 preOwner 保留仅 plan/start 的窄 cluster_task。
- * - 所有 values context 标 required:true（不被 suppressRuntimeContext 滤掉），内容取 valuesRoleBlock 精选短句。
+ * - 所有 values/常驻红线 context 标 required:true（不被 suppressRuntimeContext 滤掉）：价值观取 core 短句，红线取两行短块。
  */
 
 import { roleRule } from "./role-rules.js";
-import {
-  narrowTaskParameters, MANAGED_ROLE_ALLOW_CANDIDATES, PRE_OWNER_TASK_ACTIONS,
-  ORDINARY_GOVERNANCE_DENY, PRE_OWNER_GOVERNANCE_DENY, CUA_HOST_TOOLS,
-} from "./role-tool-profile.js";
+import { narrowTaskParameters, MANAGED_ROLE_ALLOW_CANDIDATES, PRE_OWNER_TASK_ACTIONS, ORDINARY_GOVERNANCE_DENY, PRE_OWNER_GOVERNANCE_DENY, CUA_HOST_TOOLS } from "./role-tool-profile.js";
 import { createLeaderSendMessageGuard } from "./node-surface.js";
 import { valuesRoleBlock } from "./values-core.js";
+import { addStandingRulesContextForProfile } from "./standing-rules-context.js";
+import { attachOwnerManagementBaselineContext } from "./project-owner-goal-surface.js";
 import { resolveTaskCallerRole } from "./tools.js";
 import { isAbsolute, resolve as pathResolve } from "node:path";
 
@@ -74,7 +73,7 @@ const OWNER_SEND_MESSAGE_DESCRIPTION =
 const OWNER_SUBAGENT_IDENTITY_CONTEXT = "subagent:identity";
 const OWNER_SUBAGENT_IDENTITY_ORDER = 233;
 const OWNER_SUBAGENT_IDENTITY_TEXT =
-  "你是负责人派出的工作子代理：可在所属工作区读写文件、运行命令与测试，结果与证据写最终回复回传父会话；不代真人审批、不对外发布。";
+  "你是负责人派出的工作子代理：可在所属工作区读写文件、运行命令与测试，结果与证据写最终回复回传父会话；不自验、不代签、不对外发布，最终接受不由你决定。";
 
 /** Owner 仍被裁掉的工具提示段（宿主实际注册：tool:goal；tool:schedule 预留给存在该段声明的宿主）。 */
 const OWNER_SHADOW_PROMPT_SECTIONS = Object.freeze([
@@ -700,14 +699,14 @@ export function specForRoleProfile(profileKey, { writeScope = null, valuesRole =
       return {
         profileKey, allow: MANAGED_ROLE_ALLOW_CANDIDATES.workerReadonly, deny: null,
         taskActions: [], narrowRole: null,
-        valuesRole: "worker", valuesContextName: "agent-cluster:node-values-baseline", valuesOrder: 234,
+        valuesRole: valuesRole || "worker", valuesContextName: "agent-cluster:node-values-baseline", valuesOrder: 234,
         leaderGuard: false, suppress: true, writeScopeGuard: false, sessionSendDesc: false,
       };
     case "ownerSubagentWork":
       return {
         profileKey, allow: MANAGED_ROLE_ALLOW_CANDIDATES.ownerSubagentWork, deny: null,
         taskActions: [], narrowRole: null,
-        valuesRole: null, valuesContextName: null, valuesOrder: OWNER_SUBAGENT_IDENTITY_ORDER,
+        valuesRole: "worker", valuesContextName: "agent-cluster:node-values-baseline", valuesOrder: 234,
         identityContextName: OWNER_SUBAGENT_IDENTITY_CONTEXT,
         identityText: OWNER_SUBAGENT_IDENTITY_TEXT,
         identityOrder: OWNER_SUBAGENT_IDENTITY_ORDER,
@@ -755,7 +754,7 @@ function makeSignature(spec, writeScope) {
     writeScope: spec.writeScopeGuard ? [...(writeScope || [])].map(String).sort() : null,
     valuesRole: spec.valuesRole || null,
     taskActions: spec.taskActions || [],
-    ...(spec.profileKey === "projectOwner" ? { allow: spec.allow } : {}),
+    ...(spec.profileKey === "projectOwner" ? { allow: spec.allow, managementBaseline: true } : {}),
   });
 }
 
@@ -814,7 +813,7 @@ function makeRecordRelease(record) {
  */
 export function applyManagedWhitelistSync({
   ctx, sessionId = null, agent: suppliedAgent = null, profileKey,
-  writeScope = null, valuesRole = null, isTargetAllowed = null, readCards = null,
+  writeScope = null, valuesRole = null, isTargetAllowed = null, readCards = null, readStandingRules = null,
   ownerToken = RUNNER_INSTANCE_TOKEN, includeValuesContext = true, strict = true,
   _noRestore = false,
 } = {}) {
@@ -992,10 +991,9 @@ export function applyManagedWhitelistSync({
         }
       }
     }
-    // ⑤b 价值观 context（required:true 防 suppress 滤掉）
+    addStandingRulesContextForProfile({ systemPrompt: agentSystemPrompt(agent), managed: MANAGED_PROFILES.has(spec.profileKey), readStandingRules, strict, batch, softIssues }); attachOwnerManagementBaselineContext({ agent, profileKey: spec.profileKey, batch, strict, softIssues });
     if (includeValuesContext && spec.valuesContextName && spec.valuesRole && agentSystemPrompt(agent)) {
-      const sp = agentSystemPrompt(agent);
-      const roleForValues = spec.valuesRole;
+      const sp = agentSystemPrompt(agent); const roleForValues = spec.valuesRole;
       const cardsForValues = typeof readCards === "function" ? readCards : null;
       try {
         const dCtx = sp.context({
@@ -1102,7 +1100,7 @@ export function applyManagedWhitelistSync({
       agent, profileKey, signature, ownerToken, disposers: batch, receipt, release: null,
       appliedAllow,
       installArgs: {
-        writeScope: scopedWriteScope, valuesRole, isTargetAllowed, readCards, includeValuesContext,
+        writeScope: scopedWriteScope, valuesRole, isTargetAllowed, readCards, readStandingRules, includeValuesContext,
       },
       interruptMounted: spec.profileKey === "projectOwner" ? spec.allow?.includes("interrupt_agent") === true : false,
     };
@@ -1122,6 +1120,7 @@ export function applyManagedWhitelistSync({
           valuesRole: prevArgs.valuesRole ?? null,
           isTargetAllowed: prevArgs.isTargetAllowed ?? null,
           readCards: prevArgs.readCards ?? null,
+          readStandingRules: prevArgs.readStandingRules,
           includeValuesContext: prevArgs.includeValuesContext !== false,
           ownerToken: previousRecord.ownerToken,
           strict: false, _noRestore: true,
@@ -1168,8 +1167,7 @@ export function releaseManagedWhitelistForAgent(agent) {
 
 function isPlanningTeam(team) {
   if (!team) return false;
-  const s = `${team.name || ""} ${team.charter || ""}`;
-  return /规划|plan/i.test(s) || team.planning === true || team.kind === "planning";
+  return team.planning === true || team.kind === "planning";
 }
 
 /**
@@ -1344,10 +1342,10 @@ export function createRoleSurfaceCoordinator({ ctx, engine, logger = () => {}, n
       try { if (engine.runner.sessionRole(sessionId)) return { profileKey: "external", valuesRole: null }; } catch { /* ignore */ }
     }
     // Owner 原生 subagent（含后代树）：统一工作子代理面（workspace-write + 干活工具，排除集群治理治理/宿主管理工具）。
-    if (ownerSubagentParent(agent, sessionId)) return { profileKey: "ownerSubagentWork", valuesRole: null };
+    if (ownerSubagentParent(agent, sessionId)) return { profileKey: "ownerSubagentWork", valuesRole: "worker" };
     const ri = resolveTaskCallerRole(engine, sessionId);
     if (ri.role === "leader" && ri.team) {
-      return { profileKey: "leader", valuesRole: isPlanningTeam(ri.team) ? "planner" : "leader" };
+      return { profileKey: "leader", valuesRole: (engine?.isPlanningLeaderSession?.(sessionId) === true || isPlanningTeam(ri.team)) ? "planner" : "leader" };
     }
     if (ri.role === "leader") {
       // 无常驻 team 的 leader = campaign lead 节点（runner 已管）
@@ -1495,7 +1493,7 @@ export function createRoleSurfaceCoordinator({ ctx, engine, logger = () => {}, n
       profileKey: desired.profileKey,
       valuesRole: desired.valuesRole,
       isTargetAllowed: targetAllowedFor(sessionId, desired.valuesRole, isTargetAllowed),
-      readCards: () => (typeof engine?.valuesItemsForPrompt === "function" ? engine.valuesItemsForPrompt() : undefined),
+      readCards: () => (typeof engine?.valuesItemsForPrompt === "function" ? engine.valuesItemsForPrompt() : undefined), readStandingRules: () => (typeof engine?.standingRulesItemsForPrompt === "function" ? engine.standingRulesItemsForPrompt() : undefined),
       ownerToken: myToken, strict: false,
     });
     if (receipt.ok) {

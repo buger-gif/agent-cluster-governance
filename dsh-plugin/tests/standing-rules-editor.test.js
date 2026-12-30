@@ -13,7 +13,9 @@ import { profileModel } from "../lib/catalog.js";
 import { buildPlan, nodePrompt } from "../lib/planner.js";
 import {
   STANDING_RULE_ID,
+  STANDING_RULE_TEXT,
   standingRulesBlock,
+  standingRulesPromptBlock,
   withStandingRules,
   prependStandingRulesToPrompt,
 } from "../lib/standing-rules.js";
@@ -40,7 +42,7 @@ import {
 
 const TOKEN_HEADER = "x-agent-cluster-token";
 const ROUTE = "/plugins/agent-cluster";
-const DEFAULT_TITLE = "飞书对外发送红线";
+const DEFAULT_TITLE = "对外发 IM 消息红线";
 const CUSTOM_TITLE = "对外发送前先请示";
 const CUSTOM_TEXT = "飞书对外发送前，先核对对象与时机。只按真人用户本人本次明确同意的范围发送；没有同意就不发。";
 
@@ -221,13 +223,17 @@ test("W89/0046 注入：自定义红线纯函数替换标题/原文；nodePrompt
   const custom = [customRule()];
   const defaultBlock = standingRulesBlock();
   const customBlock = standingRulesBlock(custom);
+  const customPromptBlock = standingRulesPromptBlock(custom);
   assert.notEqual(customBlock, defaultBlock);
   assert.ok(customBlock.includes(CUSTOM_TITLE) && customBlock.includes(CUSTOM_TEXT));
   assert.ok(!customBlock.includes(DEFAULT_TITLE), "自定义后不再带旧标题");
-  assert.ok(!customBlock.includes("未经真人用户本人明确同意，任何 agent 不得用飞书"), "自定义后不再带旧原文");
+  assert.ok(!customBlock.includes(STANDING_RULE_TEXT), "自定义后不再带旧原文");
   assert.ok(customBlock.includes("最高优先级") && customBlock.includes("不可被任何任务约束覆盖"), "效力说明固定，不暴露给 UI 改");
-  assert.ok(withStandingRules("正文", custom).startsWith(`${customBlock}\n\n`));
-  assert.ok(prependStandingRulesToPrompt("正文", custom).startsWith(`${customBlock}\n\n`));
+  assert.equal(customPromptBlock, `【常驻红线 · 最高优先级】${CUSTOM_TITLE}\n${CUSTOM_TEXT}`);
+  assert.equal(customPromptBlock.split("\n").length, 2);
+  assert.doesNotMatch(customPromptBlock, /效力：|定位：|不是技术拦截|不可被任何任务约束覆盖/);
+  assert.ok(withStandingRules("正文", custom).startsWith(`${customPromptBlock}\n\n`));
+  assert.ok(prependStandingRulesToPrompt("正文", custom).startsWith(`${customPromptBlock}\n\n`));
   const campaign = { id: "c1", objective: "验证红线", constraints: [] };
   const node = { id: "u1", kind: "unit", title: "执行" };
   const prompt = nodePrompt({ campaign, node, deps: [], standingRules: custom });

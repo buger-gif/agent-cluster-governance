@@ -1,16 +1,13 @@
 /**
- * 0045 §6 — 跨工作区特殊临时会话。
- *
- * 只有当前 primary 项目负责人可以显式传 workspaceId 发起；目标区已有在岗项目负责人时
- * 拒绝并指回 cluster_peer_send（由对方本地创建）。目标区确无项目负责人且确实需当地
+ * 0045 §6 — 跨工作区特殊临时会话。只有当前 primary 项目负责人可以显式传 workspaceId 发起；
+ * 目标区已有在岗项目负责人时拒绝并指回 cluster_peer_send（由对方本地创建）。目标区确无项目负责人且确实需当地
  * 完成时，才创建一个原生会话（归属目标工作区、显示在目标区侧边栏）：
  *   - 字段 objective/reason/writeScope/expiresAt/sponsor 全部校验；
  *   - 默认只读；writeScope 必须落在目标工作区内（realpath 校验，防 ../ 与符号链接逃逸）；
  *   - 单次任务、限时（到期自动停止并降回只读）、不占常驻团队名额、不写项目负责人 primary 名册；
- *   - 结果回传来源项目负责人（engine.steerSession，失败时退回 sessionController.prompt）。
- *
- * 状态独立存 `<实例目录>/temp-workspace-sessions.json`，不触碰 project-owners.json /
- * 团队台账 / campaign 台账。到期与结果回传由 engine supervisor tick 调用 tick(now) 驱动。
+ *   - 结果回传来源项目负责人（engine.steerSession，失败时退回 sessionController.prompt；按真实回执判定并遵循停机抑制）。
+ * 状态独立存 `<实例目录>/temp-workspace-sessions.json`，不触碰 project-owners.json / 团队台账 / campaign 台账；
+ * 到期与结果回传由 engine supervisor tick 调用 tick(now) 驱动。
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -21,6 +18,7 @@ import { applyNodeSurface, NODE_DENIED_TOOLS } from "./node-surface.js";
 import { readNativeSessionFacts } from "./native-sessions.js";
 import { workspaceMainDirectory } from "./workspace-path.js";
 import { resolvedAgentOf } from "./host-results.js";
+import { promptDeliveryRejected } from "./session-wake.js";
 
 export const TEMP_SESSION_FILE = "temp-workspace-sessions.json";
 export const TEMP_SESSION_VERSION = 1;
@@ -41,7 +39,17 @@ const ALLOWED_FIELDS = new Set([
 function shortError(error) {
   return String((error && error.message) || error || "unknown").slice(0, 300);
 }
-
+function sponsorSuppressed(engine, sessionId, sourceKind) {
+  if (!String(sourceKind || "").startsWith("plugin-")) return false;
+  try { return typeof engine?.isProjectOwnerStoodDown === "function" && engine.isProjectOwnerStoodDown(sessionId) === true; } catch { return false; }
+}
+async function promptSponsorForResult(controller, sessionId, text) {
+  try {
+    const response = await controller.prompt({ sessionId, requestId: randomUUID(), content: [{ type: "text", text }], mode: "queue" }, new AbortController().signal);
+    if (!promptDeliveryRejected(response)) return { delivered: true, via: "sessionController.prompt" };
+    return { delivered: false, reason: `prompt:${String(response.error || response.reason || "rejected").slice(0, 200)}` };
+  } catch (error) { return { delivered: false, reason: `prompt:${shortError(error)}` }; }
+}
 function nonEmptyString(value) {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -938,24 +946,16 @@ export class TempWorkspaceSessionService {
       try {
         const sent = await this.engine.steerSession(record.sponsorSessionId, { id: messageId, text, source });
         if (sent && sent.delivered === true) return { delivered: true, via: "engine.steerSession" };
+        if (sent && (sent.suppressed === true || sent.reason === "projectOwner_stood_down")) return { delivered: false, suppressed: true, reason: String(sent.reason || "suppressed") };
         last = sent && (sent.reason || sent.error) ? String(sent.reason || sent.error) : "not_delivered";
-      } catch (error) {
-        last = shortError(error);
-      }
+      } catch (error) { last = shortError(error); }
     }
+    // 插件来源通知发给停机负责人一律抑制，回退 prompt 也不能绕过（steerSession 缺失/抛错时同样生效）。
+    if (sponsorSuppressed(this.engine, record.sponsorSessionId, sourceKind)) return { delivered: false, suppressed: true, reason: "projectOwner_stood_down" };
     const controller = this.service("sessionController");
-    if (controller && typeof controller.prompt === "function") {
-      try {
-        await controller.prompt(
-          { sessionId: record.sponsorSessionId, requestId: randomUUID(), content: [{ type: "text", text }], mode: "queue" },
-          new AbortController().signal,
-        );
-        return { delivered: true, via: "sessionController.prompt" };
-      } catch (error) {
-        last = `${last || ""}; prompt:${shortError(error)}`;
-      }
-    }
-    return { delivered: false, reason: last || "no_delivery_path" };
+    if (!controller || typeof controller.prompt !== "function") return { delivered: false, reason: last || "no_delivery_path" };
+    const prompted = await promptSponsorForResult(controller, record.sponsorSessionId, text);
+    return prompted.delivered ? prompted : { delivered: false, reason: last ? `${last}; ${prompted.reason}` : prompted.reason };
   }
 
   resultMessage(record, text, kind) {

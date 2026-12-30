@@ -166,7 +166,7 @@ await engine.addConstraints(campaignId, {
 
 ## 7. 提示词（`promptFor`）
 
-- 无 active 约束：调用 `nodePrompt({campaign, node, deps, manualText, standingRules: this.standingRulesItemsForPrompt()})`（可选覆盖仅在自定义时传入，否则 undefined 走内置默认）；输出由 `nodePrompt` 决定（最前无条件含常驻红线；红线之后、阶段任务之前注入 `valuesCoreBlock()` 全员共同行为准则基线，见 `manuals-v3.md`；不再与旧 v2 逐字一致）。
+- 无 active 约束：调用 `nodePrompt({campaign, node, deps, manualText, standingRules: this.standingRulesItemsForPrompt()})`（参数保留签名兼容；价值观与常驻红线不在此拼接，由受管角色 `prompt.context` 注入两行红线短块与 core 价值观短句，见 `manuals-v3.md`）；输出只含任务、边界、上游证据与统一结果契约。
 - 有 active 约束：只注入 `scopeMatches(constraint.scope, node)` 的约束，每条渲染为 `[<id>] <text>`（source 取 `constraint.source.kind || "human"`）；不再依赖会随顺序漂移的 `C1/C2` 序号。
 - 节点执行（`runOne`）与 planner 验证提示词都走 `promptFor`。
 

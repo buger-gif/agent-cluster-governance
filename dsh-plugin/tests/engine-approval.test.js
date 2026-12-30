@@ -523,6 +523,9 @@ test("answerQuestion: 不可逆 deferral 由 agent 未签名回答 → 403 且�
     assert.equal(result.ok, false);
     assert.equal(result.code, "human_grant_required");
     assert.equal(result.status, 403);
+    assert.match(result.error, /用户本轮明确授权/);
+    assert.match(result.error, /cluster_user_action/);
+    assert.doesNotMatch(result.error, /human \+ verified \+ panel/);
     const after = engine.get(campaign.id);
     assert.equal(after.questions.find((item) => item.id === question.id).state, "open");
     assert.equal(after.approvals.filter((item) => item.state === "grant").length, 0);

@@ -1,6 +1,6 @@
 # Runbook：提示词 / SKILL 极简迭代与 bench
-> 安装后按需版：`dsh-plugin/skill/agent-cluster/reference/prompt-hygiene-and-bench.md`（随 skill 安装，已装 Agent 可按需读取）；本文件为完整/维护者版。
-> 运行期入口层级：先读随 skill 安装的 `reference/skill-steward.md`（负责人按需；Lead 用 lead 手册自包含版）；细版仍是 `project-skill-authoring.md` / `prompt-hygiene-and-bench.md`。
+> 安装后按需版：`dsh-plugin/skill/prompt-craft/reference/prompt-hygiene-and-bench.md`（随 `prompt-craft` skill 安装，已装 Agent 可按需读取）；本文件为完整/维护者版。
+> 运行期入口层级：先加载随插件安装的 `prompt-craft` skill，按需读其 `reference/skill-steward.md`（负责人按需；Lead 用 lead 手册自包含版）；细版仍是 `project-skill-authoring.md` / `prompt-hygiene-and-bench.md`。
 
 > 适用：精简或重构项目负责人可见的 SKILL、常驻提示词、工具 description 中的提示文本。与 [skill-hygiene.md](skill-hygiene.md) 配套：卫生体检与独立审阅仍是发布前阻断项；本 runbook 补的是「如何把提示词写短但不丢关键信息」的迭代与 bench 方法。
 > 核心判断：模型天然具备通用背景知识；提示词只承担**模型无法天然知道的契约与提醒**。短的目的是减少噪声与冲突，不是删掉安全边界。
@@ -67,7 +67,7 @@
 
 ## 4. 渐进披露
 
-- 一页 SKILL 只放决策卡与关键字段示例（预算内尽量留余量）；详细步骤/模板/扩展放 `reference/`，`installSkill` 随技能安装；角色差异放角色手册。
+- 一页 SKILL 只放决策卡与关键字段示例（预算内尽量留余量）；详细步骤/模板/扩展放 `reference/`，安装器随 skill 安装；角色差异放角色手册。
 - 读者必须能从 SKILL 找到按需文件的位置；按需文件不能注入默认提示词，避免把常驻成本搬个地方继续膨胀。
 - 不把领域专属规则写进通用 SKILL/reference；通用层只写结构不变量，领域适配器归项目 skill。
 

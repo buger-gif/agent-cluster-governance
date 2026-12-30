@@ -114,7 +114,7 @@ test("notifyPoolReadyForTeams：池未领取时补叫一个空闲 Leader（带�
     : origGet(name));
   engine.teamRoster.hire({ workspaceId: "ws-p", workspacePath: "/tmp/ws-p", name: "池团队", charter: "执行", maxWorkers: 1, leaderSessionId: "lead-p", at: AT });
   engine.teamRoster.hire({ workspaceId: "ws-other", workspacePath: "/tmp/ws-other", name: "别区团队", charter: "执行", maxWorkers: 1, leaderSessionId: "lead-other", at: AT });
-  const fakeCamp = { id: "c-pool-n1", objective: "批量核对", workspaceId: "ws-p", workspace: { path: "/tmp/ws-p" }, workQueue: { items: { u1: { id: "u1", state: "open" }, u2: { id: "u2", state: "running" } } } };
+  const fakeCamp = { id: "c-pool-n1", objective: "批量核对", status: "running", workspaceId: "ws-p", workspace: { path: "/tmp/ws-p" }, workQueue: { items: { u1: { id: "u1", state: "open" }, u2: { id: "u2", state: "running" } } } };
   assert.equal(engine.notifyPoolReadyForTeams(fakeCamp), true);
   await new Promise((r) => setImmediate(r));
   assert.equal(prompts.length, 1, "只叫醒 1 个本区空闲团队 Leader");
@@ -338,7 +338,7 @@ test("池补叫失败退避与 in-flight 防重叠：并发第二次返回 false
   let release;
   let calls = 0;
   const camp = {
-    id: "c-inflight", workQueueDispatch: null,
+    id: "c-inflight", status: "running", workQueueDispatch: null,
     workQueue: { items: { u1: { id: "u1", state: "open" } } },
     workspaceId: "ws-i", workspace: { path: "/tmp/ws-i" },
   };
@@ -359,4 +359,133 @@ test("池补叫失败退避与 in-flight 防重叠：并发第二次返回 false
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(calls, 1);
   assert.equal(fakeEngine.notifyPoolReadyForTeams(camp), false, "失败后 5 分钟退避内不重发（即便上次 delivered=false）");
+});
+
+test("notifyUnclaimedPoolsForTeams 只补叫可领取状态的池：active 叫，paused/等待人工/blocked/cancelled/deferred 与待批 high_risk 不叫", async (t) => {
+  const tmp = withTempDir("b0-pool-status-");
+  t.after(() => tmp.cleanup());
+  const { engine, store } = makeEngine(tmp.dir, makeRunner());
+  engine.readOnly = false; engine.quarantined = false; engine.disposed = false;
+  const prompts = [];
+  const origGet = engine.ctx.get.bind(engine.ctx);
+  engine.ctx.get = (name) => (name === "sessionController"
+    ? { prompt: async (args) => { prompts.push(args); return { accepted: true }; } }
+    : origGet(name));
+  engine.teamRoster.hire({ workspaceId: "ws-s", workspacePath: "/tmp/ws-s", name: "状态队", charter: "执行", maxWorkers: 1, leaderSessionId: "lead-s", at: AT });
+  const makePool = (id, status, extra = {}) => ({
+    id, title: id, objective: "池状态核对", status, stage: "S2",
+    workspaceId: "ws-s", workspace: { id: "ws-s", path: "/tmp/ws-s" },
+    createdAt: AT, updatedAt: AT, nodes: [], units: [], reports: [], approvals: [], policy: {}, supervisor: null,
+    workQueue: { items: { u1: { id: "u1", state: "open" } } },
+    ...extra,
+  });
+  store.saveCampaign(makePool("c-run", "running"));
+  store.saveCampaign(makePool("c-planned", "planned"));
+  store.saveCampaign(makePool("c-paused", "paused"));
+  store.saveCampaign(makePool("c-await", "awaiting-human"));
+  store.saveCampaign(makePool("c-blocked", "blocked"));
+  store.saveCampaign(makePool("c-cancelled", "cancelled"));
+  store.saveCampaign(makePool("c-deferred", "deferred"));
+  store.saveCampaign(makePool("c-gate", "running", {
+    taskEntry: { mode: "gated", gates: ["high_risk"] },
+    approvals: [{ state: "pending", gate: "high_risk" }],
+  }));
+
+  const result = engine.notifyUnclaimedPoolsForTeams();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(result.notified, 2, "只对 planned/running 且无待批 high_risk 的池发起补叫");
+  assert.equal(prompts.length, 2);
+  const notifiedTaskIds = prompts.map((item) => item.content[0].text.match(/taskId=([^\s（]+)/)?.[1]).sort();
+  assert.deepEqual(notifiedTaskIds, ["c-planned", "c-run"]);
+  for (const id of ["c-paused", "c-await", "c-blocked", "c-cancelled", "c-deferred", "c-gate"]) {
+    assert.equal(store.getCampaign(id).workQueueDispatch, undefined, `${id} 不可领取：不记投递记录也不进入冷却`);
+  }
+});
+
+test("notifyPoolLeaderForBatch 按真实回执判定：ok:false / accepted:false 不算送达并记失败，成功才记 delivered", async (t) => {
+  const tmp = withTempDir("b0-pool-receipt-");
+  t.after(() => tmp.cleanup());
+  const { engine, store } = makeEngine(tmp.dir, makeRunner({ hold: true }));
+  await engine.init();
+  let response = { ok: false, error: "host rejected" };
+  const prompts = [];
+  engine.ctx = {
+    get(name) {
+      if (name === "sessionController") {
+        return { prompt: async (payload) => { prompts.push(payload); return response; } };
+      }
+      return null;
+    },
+  };
+  const campaign = {
+    id: "c-pool-receipt", title: "池回执", objective: "回执核对",
+    status: "running", stage: "S2", topology: "single",
+    workspaceId: "ws-r", workspace: { id: "ws-r", path: "/tmp/ws-r" },
+    createdAt: AT, updatedAt: AT, revision: 1,
+    supervisor: { sessionId: "s-owner-r", agent: "项目负责人" },
+    nodes: [], units: ["u1"], reports: [], approvals: [], observedSubagents: [],
+    workQueue: { items: { u1: { id: "u1" } } }, policy: {},
+  };
+  store.saveCampaign(campaign);
+  const team = { id: "team-pool-r", name: "回执队", status: "active", leader: { sessionId: "leader-pool-r" } };
+
+  let result = await engine.notifyPoolLeaderForBatch(campaign, team);
+  assert.equal(result.ok, false);
+  assert.equal(result.delivered, false);
+  assert.match(result.error, /host rejected/);
+  let stored = store.getCampaign("c-pool-receipt");
+  assert.equal(stored.workQueueDispatch.delivered, false);
+  assert.match(stored.workQueueDispatch.error, /host rejected/);
+  assert.equal(engine.ledger("c-pool-receipt").some((entry) => entry.kind === "workqueue.leader_notified" && entry.payload?.delivered === false), true);
+
+  response = { accepted: false, reason: "host busy" };
+  result = await engine.notifyPoolLeaderForBatch(campaign, team);
+  assert.equal(result.ok, false);
+  assert.equal(result.delivered, false);
+  assert.match(result.error, /host busy/);
+  stored = store.getCampaign("c-pool-receipt");
+  assert.equal(stored.workQueueDispatch.delivered, false);
+  assert.match(stored.workQueueDispatch.error, /host busy/);
+
+  response = { accepted: true };
+  result = await engine.notifyPoolLeaderForBatch(campaign, team);
+  assert.equal(result.ok, true);
+  assert.equal(result.delivered, true);
+  stored = store.getCampaign("c-pool-receipt");
+  assert.equal(stored.workQueueDispatch.delivered, true);
+  assert.equal(stored.workQueueDispatch.error, undefined);
+
+  response = { ok: true };
+  result = await engine.notifyPoolLeaderForBatch(campaign, team);
+  assert.equal(result.delivered, true);
+  assert.equal(prompts.length, 4);
+});
+
+test("池补叫 accepted:false 只进入 5 分钟失败退避，不冒领 30 分钟成功冷却", async (t) => {
+  const tmp = withTempDir("b0-pool-accepted-false-");
+  t.after(() => tmp.cleanup());
+  const { engine } = makeEngine(tmp.dir, makeRunner());
+  engine.readOnly = false; engine.quarantined = false; engine.disposed = false;
+  let now = 1_700_000_000_000;
+  engine.now = () => new Date(now);
+  let calls = 0;
+  const origGet = engine.ctx.get.bind(engine.ctx);
+  engine.ctx.get = (name) => (name === "sessionController"
+    ? { prompt: async () => { calls += 1; return { accepted: false }; } }
+    : origGet(name));
+  engine.teamRoster.hire({ workspaceId: "ws-f", workspacePath: "/tmp/ws-f", name: "退避队", charter: "执行", maxWorkers: 1, leaderSessionId: "lead-f", at: AT });
+  const camp = {
+    id: "c-pool-fail", objective: "失败退避", status: "running",
+    workspaceId: "ws-f", workspace: { path: "/tmp/ws-f" },
+    workQueue: { items: { u1: { id: "u1", state: "open" } } },
+  };
+  assert.equal(engine.notifyPoolReadyForTeams(camp), true);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls, 1);
+  assert.equal(camp.workQueueDispatch.delivered, false);
+  assert.equal(engine.notifyPoolReadyForTeams(camp), false, "失败后冷却内不重发");
+  now += 5 * 60 * 1000 + 1;
+  assert.equal(engine.notifyPoolReadyForTeams(camp), true, "失败满 5 分钟允许重试，而不是等 30 分钟");
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls, 2);
 });

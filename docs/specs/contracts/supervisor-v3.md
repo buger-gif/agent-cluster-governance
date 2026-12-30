@@ -187,7 +187,7 @@ attempt 失败（达到上限）   → failed（终止）
 ## 8. 在岗占用复用 tick
 
 - 不新增 supervisor、不新增定时器：既有 tick 在末尾调用 `engine.observeProjectOwnerOccupancy(now)`（与 `nudgeStaleProjectOwner` 同一 tick；tick single-flight 不变）。每 tick 至多 1 次 `controller.list({})`（无在岗目标/只读/无 controller 时 0 次），只读 `sessionId` 与 `running` 布尔，不做逐会话 `inspect`/`state`；同一时刻已有 list 在途则重入跳过，单轮等待上限 6 秒；超时记 `unknown` 并释放单飞句柄，下一轮允许重新 list（旧调用迟到结果作废），不会因宿主 list 挂死永久失明。
-- 采样节奏由 `supervisorIntervalMs` 决定（夹在 60 秒..1 天，缺省 60 秒）；提醒阈值 `supervisorBusyNudgeMs`（缺省 5 分钟）。同一段连续忙碌（`sessionId + busySince`）首次达阈值仅提醒一次，之后同一段不再重发（不周期重发）；成功送达才计次，失败下一轮同 id 重试；跨 Asia/Shanghai 自然日只清当日统计、保留连续忙碌段，跨午夜同一段不重复提醒；只有确认 `idle` 才结束本段并允许下一段重新计时；`unknown/unavailable` 不计时、不提醒、不重置。提醒经 `steerSession` 以 `source.kind="plugin-project-owner-reminder"`、稳定 id `plugin-project-owner-busy:<hash>` 投递；发送只能随采样 tick，每个负责人每段至多一条、同 tick 可给多名负责人各发一条。收件范围仅限在岗 active primary 与未过期 active temp（去重）。
+- 采样节奏由 `supervisorIntervalMs` 决定（夹在 60 秒..1 天，缺省 60 秒）；提醒阈值 `supervisorBusyNudgeMs`（缺省 5 分钟）。同一段连续忙碌（`sessionId + busySince`）满阈值首次提醒，之后按成功送达时记录的连续忙碌进度再累计满同一间隔重复（不按墙钟；正常节拍下表现为每 5 分钟一次），只要仍连续忙碌（已有 subagent/常驻团队或成功派工不停止），直到确认 `idle` 才结束本段并允许下一段重新计时；成功送达才计次并推进 `nudgeSeq/lastRemindedBusyMs`，失败下一轮同 id 重试；同段首条 id `plugin-project-owner-busy:<hash>`、后续 `...:<seq>`（`seq` 从 2 起）；跨 Asia/Shanghai 自然日只清当日统计、保留连续忙碌段与提醒进度，跨午夜同一段继续按进度节奏提醒；`unknown/unavailable` 不计时、不提醒、不重置，也不计入该进度。提醒经 `steerSession` 以 `source.kind="plugin-project-owner-reminder"` 投递；发送只能随采样 tick，同 tick 可给多名负责人各发一条，不设总次数上限。不新增 timer/开关/持久化，不拦截/暂停负责人工具。收件范围仅限在岗 active primary 与未过期 active temp（去重）。
 - **零持久化**：不写账本、不写 campaign、不写 `project-owners.json`/`state.json`、不新增状态文件；`campaign.projectOwner.busy-reminded` 旧版只读，不再产生。`readOnly`/隔离实例不采样（标 `unavailable`）。占用只作提示，不阻断调度、不改节点状态。
 
 ## 9. 补充：duty v2、P0 两通道、归档与预算停批汇报
@@ -211,3 +211,10 @@ attempt 失败（达到上限）   → failed（终止）
 - 启动时将仍 `running` 的常驻交办收口为 `failed/runtime_restarted`，若有合格报告则带入终态回执（种子 pending）；已终态交办不回溯改判。
 - 只读/隔离实例跳过投递并保留 pending；不新增定时器、不新增账本事件，也不产生审批/验收。
 - 终局报告资格、等待上限与结算顺序见 `engine-runtime-v3.md` 与 `state-files.md`；真实团队终局/重启/steer/故障注入等仍待验收，不据本文宣称已通过。
+
+## 12. 50 分钟独立分支进展提醒与 12 分钟空闲提醒
+
+- **复用同一 tick**：`runSupervisorTick` 继续在既有 tick 中调用 `nudgeStaleProjectOwner(now)` 与 `notifyIdleUnfinishedOwners({now})`，不新增 timer/开关/持久化状态。
+- **50 分钟独立分支进展**：通过 `human-wait.js` 将 `awaiting-human`/`deferred` 节点及其依赖闭包视为等待分支，仅闭包外独立分支参与真实进展指纹；仅当存在独立分支、存在在跑/由 drive 推进场景、非整项等待、非 12 分钟空闲场景且有在岗负责人，且独立分支指纹连续 50 分钟不变时，主动 `steerSession` 在岗负责人（`source.kind="plugin-owner-progress-nudge"`，id `owner-progress-nudge:<campaignId>:<第N次送达>`）。每 episode 最多 2 次成功送达、间隔≥60 分钟；仅 `delivered===true` 计数并写 `campaign.project_owner.nudged` 与 `projectOwnerNudgeAt`；失败不计数、30 分钟后同 id 重试；独立分支真实进展/离开 running/整项等待/无目标/停机/空闲场景重置或跳过。指纹只认独立节点/attempt、单元/工作池、团队交办/Leader 主动汇报与角色主动 report，不认 `updatedAt`/`lastProgressAt`/自动进度报告/提醒自身。内存 `_ownerProgressNudges` 不落盘。
+- **12 分钟空闲未收口**：`notifyIdleUnfinishedOwners` 对整项只剩等待真人的 campaign 不触发；其余触发、上限（最多 2 次确认送达）、失败不计数/30 分钟冷却、唤醒通道（`wakeIfInactive:true`，running 负责人不打断）与内存 `_ownerStallNudges` 语义不变。文案要求有授权内可做下一步继续派工、仅等待真人的分支保持挂起、不暂停/停掉其他可推进工作、不重复催问，不再写“决定继续派工推进、明确 paused 还是 stop”。
+- 详细状态机与恢复路径见 `engine-runtime-v3.md §20`，提醒矩阵/来源/测试见 [提醒与催办机制维护](../../implementation/runbooks/reminder-mechanisms.md)。

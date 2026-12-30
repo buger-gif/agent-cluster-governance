@@ -7,6 +7,12 @@ import {
 import { MANAGED_ROLE_ALLOW_CANDIDATES } from "../lib/role-tool-profile.js";
 import { roleRule } from "../lib/role-rules.js";
 import { valuesRoleBlock, ROLE_VALUES_BUDGETS } from "../lib/values-core.js";
+import { standingRulesPromptBlock } from "../lib/standing-rules.js";
+import {
+  PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT,
+  PROJECT_OWNER_MANAGEMENT_BASELINE_ORDER,
+  PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT,
+} from "../lib/project-owner-goal-surface.js";
 
 const ALL_CATALOG = [
   ...new Set([
@@ -124,7 +130,7 @@ function makeFakeTools({ restrictNoop = false, extraOwnTools = [] } = {}) {
   return { agent, tools, sp };
 }
 
-test("projectOwner 白名单 + 窄 schema 属性级裁剪：Owner 6 动作、无 claimId、无管理基线长 context", () => {
+test("projectOwner 白名单 + 窄 schema 属性级裁剪：Owner 6 动作、无 claimId、红线/管理基线/价值观各一条", () => {
   const { agent, tools, sp } = makeFakeTools();
   const r = applyManagedWhitelistSync({ ctx: agent.ctx, agent, sessionId: "s-test", profileKey: "projectOwner" });
   assert.equal(r.ok, true, r.error);
@@ -140,9 +146,22 @@ test("projectOwner 白名单 + 窄 schema 属性级裁剪：Owner 6 动作、无
   assert.equal("claimId" in task.parameters.properties, false, "Owner stop 无 claimId 故不出现");
   assert.equal("limit" in task.parameters.properties, true);
   const contexts = sp.refresh();
-  assert.deepEqual(contexts.map((c) => c.name), ["agent-cluster:project-owner-values-baseline"]);
-  assert.equal(contexts[0].text, valuesRoleBlock("projectOwner"));
-  assert.ok(contexts[0].text.length <= ROLE_VALUES_BUDGETS.projectOwner);
+  assert.deepEqual(contexts.map((c) => c.name), [
+    "agent-cluster:standing-rules",
+    PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT,
+    "agent-cluster:project-owner-values-baseline",
+  ]);
+  assert.equal(contexts[0].text, standingRulesPromptBlock());
+  const management = sp.contexts.get(PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT);
+  assert.equal(management.order, PROJECT_OWNER_MANAGEMENT_BASELINE_ORDER);
+  assert.equal(management.required, true);
+  assert.equal(management.interpolate, false);
+  assert.equal(management.text, PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT);
+  assert.equal(contexts[1].text, PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT);
+  assert.match(contexts[1].text, /生产\/不可逆变更任务书写清风险、回滚\/止损、负责人、ETA\/恢复条件/);
+  assert.equal(contexts[2].text, valuesRoleBlock("projectOwner"));
+  assert.ok(contexts[2].text.length <= ROLE_VALUES_BUDGETS.projectOwner);
+  assert.equal(sp.contexts.size, 3, "Owner 管理基线、红线、价值观 context 各一条");
 });
 
 test("preOwner → projectOwner → ordinary 原子切换：存活 restrict 恒为 1 层、无 own 重复注册、价值观随角色增减", () => {
@@ -162,7 +181,7 @@ test("preOwner → projectOwner → ordinary 原子切换：存活 restrict 恒�
   applyManagedWhitelistSync({ ctx: agent.ctx, agent, profileKey: "projectOwner" });
   assert.equal(tools._stats().ownCount, ownerOwnCount, "重复同步不叠 own 注册层");
   assert.deepEqual(tools.get("cluster_task").parameters.properties.action.enum, [...roleRule("projectOwner").task]);
-  assert.equal(sp.contexts.size, 1);
+  assert.equal(sp.contexts.size, 3);
 
   const ord = applyManagedWhitelistSync({ ctx: agent.ctx, agent, profileKey: "ordinary" });
   assert.equal(ord.ok, true, ord.error);
@@ -180,7 +199,10 @@ test("worker / workerReadonly / verifier / leader 各画像可见工具与 guard
   const rv = applyManagedWhitelistSync({ ctx: v.agent.ctx, agent: v.agent, profileKey: "verifier" });
   assert.equal(rv.ok, true, rv.error);
   assert.deepEqual(v.tools.getAll().map((t) => t.name).sort(), ["bash", "glob", "grep", "read"]);
-  assert.ok(v.sp.refresh()[0].text.includes("实事求是"));
+  const verifierContexts = v.sp.refresh();
+  assert.deepEqual(verifierContexts.map((c) => c.name), ["agent-cluster:standing-rules", "agent-cluster:node-values-baseline"]);
+  assert.equal(verifierContexts[1].text, valuesRoleBlock("verifier"));
+  assert.ok(verifierContexts[1].text.includes("实事求是"));
 
   // worker 带 writeScope guard
   const w = makeFakeTools();
@@ -324,13 +346,16 @@ test("接管时释放 globalThis 遗留负责人 surface 的旧管理基线/valu
   const key = Symbol.for("dsh-agent-cluster.projectOwnerGoalSurface.registry.v1");
   if (!(globalThis[key] instanceof WeakMap)) globalThis[key] = new WeakMap();
   let cleaned = 0;
-  sp.context({ name: "agent-cluster:management-baseline", order: 230, required: true, text: () => "旧1948字管理基线" });
-  globalThis[key].set(agent, { disposers: [() => { sp.contexts.delete("agent-cluster:management-baseline"); cleaned += 1; }] });
+  sp.context({ name: PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT, order: 230, required: true, text: () => "旧1948字管理基线" });
+  globalThis[key].set(agent, { disposers: [() => { sp.contexts.delete(PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT); cleaned += 1; }] });
   const r = applyManagedWhitelistSync({ ctx: agent.ctx, agent, profileKey: "projectOwner" });
   assert.equal(r.ok, true);
   assert.equal(cleaned, 1);
   assert.equal(globalThis[key].get(agent), undefined);
   assert.equal(sp.contexts.has("agent-cluster:management-baseline"), false);
+  assert.equal(sp.contexts.get(PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT)?.text, PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT,
+    "legacy 清理后只由 role-surface 安装一条当前管理基线");
+  assert.equal([...sp.contexts.keys()].filter((name) => name === PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT).length, 1);
 });
 
 test("specForRoleProfile 纯规格：reduce/supervisor/auditor 含 cluster_task 窄参数与只读工具差异", () => {
@@ -521,7 +546,7 @@ test("错误 valuesRole 的引擎预装 leader 面不被认领", () => {
   });
   assert.equal(pre.ok, true, pre.error);
   const before = f.tools._stats();
-  const plannerEngine = { ...engine, teamForLeaderSession: () => ({ id: "team-plan", name: "规划团队", charter: "规划", status: "active", leader: { sessionId: sid } }) };
+  const plannerEngine = { ...engine, isPlanningLeaderSession: (id) => id === sid, teamForLeaderSession: () => ({ id: "team-plan", name: "交付团队", charter: "交付", status: "active", leader: { sessionId: sid } }) };
   const c = createRoleSurfaceCoordinator({ ctx: { get: () => undefined }, engine: plannerEngine });
   c.beforeStep(f.agent);
   assert.ok(f.tools._stats().restrictCallCount > before.restrictCallCount, "valuesRole 不一致不认领");

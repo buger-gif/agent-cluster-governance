@@ -311,7 +311,11 @@ test("Leader 画像：白名单 restrict({allow}) 放行受管工具，own 窄 c
     assert.equal(scoped.tools.get(hidden), undefined, `Leader 不应可见 ${hidden}`);
   }
 
-  assert.equal(sp.contexts.size, 1);
+  assert.equal(sp.contexts.size, 2);
+  assert.ok(sp.contexts.has("agent-cluster:standing-rules"), "Leader 也拿到两行常驻红线 context");
+  const standingSpec = sp.contexts.get("agent-cluster:standing-rules");
+  assert.equal(standingSpec.required, true);
+  assert.equal(standingSpec.text({}).split("\n").length, 2);
   const valuesSpec = sp.contexts.get("agent-cluster:leader-values-baseline");
   assert.ok(valuesSpec, "Leader 价值观 context 已注册");
   assert.equal(valuesSpec.order, 233);
@@ -417,8 +421,8 @@ test("连续角色切换：同一 agent 先释放旧 layer 再整批装新层，
   assert.equal(events.includes("unregister:cluster_task"), true);
   assert.equal(events.includes("dispose-guard:1"), true);
 
-  assert.equal(sp.contexts.size, 1);
-  assert.deepEqual([...sp.contexts.keys()], ["agent-cluster:node-values-baseline"]);
+  assert.equal(sp.contexts.size, 2);
+  assert.deepEqual([...sp.contexts.keys()], ["agent-cluster:standing-rules", "agent-cluster:node-values-baseline"]);
   const valuesSpec = sp.contexts.get("agent-cluster:node-values-baseline");
   assert.equal(valuesSpec.order, 234);
   assert.equal(valuesSpec.required, true);
@@ -487,7 +491,7 @@ test("成员面 + 身份 guidance：基础工作工具白名单、所有治理/�
   assert.equal(text.endsWith(valuesRoleBlock("worker")), true);
 
   // identity 是 required：即使宿主 optional delegation 被抑制，identity 仍留在装配结果里。
-  assert.deepEqual(sp.systemPrompt.refreshContext(), [MEMBER_IDENTITY_CONTEXT]);
+  assert.deepEqual(sp.systemPrompt.refreshContext(), ["agent-cluster:standing-rules", MEMBER_IDENTITY_CONTEXT]);
   assert.equal(sp.contexts.has("subagent:delegation"), true, "宿主原有 delegation 段不被删除");
 
   guidance.release();

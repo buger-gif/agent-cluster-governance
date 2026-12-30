@@ -14,7 +14,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
-  existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmdirSync, rmSync, writeFileSync,
+  existsSync, lstatSync, readFileSync, realpathSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -29,11 +29,21 @@ import { clearPublicToolDefinitions, createRoleSurfaceCoordinator, publishPublic
 import { PanelServer } from "./server.js";
 import { createNativeSubagentManager } from "./native-subagents.js";
 import { RUNTIME_VERSION, DEFAULTS_VERSION, SKILL_VERSION, PLAN_SCHEMA_VERSION, RUNTIME_CAPABILITIES, buildRuntimeInfo } from "./runtime-info.js";
+import { injectCompactionReview, observeOwnerReminderToolEvent } from "./owner-reminder-events.js";
+import { cleanupInstalledSkill, installSkills } from "./skill-install.js";
+export {
+  CLUSTER_SKILL_NAME,
+  PROMPT_CRAFT_SKILL_NAME,
+  SKILL_NAMES,
+  cleanupInstalledSkill,
+  installSkill,
+  installSkills,
+  skillPaths,
+} from "./skill-install.js";
 
 // W71：版本号单源在 lib/runtime-info.js（与 package.json / SKILL 头 / 工具 description 同步测试）。
 const VERSION = RUNTIME_VERSION;
 export { RUNTIME_VERSION, DEFAULTS_VERSION, SKILL_VERSION, PLAN_SCHEMA_VERSION, RUNTIME_CAPABILITIES };
-const SKILL_NAME = "agent-cluster";
 const ENV_INSTANCE = "DSH_AGENT_CLUSTER_INSTANCE";
 
 /** 配置默认值：功能默认开启（strictEnvelope），不写默认关闭的人工开关。 */
@@ -489,35 +499,6 @@ export function withReadinessGuard(engine, describe = () => ({ ok: true })) {
   });
 }
 
-/** 稳定的技能安装路径；marker 落在实例状态目录，用于判断「这次安装是否仍归本次 apply 所有」。 */
-export function skillPaths({ home = null, stateDir = null } = {}) {
-  const root = home || process.env.DSH_HOME || path.join(homedir(), ".dsh");
-  const state = stateDir || path.join(root, "storages", "agent-cluster");
-  return {
-    file: path.join(root, "skills", SKILL_NAME, "SKILL.md"),
-    dir: path.join(root, "skills", SKILL_NAME),
-    marker: path.join(state, "skill-owner.json"),
-  };
-}
-
-function sha256(text) {
-  return createHash("sha256").update(text, "utf8").digest("hex");
-}
-
-function readJson(file) {
-  try {
-    if (!existsSync(file)) return null;
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return null;
-  }
-}
-
-function writeJson(file, value) {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, "utf8");
-}
-
 /** 生产 artifact 复核的单文件上限：10MB（超出不读进内存，直接 fail-closed）。 */
 export const MAX_ARTIFACT_BYTES = 10 * 1024 * 1024;
 
@@ -631,189 +612,6 @@ export async function hashWorkspaceArtifact({ campaign, artifact } = {}) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-/**
- * 把监工手册安装到本机技能目录（~/.dsh/skills/agent-cluster/SKILL.md）。
- *
- * 覆盖规则（防 DSH HMR 双实例互删）：
- *   - 文件不存在：写入并记录当前实例的 claim；
- *   - 文件内容与源一致：共享副本，保留其它实例 claim 并登记本实例 claim（不抢主归属）；
- *   - 文件内容与「本实例有 claim 的旧 marker.digest」一致：视为版本升级/上次安装，安全覆盖并保留其他实例 claim；
- *   - 文件被本地修改或由其它 instance 管理：绝不覆盖，返回 ok:false（工具/面板不受影响）。
- */
-function skillClaimsOf(marker) {
-  if (!marker || typeof marker !== "object") return [];
-  const raw = Array.isArray(marker.claims) ? marker.claims : [];
-  const claims = [];
-  for (const item of raw) {
-    if (!item || typeof item.instanceId !== "string") continue;
-    claims.push({
-      instanceId: item.instanceId,
-      applyId: typeof item.applyId === "string" ? item.applyId : null,
-      installedAt: typeof item.installedAt === "string" ? item.installedAt : null,
-    });
-  }
-  if (claims.length === 0 && typeof marker.instanceId === "string") {
-    claims.push({
-      instanceId: marker.instanceId,
-      applyId: typeof marker.applyId === "string" ? marker.applyId : null,
-      installedAt: typeof marker.installedAt === "string" ? marker.installedAt : null,
-    });
-  }
-  // 同实例的旧 claim 由最后一次安装取代。
-  const byInstance = new Map();
-  for (const claim of claims) byInstance.set(claim.instanceId, claim);
-  return [...byInstance.values()];
-}
-
-export function installSkill({
-  log = () => {},
-  home = null,
-  stateDir = null,
-  instanceId = "default",
-  applyId = null,
-} = {}) {
-  try {
-    const source = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "skill", "agent-cluster", "SKILL.md");
-    if (!existsSync(source)) return { ok: false, reason: "skill 源文件不存在" };
-    const content = readFileSync(source, "utf8");
-    const digest = sha256(content);
-    const paths = skillPaths({ home, stateDir });
-    mkdirSync(paths.dir, { recursive: true });
-
-    const markerPresent = existsSync(paths.marker);
-    const previous = readJson(paths.marker);
-    const corruptMarker = markerPresent && !previous;
-    const previousOwner = typeof previous?.instanceId === "string" ? previous.instanceId : null;
-    const previousApplyId = typeof previous?.applyId === "string" ? previous.applyId : null;
-    let claims = skillClaimsOf(previous);
-    let wroteFile = false;
-    if (!existsSync(paths.file)) {
-      writeFileSync(paths.file, content, "utf8");
-      wroteFile = true;
-    } else {
-      const current = readFileSync(paths.file, "utf8");
-      if (current === content) {
-        // 同源同内容可共享：保留已有 claim，本实例随后登记自己的 claim。
-        // 无 marker/损坏 marker 时文件内容既然与源一致，也可安全重建归属。
-      } else {
-        const currentDigest = sha256(current);
-        const sameInstance = previousOwner === instanceId
-          || claims.some((claim) => claim.instanceId === instanceId);
-        const previousDigest = typeof previous?.digest === "string" ? previous.digest : null;
-        // 无归属标记 = 早期版本装下的副本（没有 .marker.json）：无法证明被本地改过，
-        // 但这份技能本来就归插件管；先备份再接管，既不丢用户手改也不让旧版永远卡住。
-        const unowned = previousOwner === null && (!markerPresent || corruptMarker);
-        const untouchedSinceInstall = sameInstance && previousDigest !== null && currentDigest === previousDigest;
-        if (!untouchedSinceInstall && !unowned) {
-          const reason = previousOwner && !sameInstance
-            ? `skill 由另一个实例（${previousOwner}）管理，未覆盖`
-            : "skill 已被本地修改，未覆盖";
-          log(`监工技能：${reason}`);
-          return { ok: false, reason, path: paths.file, markerPath: paths.marker };
-        }
-        if (unowned) {
-          const backup = `${paths.file}.bak-${Date.now()}`;
-          writeFileSync(backup, current, "utf8");
-          log(`监工技能：旧副本无归属标记，已备份到 ${backup} 并接管`);
-        }
-        writeFileSync(paths.file, content, "utf8");
-        wroteFile = true;
-      }
-    }
-
-    // 渐进披露：reference/*.md 随技能安装到同目录 reference/，供按需读取，不注入角色提示词。
-    try {
-      const refSourceDir = path.join(path.dirname(source), "reference");
-      if (existsSync(refSourceDir)) {
-        const refTargetDir = path.join(paths.dir, "reference");
-        mkdirSync(refTargetDir, { recursive: true });
-        for (const name of readdirSync(refSourceDir)) {
-          if (!name.endsWith(".md")) continue;
-          const refContent = readFileSync(path.join(refSourceDir, name), "utf8");
-          const refTarget = path.join(refTargetDir, name);
-          if (!existsSync(refTarget) || readFileSync(refTarget, "utf8") !== refContent) writeFileSync(refTarget, refContent, "utf8");
-        }
-      }
-    } catch (error) {
-      log(`监工技能 reference 安装失败：${String(error?.message || error)}`);
-    }
-    const now = new Date().toISOString();
-    claims = claims.filter((claim) => claim.instanceId !== instanceId);
-    claims.push({ instanceId, applyId: typeof applyId === "string" ? applyId : null, installedAt: now });
-    const primary = claims.find((claim) => claim.instanceId === previousOwner && claim.applyId === previousApplyId)
-      || claims.find((claim) => claim.instanceId === instanceId)
-      || claims[0];
-    writeJson(paths.marker, {
-      version: 2,
-      instanceId: primary.instanceId,
-      applyId: primary.applyId,
-      digest,
-      path: paths.file,
-      installedAt: primary.installedAt || now,
-      claims,
-    });
-    return { ok: true, path: paths.file, markerPath: paths.marker, digest, installed: wroteFile };
-  } catch (error) {
-    log(`skill 安装失败：${String(error?.message || error)}`);
-    return { ok: false, reason: String(error?.message || error) };
-  }
-}
-
-/**
- * 卸载时清理本次 apply 的 claim：文件未改且无其它实例 claim 才删；共享时只移除自己的 claim。
- * 返回结构化结果，绝不抛错（由调用方做失败隔离）。
- */
-export function cleanupInstalledSkill({ skill = null, stateDir = null, instanceId = "default", applyId = null, log = () => {} } = {}) {
-  if (!skill?.ok || !skill.path || !skill.markerPath) return { ok: true, removed: false, reason: "not_installed_by_this_apply" };
-  try {
-    const marker = readJson(skill.markerPath);
-    if (!marker) return { ok: true, removed: false, reason: "marker_missing" };
-    const claims = skillClaimsOf(marker);
-    const own = claims.find((claim) => claim.instanceId === instanceId
-      && (!applyId || !claim.applyId || claim.applyId === applyId));
-    if (!own) {
-      if (claims.some((claim) => claim.instanceId === instanceId)) {
-        return { ok: true, removed: false, reason: "superseded_by_newer_apply" };
-      }
-      return { ok: true, removed: false, reason: "owned_by_other_instance" };
-    }
-    if (existsSync(skill.path)) {
-      const digest = sha256(readFileSync(skill.path, "utf8"));
-      if (marker.digest && digest !== marker.digest) {
-        log("监工技能已被本地修改，卸载时保留");
-        return { ok: true, removed: false, reason: "locally_modified" };
-      }
-    }
-    const remaining = claims.filter((claim) => claim !== own);
-    if (remaining.length > 0) {
-      const primary = remaining[0];
-      writeJson(skill.markerPath, {
-        ...marker,
-        version: 2,
-        instanceId: primary.instanceId,
-        applyId: primary.applyId,
-        installedAt: primary.installedAt || marker.installedAt,
-        claims: remaining,
-      });
-      log("监工技能仍被其它实例共用，卸载只移除本次 claim");
-      return { ok: true, removed: false, reason: "shared_by_other_instance" };
-    }
-    if (existsSync(skill.path)) rmSync(skill.path, { force: true });
-    try {
-      const left = readdirSync(path.dirname(skill.path));
-      if (left.length === 0) rmdirSync(path.dirname(skill.path));
-    } catch {
-      /* 目录非空或已被删除都不影响 */
-    }
-    rmSync(skill.markerPath, { force: true });
-    log("监工技能已随插件卸载清理");
-    return { ok: true, removed: true };
-  } catch (error) {
-    log(`skill 清理失败：${String(error?.message || error)}`);
-    return { ok: false, removed: false, reason: String(error?.message || error) };
-  }
-}
-
 function releaseEngine(engine) {
   if (!engine) return undefined;
   if (typeof engine.dispose === "function") return engine.dispose();
@@ -848,13 +646,20 @@ export function disposeRuntime(runtime) {
       ["nativeSubagents", () => (typeof runtime.nativeSubagents?.dispose === "function" ? runtime.nativeSubagents.dispose() : undefined)],
       ["server", () => (typeof runtime.server?.dispose === "function" ? runtime.server.dispose() : undefined)],
       ["manuals", () => (typeof runtime.manuals?.dispose === "function" ? runtime.manuals.dispose() : undefined)],
-      ["skill", () => cleanupInstalledSkill({
-        skill: runtime.skill,
-        stateDir: runtime.stateDir,
-        instanceId: runtime.config?.instanceId || "default",
-        applyId: runtime.applyId,
-        log,
-      })],
+      ["skill", () => {
+        const targets = Array.isArray(runtime.skills) && runtime.skills.length > 0
+          ? runtime.skills
+          : [runtime.skill];
+        const results = targets.filter(Boolean).map((skill) => cleanupInstalledSkill({
+          skill,
+          stateDir: runtime.stateDir,
+          instanceId: runtime.config?.instanceId || "default",
+          applyId: runtime.applyId,
+          log,
+        }));
+        runtime.skillCleanupResults = results;
+        return results;
+      }],
     ];
     for (const [step, run] of steps) {
       try {
@@ -890,6 +695,27 @@ function makeLogger(ctx) {
   };
 }
 
+function installRuntimeSkills({ deps, log, stateDir, instanceId, applyId }) {
+  if (deps.skipSkill) {
+    return { skill: { ok: false, reason: "skipped" }, skills: [] };
+  }
+  const installed = installSkills({
+    log,
+    home: deps.home || null,
+    stateDir,
+    instanceId,
+    applyId,
+  });
+  for (const item of installed.skills || []) {
+    if (item.ok) log(`技能 ${item.skill}：${item.path}`);
+    else if (item.reason && item.reason !== "skipped") log(`技能 ${item.skill} 未安装：${item.reason}`);
+  }
+  return {
+    skill: installed.skill || { ok: false, reason: "skipped" },
+    skills: installed.skills || [],
+  };
+}
+
 /**
  * 构造一次插件运行时的全部对象（不做 ctx 注册；注册由 apply 完成）。
  * 测试通过 deps 注入假 engine/runner/manuals/server，避免启动真实插件。
@@ -914,17 +740,9 @@ export function createRuntime({ ctx, config = {}, deps = {} } = {}) {
   });
   const legacyStore = deps.store || null;
 
-  const skill = deps.skipSkill
-    ? { ok: false, reason: "skipped" }
-    : installSkill({
-      log,
-      home: deps.home || null,
-      stateDir,
-      instanceId: engineConfig.instanceId,
-      applyId,
-    });
-  if (skill.ok) log(`监工技能：${skill.path}`);
-  else if (skill.reason && skill.reason !== "skipped") log(`监工技能未安装：${skill.reason}`);
+  const { skill, skills } = installRuntimeSkills({
+    deps, log, stateDir, instanceId: engineConfig.instanceId, applyId,
+  });
 
   const manuals = deps.manuals || new ManualStore({
     dirs: [
@@ -941,14 +759,12 @@ export function createRuntime({ ctx, config = {}, deps = {} } = {}) {
     config: engineConfig,
     logger: log,
   });
-  // 节点与成员的价值观上下文共用 engine 的自定义价值观卡覆盖（面板保存后仅影响之后新组装的上下文）
-  try {
-    if (runner && typeof runner === "object" && typeof engine?.valuesItemsForPrompt === "function") {
-      runner.valuesItemsForPrompt = () => {
-        try { return engine.valuesItemsForPrompt(); } catch { return undefined; }
-      };
+  // 节点与成员的价值观/红线上下文共用 engine 的覆盖层（面板保存后仅影响之后新组装的上下文）
+  for (const method of ["valuesItemsForPrompt", "standingRulesItemsForPrompt"]) {
+    if (runner && typeof runner === "object" && typeof engine?.[method] === "function") {
+      runner[method] = () => { try { return engine[method](); } catch { return undefined; } };
     }
-  } catch { /* ignore */ }
+  }
 
 
   const runtime = {
@@ -965,6 +781,7 @@ export function createRuntime({ ctx, config = {}, deps = {} } = {}) {
     runner,
     server: deps.server || null,
     skill,
+    skills,
     disposePromise: null,
     disposeResult: null,
     disposed: false,
@@ -1053,6 +870,20 @@ export function projectOwnerPreStepRejection(engine, agent) {
   return blocked ? { kind: "reject" } : null;
 }
 
+/** 首次见到会话时的基线：当前轮次 turn/start 起算（当前轮尾部事件照常处理，旧轮历史不回放）；缺轮次标记时退回生命周期起点/末尾。 */
+function initialOwnerReminderCursorSeq(session, endSeq) {
+  let events = [];
+  try { events = session.snapshotEvents(0, endSeq) || []; } catch { events = []; }
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event?.type !== "turn/start") continue;
+    const seq = Number.isFinite(event.seq) ? event.seq : index;
+    return Math.max(0, Math.min(endSeq, seq));
+  }
+  if (Number.isFinite(session.firstLifecycleSeq)) return Math.max(0, Math.min(endSeq, session.firstLifecycleSeq));
+  return endSeq;
+}
+
 /** 按 session.seq/snapshotEvents 游标拉取本 Owner 根会话新增事件，驱动提醒回调（不依赖 session/event 推送总线）。 */
 export function pullSessionEventsForOwnerReminders(engine, agent) {
   const session = agent?.session || null;
@@ -1064,24 +895,16 @@ export function pullSessionEventsForOwnerReminders(engine, agent) {
   const endSeq = typeof session.seq === "number" ? session.seq : session.snapshotEvents().length;
   if (!engine._ownerPreStepSeqCursor) engine._ownerPreStepSeqCursor = new Map();
   const cursors = engine._ownerPreStepSeqCursor;
-  if (!cursors.has(sid)) {
-    // 首次见到该会话只把游标放到当前末尾（上线基线从当前起算，不回放历史事件）。
-    if (cursors.size >= 128) cursors.delete(cursors.keys().next().value);
-    cursors.set(sid, endSeq);
-    return 0;
-  }
-  const fromSeq = cursors.get(sid);
-  if (endSeq <= fromSeq) return 0;
+  const firstSeen = !cursors.has(sid);
+  const fromSeq = firstSeen ? initialOwnerReminderCursorSeq(session, endSeq) : cursors.get(sid);
+  if (firstSeen && cursors.size >= 128) cursors.delete(cursors.keys().next().value);
+  if (endSeq <= fromSeq) { cursors.set(sid, endSeq); return 0; }
   const batch = session.snapshotEvents(fromSeq, endSeq) || [];
   for (const ev of batch) {
     if (!ev) continue;
     try { maybeInjectSkillReviewOnCompaction({ ctx: engine.ctx, engine, session, event: ev }); } catch { /* 忽略单项失败 */ }
     try { maybeInjectObjectiveAlignmentOnScheduleWake({ ctx: engine.ctx, engine, session, event: ev }); } catch { /* 忽略单项失败 */ }
-    if (ev.type === "tool/call" && typeof engine.recordOwnerToolCallBehavior === "function") {
-      try {
-        engine.recordOwnerToolCallBehavior({ sessionId: sid, toolName: ev.data?.name, args: ev.data?.arguments });
-      } catch { /* 单项计数失败不阻断游标前进 */ }
-    }
+    try { observeOwnerReminderToolEvent(engine, sid, ev); } catch { /* 单项计数失败不阻断游标前进 */ }
   }
   cursors.set(sid, endSeq);
   return batch.length;
@@ -1499,30 +1322,13 @@ export function handleSessionEventForOwnerReminders({ ctx = null, engine = null,
   try { maybeInjectSkillReviewOnCompaction({ ctx, engine, session, event }); } catch { /* 复习提示失败不影响其它 */ }
   try { maybeInjectObjectiveAlignmentOnScheduleWake({ ctx, engine, session, event }); } catch { /* 目标自检提示失败不影响其它 */ }
   try {
-    if (event?.type === "tool/call" && !(session?.header?.parentSession || session?.parentSession)) {
-      const sid = session?.id || session?.header?.id || null;
-      if (sid && engine && typeof engine.recordOwnerToolCallBehavior === "function") {
-        engine.recordOwnerToolCallBehavior({ sessionId: sid, toolName: event?.data?.name, args: event?.data?.arguments });
-      }
+    if (!(session?.header?.parentSession || session?.parentSession)) {
+      observeOwnerReminderToolEvent(engine, session?.id || session?.header?.id || null, event);
     }
   } catch { /* 负责人行为统计失败不影响会话 */ }
 }
 
 /** 上下文压缩完成后给在岗 Owner 静默 inject 一条 SKILL 复习提示（只入下一拍上下文，不唤醒模型回合、不影响其它角色）。 */
-export function maybeInjectSkillReviewOnCompaction({ ctx = null, engine = null, session = null, event = null } = {}) {
-  if (event?.type !== "compaction/end" || !engine || engine.disposed || engine.readOnly || engine.quarantined) return false;
-  const sid = session?.id || session?.header?.id || null;
-  if (!sid || session?.header?.parentSession || session?.parentSession) return false;
-  const hits = typeof engine.projectOwners?.findActiveBySession === "function" ? engine.projectOwners.findActiveBySession(sid) : null; const active = Array.isArray(hits) ? hits.filter(Boolean) : (hits ? [hits] : []); if (!active.length) return false;
-  if (typeof engine.isProjectOwnerStoodDown === "function" && engine.isProjectOwnerStoodDown(sid)) return false;
-  let agent = null;
-  try { agent = ctx?.get?.("agents")?.get?.(sid) || null; } catch { agent = null; }
-  if (!agent || agent.status === "disposed" || typeof agent.inject !== "function") return false;
-  agent.inject({
-    id: `skill-review-compaction:${sid}:${event.seq ?? event.time ?? 0}`,
-    role: "user",
-    content: [{ type: "text", text: "【上下文压缩后提醒】摘要可能遗漏现行规则。你是项目负责人，先重新理解管理方法论：定方向、派工协调、独立复核、核验收口；有界工作用 cluster_task 或 subagent 下放。做派工、验收、停手或真人关口判断前，先用 skill 工具加载 agent-cluster（或读取已安装的 SKILL.md）核对现行规则。" }],
-    source: { kind: "plugin-compaction-skill-review" },
-  });
-  return true;
+export function maybeInjectSkillReviewOnCompaction(args = {}) {
+  return injectCompactionReview(args);
 }

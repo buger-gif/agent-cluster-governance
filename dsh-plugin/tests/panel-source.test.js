@@ -5588,6 +5588,37 @@ describe("W70/W71 面板补线：当前阻断/验收态、归档/放弃/解除�
       fold2.listeners.get("toggle")[0]({});
       assert.equal(h2.root.querySelector('[data-field="runtime-info"]'), null, "旧服务无 runtime 字段：不显示不猜");
     } finally { h2.dispose(); }
+
+    const h3 = mountW70({
+      state: {
+        ok: true,
+        campaigns: [],
+        runtime: {
+          version: "0.70.3",
+          skills: {
+            "agent-cluster": { status: "current", installedVersion: 44 },
+            "prompt-craft": { status: "stale", installedVersion: null },
+          },
+        },
+      },
+    });
+    try {
+      await flushMicrotasks();
+      h3.win.location.hash = "#/resources/diagnostics";
+      await flushMicrotasks();
+      h3.hook.render();
+      const fold3 = h3.root.querySelector('[data-field="diag-runtime"]');
+      assert.ok(fold3);
+      fold3.open = true;
+      fold3.listeners.get("toggle")[0]({});
+      const panel3 = h3.root.querySelector('[data-field="runtime-info"]');
+      assert.match(panel3.querySelector('[data-field="runtime-skill-status"]').textContent, /current|一致/);
+      const promptCraftStatus = panel3.querySelector('[data-field="runtime-skill-prompt-craft-status"]');
+      assert.ok(promptCraftStatus, "应显示 prompt-craft skill 状态");
+      assert.match(promptCraftStatus.textContent, /stale|过期|旧/);
+      assert.match(panel3.querySelector('[data-field="runtime-skill-prompt-craft-installed-version"]').textContent, /未安装|未识别/);
+      assert.match(panel3.querySelector('[data-field="runtime-skill-warning"]').textContent, /prompt-craft/);
+    } finally { h3.dispose(); }
   });
 });
 
@@ -5990,8 +6021,8 @@ describe("W74 价值观页：六条统一价值观、经营审查与始终可达
       assert.equal(h.root.querySelector('[data-field="standing-rule"]'), null, "旧顶部常驻横幅已撤");
       const editor = page.querySelector('[data-field="standing-rules-editor"]');
       assert.ok(editor, "价值观页内部应有常驻红线编辑卡");
-      assert.match(editor.textContent, /飞书对外发送红线/);
-      assert.match(editor.textContent, /未经真人用户本人明确同意/);
+      assert.match(editor.textContent, /对外发 IM 消息红线/);
+      assert.match(editor.textContent, /任何 agent 未经用户本人逐次明确同意/);
       assert.match(editor.textContent, /最高优先级/);
       assert.doesNotMatch(editor.textContent, /feishu-human-outreach-consent|（id=|· v\d+/, "红线卡不得暴露内部规则 id/版本");
       assert.equal(editor.getAttribute("data-rule-id"), null, "红线卡不带内部规则 id 属性");
@@ -6010,7 +6041,7 @@ describe("W74 价值观页：六条统一价值观、经营审查与始终可达
       assert.equal(back.getAttribute("data-focus-key"), "values-back-workbench");
       const toolbarNote = h.root.querySelector(".ac-values-toolbar-note");
       assert.ok(toolbarNote, "价值观页应有边界说明");
-      assert.equal(toolbarNote.textContent, "保存后只影响之后新组装的各角色价值观上下文（在岗项目负责人、常驻 Leader、成员与节点按角色精选生效）；已发出的提示词、历史证据与账本不改写。");
+      assert.equal(toolbarNote.textContent, "保存后只影响之后新组装的各角色价值观上下文（在岗项目负责人、常驻 Leader、成员与节点按角色精选核心句生效）；已发出的提示词、历史证据与账本不改写。");
       const jumps = hero.querySelectorAll("[data-value-jump]");
       assert.equal(jumps.length, 6, "速览六条均可点击跳转");
       assert.deepEqual(jumps.map((b) => b.textContent), tableRows.map((r) => String(r.no).padStart(2, "0") + " " + r.name));
@@ -6366,11 +6397,12 @@ describe("W74 价值观页：六条统一价值观、经营审查与始终可达
       assert.equal(h.root.querySelector('[data-field="standing-rule"]'), null, "旧顶部横幅不再渲染");
       builtinTitle = editor().querySelector(".ac-standing-editor-title").textContent;
       builtinText = editor().querySelector(".ac-standing-editor-text").textContent;
-      assert.equal(builtinTitle, "飞书对外发送红线");
-      assert.match(builtinText, /未经真人用户本人明确同意/);
+      assert.equal(builtinTitle, "对外发 IM 消息红线");
+      assert.match(builtinText, /任何 agent 未经用户本人逐次明确同意，不得通过 IM 向他人\/群组发消息或代发/);
       assert.match(editor().querySelector(".ac-value-edit-hint").textContent,
-        /节点\/规划提示词当前不自动拼接红线块/,
-        "红线卡须如实说明当前不自动拼接红线块，不得沿用旧口径");
+        /只更新本机常驻红线配置与之后新组装的受管角色提示词上下文/,
+        "红线卡须如实说明注入到之后新组装的受管角色提示词上下文");
+      assert.match(editor().querySelector(".ac-value-edit-hint").textContent, /原生工作子代理/);
       assert.equal(sourceBadge().textContent, "内置默认");
       assert.equal(resetBtn().disabled, true, "内置默认时恢复默认禁用");
       assert.ok(editBtn(), "内置默认也可进入编辑");

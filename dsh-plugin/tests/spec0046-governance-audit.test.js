@@ -289,6 +289,27 @@ test("0046 正向回归：items 原生工作池有 active 常驻团队时创建�
   assert.deepEqual(h.events.notified, [{ campaignId: "spec0046-1", teamId: "team-pool-0046" }]);
 });
 
+test("0046 正向回归：首次工作池通知也走准入，high_risk 未批时跳过且不叫醒/不记冷却", async () => {
+  const team = {
+    id: "team-pool-gate", status: "active", workspaceId: "ws-1", workspacePath: "/ws",
+    leader: { sessionId: "leader-pool-gate" }, assignments: [],
+  };
+  const h = makeBatchHarness([team]);
+  h.engine.queueAdmissionBlock = () => ({
+    ok: false, code: "QUEUE_HUMAN_GATE_PENDING", status: 409,
+    error: "high_risk 真人关口尚未获批，不能领取新工作项。",
+  });
+  const result = await h.tool.execute({ goal: "x", doneWhen: "y", items: ["a", "b"] }, h.exec());
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.poolDispatch.skipped, true);
+  assert.equal(result.poolDispatch.delivered, false);
+  assert.equal(result.poolDispatch.code, "QUEUE_HUMAN_GATE_PENDING");
+  assert.match(result.nextAction.text, /high_risk 真人关口尚未获批/);
+  assert.match(result.nextAction.text, /不记冷却/);
+  assert.equal(h.events.notified.length, 0, "未准入不得调用投递");
+  assert.equal(h.events.starts.length, 1, "池本身仍已创建");
+});
+
 test("0046 正向回归：peer 消息首行即同侪协调与非人类授权，不再包含旧长免责", () => {
   const record = {
     id: "peer-0046", seq: 1, at: "2026-12-24T00:00:00.000Z", workspaceId: "ws-a",
@@ -371,6 +392,57 @@ test("0046 正向回归：notifyPoolLeaderForBatch 以 mode:queue 投递并记�
       engine.ledger("c-pool-0046").some((entry) => entry.kind === "workqueue.leader_notified"),
       "账本记录 workqueue.leader_notified",
     );
+  } finally {
+    tmp.cleanup();
+  }
+});
+
+test("0046 准入：notifyPoolLeaderForBatch 在 pending high_risk 或 awaiting-human 不投递、不写 dispatch/ledger", async () => {
+  const tmp = withTempDir("spec0046-pool-admission-");
+  try {
+    const { engine, store } = makeEngine(tmp.dir, makeRunner({ hold: true }));
+    await engine.init();
+    const prompts = [];
+    engine.ctx = {
+      get(name) {
+        if (name === "sessionController") return { prompt: async (payload) => { prompts.push(payload); return { ok: true }; } };
+        return null;
+      },
+    };
+    const base = {
+      title: "池准入", objective: "准入未满足不叫醒", stage: "S2", topology: "single",
+      workspaceId: "ws-pool", workspace: { id: "ws-pool", path: "/tmp/ws-pool" },
+      createdAt: "2026-12-24T00:00:00.000Z", updatedAt: "2026-12-24T00:00:00.000Z", revision: 1,
+      supervisor: { sessionId: "s-owner-pool", agent: "项目负责人" },
+      nodes: [], units: ["u1"], reports: [], observedSubagents: [],
+      workQueue: { items: { u1: { id: "u1" } } }, policy: {},
+    };
+    const gated = {
+      ...base, id: "c-pool-pending-gate", status: "running",
+      approvals: [{ requestId: "req-gate", state: "pending", gate: "high_risk", action: "gate.high_risk" }],
+    };
+    const waiting = { ...base, id: "c-pool-awaiting", status: "awaiting-human", approvals: [] };
+    store.saveCampaign(gated);
+    store.saveCampaign(waiting);
+    const team = {
+      id: "team-pool-gate", name: "池队", status: "active", leader: { sessionId: "leader-pool-gate" },
+    };
+    const gateResult = await engine.notifyPoolLeaderForBatch(gated, team);
+    assert.equal(gateResult.ok, false);
+    assert.equal(gateResult.delivered, false);
+    assert.equal(gateResult.skipped, true);
+    assert.equal(gateResult.code, "QUEUE_HUMAN_GATE_PENDING");
+    assert.equal(gateResult.status, 409);
+    const waitResult = await engine.notifyPoolLeaderForBatch(waiting, team);
+    assert.equal(waitResult.ok, false);
+    assert.equal(waitResult.skipped, true);
+    assert.equal(waitResult.code, "QUEUE_CAMPAIGN_NOT_ACTIVE");
+    assert.equal(prompts.length, 0, "准入未满足不得 prompt Leader");
+    for (const id of ["c-pool-pending-gate", "c-pool-awaiting"]) {
+      const stored = store.getCampaign(id);
+      assert.equal(stored.workQueueDispatch, undefined, "不得写入 dispatch/冷却起点");
+      assert.equal(engine.ledger(id).some((entry) => entry.kind === "workqueue.leader_notified"), false);
+    }
   } finally {
     tmp.cleanup();
   }

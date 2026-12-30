@@ -70,7 +70,7 @@ test("Spec 0046: lead.md 不含旧「手抄价值观 / 5–10 分钟短训 / 培
   for (const stale of [/手抄价值观/, /5–10 分钟/, /带人短训/, /把培训变成节奏/, /原样转达/]) {
     assert.doesNotMatch(lead, stale, `lead.md 仍含旧培训/转达要求：${stale}`);
   }
-  for (const current of [/prompt\.context/, /按角色注入精选短句/, /不转抄价值观/]) {
+  for (const current of [/prompt\.context/, /按角色[^\n]*注入 core 短句/, /常驻红线以两行短块/, /不转抄价值观或红线原文/]) {
     assert.match(lead, current, `lead.md 缺少现行价值观注入口径：${current}`);
   }
 });

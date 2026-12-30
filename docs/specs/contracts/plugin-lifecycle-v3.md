@@ -88,7 +88,7 @@ v3 起 `lib/index.js` **不再自己 `new LedgerStore(...)` 后传给 engine**�
 2. `runner.dispose()`：停子代理执行器并等待在途 session 收尾。
 3. `server.dispose()`：注销同源路由/注入（宿主无此方法时跳过）。
 4. `manuals.dispose()`：释放共享手册目录句柄/缓存。
-5. `cleanupInstalledSkill(runtime.skill)`：按 §6 规则条件删除技能文件。
+5. `cleanupInstalledSkill`：按 §6 规则条件清理 `runtime.skills` 中的两个 skill（agent-cluster 与 prompt-craft）；单测兼容旧的 `runtime.skill` 字段。
 
 返回值 `{ok, order, errors}`：`order` 是实际尝试的步骤名（含失败步骤），`errors` 每项 `{step,code,message}`。整体 `disposePromise` 幂等，第二次调用返回同一结果，不重复触发副作用。
 
@@ -96,19 +96,19 @@ v3 起 `lib/index.js` **不再自己 `new LedgerStore(...)` 后传给 engine**�
 
 路径：
 
-- 技能文件：`<DSH_HOME 或 ~/.dsh>/skills/agent-cluster/SKILL.md`；
-- 所有权标记：`<stateDir>/skill-owner.json`（`{version:1, instanceId, applyId, digest, path, installedAt}`）。
+- 两个用户可见 skill：`agent-cluster`（治理/角色）与 `prompt-craft`（提示词/技能编写与盲测），各自安装到 `<DSH_HOME 或 ~/.dsh>/skills/<name>/SKILL.md` 与同目录 `reference/*.md`；
+- 所有权标记：agent-cluster 沿用 `<stateDir>/skill-owner.json` 兼容升级路径；prompt-craft 使用 `<stateDir>/skill-owner-prompt-craft.json`。标记包含 `instanceId`/`applyId`/`digest`/`claims`，并记录 `files` 中 SKILL 与 reference 的 digest。
 
 安装规则：
 
 1. 目标文件不存在 → 写入并认领标记。
-2. 文件内容与当前 SKILL.md 一致 → 幂等，仅刷新标记（新 `applyId` 接管）。
+2. 文件内容与当前 SKILL.md 一致 → 幂等，仅刷新标记（新 `applyId` 接管）；reference 同样比较内容并按 digest 更新。
 3. 文件存在但内容不同：
    - 有本实例标记且文件 digest 仍等于标记 digest（同实例旧版本）→ 允许升级覆盖；
    - 无标记 / 标记属于其他实例 / 文件已被本地修改 → **拒绝覆盖**，返回 `{ok:false,reason:"skill_modified"|"owned_by_other_instance"}`，日志告警。
 4. 安装异常（目录只读等）只记录日志并返回失败，不阻断插件装配（技能是增强，不是核心路径）。
 
-卸载规则：仅当标记仍属于当前 `instanceId + applyId` 且文件 digest 等于标记 digest 时删除；本地修改、标记缺失、已被 HMR 新实例接管时保留文件（所有权让渡），不误删用户内容。
+卸载规则：仅当标记仍属于当前 `instanceId + applyId` 且文件 digest 等于标记记录的 digest 时删除 SKILL 与未改 reference，并清理空目录；本地修改、标记缺失、已被 HMR 新实例接管时保留文件/claim（所有权让渡），不误删用户内容。两个 skill 各自清理，互不影响。
 
 ## 7. 子代理 provider
 

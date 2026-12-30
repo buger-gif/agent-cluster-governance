@@ -109,38 +109,52 @@ test("G5: validateEvidenceProvenance 递归展开嵌套 writeScopes 数组并只
   assert.ok(attemptRootOf({ campaignId, unitId: "u1", attemptId: "a0002" }).startsWith("work/attempts/"));
 });
 
-test("G6: nudgeStaleProjectOwner 只催 running，blocked 超时不再 nudge/report", async () => {
+test("G6: nudgeStaleProjectOwner 只催 running 的独立分支，blocked 不再 nudge", async () => {
   const { dir, cleanup } = withTempDir("agent-cluster-b0-nudge-");
   try {
-    const engine = makeEngine(dir);
+    const steered = [];
+    const ctx = {
+      get: (name) => (name === "agents"
+        ? { get: (id) => (id === "owner-b0" ? { status: "idle", steer: async (message) => { steered.push(message); } } : null) }
+        : null),
+    };
+    const engine = makeEngine(dir, { ctx });
     await engine.init();
-    // store.saveCampaign 会按真实时钟刷新 updatedAt；用未来 now 构造「已超过 2 小时无进展」。
-    const now = Date.now() + 2 * 60 * 60 * 1000;
-    const oldUpdated = new Date(now - 3 * 60 * 60 * 1000).toISOString();
+    const t0 = Date.now();
+    const oldStarted = new Date(t0 - 2 * 60 * 60 * 1000).toISOString();
+    assert.equal(engine.claimProjectOwner({
+      workspaceId: "ws-1", sessionId: "owner-b0", agentName: "b0 项目负责人",
+    }).ok, true);
     save(engine, campaignOf("c-blocked", {
-      status: "blocked", workspaceId: "ws-1", updatedAt: oldUpdated,
+      status: "blocked", workspaceId: "ws-1", supervisor: { sessionId: "owner-b0" },
       blocked: { code: "approval_required", reason: "停批" },
     }));
     save(engine, campaignOf("c-running", {
-      status: "running", workspaceId: "ws-1", updatedAt: oldUpdated,
+      status: "running", workspaceId: "ws-1", supervisor: { sessionId: "owner-b0" },
+      nodes: [{ id: "u1", kind: "unit", status: "running", attempts: 1, startedAt: oldStarted }],
     }));
-    const reminded = await engine.nudgeStaleProjectOwner(now);
+    // 首次观察只建立独立分支进展基线，不立即催。
+    assert.deepEqual(await engine.nudgeStaleProjectOwner(t0), []);
+    assert.deepEqual(await engine.nudgeStaleProjectOwner(t0 + 49 * 60 * 1000), []);
+    const reminded = await engine.nudgeStaleProjectOwner(t0 + 50 * 60 * 1000);
     assert.deepEqual(reminded.map((item) => item.campaignId), ["c-running"], "只应催 running campaign");
     const blocked = engine.store.getCampaign("c-blocked");
     assert.equal(blocked.projectOwnerNudgeAt, undefined, "blocked 不得写 projectOwnerNudgeAt");
-    assert.equal((blocked.reports || []).length, 0, "blocked 不得新增 digest report");
     assert.equal(
       engine.store.listEntries("c-blocked").some((entry) => entry.kind === "campaign.project_owner.nudged"),
       false,
       "blocked 不得写 nudge 账本",
     );
     const running = engine.store.getCampaign("c-running");
-    assert.ok(running.projectOwnerNudgeAt, "running 超时仍应被提醒");
+    assert.ok(running.projectOwnerNudgeAt, "独立分支 50 分钟无真实进展应被提醒");
     assert.equal(
       engine.store.listEntries("c-running").some((entry) => entry.kind === "campaign.project_owner.nudged"),
       true,
     );
-    assert.equal((running.reports || []).some((r) => r.kind === "digest"), true);
+    assert.equal((running.reports || []).some((r) => r.kind === "digest"), false, "50 分钟提醒不再走 inbox digest");
+    assert.equal(steered.length, 1, "应主动 steer 在岗负责人");
+    assert.equal(steered[0].source.kind, "plugin-owner-progress-nudge");
+    assert.match(steered[0].content[0].text, /独立分支/);
   } finally {
     cleanup();
   }

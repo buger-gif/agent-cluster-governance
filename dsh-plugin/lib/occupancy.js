@@ -6,61 +6,40 @@
  * - 只消费调用方喂进来的样本：targets（去重后的在岗项目负责人 sessionId）与
  *   runningById（Map 或普通对象，值为 true / false / 其它）；
  * - 时钟可注入（now），单测用假时钟直接推进 nowMs，不真实等待；
- * - 一段连续忙碌只提醒一次：首次累计忙碌达到 thresholdMs（默认 5 分钟）时
- *   返回一条提醒；同一段继续忙多久都不再重复。只有确认 idle 才结束本段，
- *   下次忙碌重新计时并产生新的提醒 id。投递成功才由调用方 markReminded 计数；
- *   这里只负责「该不该提醒、提醒什么」。
+ * - 连续忙碌每累计满一个阈值周期（默认 5 分钟）提醒一次：首次达到 thresholdMs 返回提醒；
+ *   成功送达时把当时的连续忙碌进度记为基线，之后每再累计满 thresholdMs 重复，直到确认
+ *   idle。是否已有 subagent 或常驻团队不影响提醒；只要负责人仍连续忙碌，就继续提醒。
+ *   投递成功才由调用方 markReminded 计数并推进下一次间隔；投递失败下一轮以同一提醒 id
+ *   重试。unknown/unavailable 的观测盲区不计入忙碌时长。这里只负责「该不该提醒、提醒什么」。
  *
  * 状态机（每位在岗项目负责人一条记录）：
- *   { state, day, busySince, streakMs, busyMsToday, nudged, nudgesToday,
- *     lastSampleAt }
+ *   { state, day, busySince, streakMs, busyMsToday, nudgeSeq, nudgesToday,
+ *     lastRemindedBusyMs, lastSampleAt }
  * - true  → busy：首次（或 idle 后）采样记 busySince=now, streakMs=0；连续 busy 采样
  *           累加 now-lastSampleAt 到 streakMs，busyMsToday 只累加属于当日本地日的部分；
- *           streakMs >= thresholdMs
- *           且本段尚未 nudged → 返回一条提醒对象（未 markReminded 前每轮都返回同一
- *           提醒与同一 id，便于重试）；nudged 后本段不再提醒。
- * - false → idle：busySince=null, streakMs=0, nudged=false；busyMsToday/nudgesToday 保留。
+ *           streakMs >= thresholdMs 且距上次成功送达时的忙碌进度已再满 thresholdMs →
+ *           返回一条提醒对象（未 markReminded 前每轮都返回同一
+ *           提醒与同一 id，便于重试）；markReminded 后进入下一个提醒间隔。
+ * - false → idle：busySince=null, streakMs=0, nudgeSeq=0, lastRemindedBusyMs=null；
+ *           busyMsToday/nudgesToday 保留。
  * - 其它（缺行/非 boolean）→ unknown；markUnavailable → unavailable：
- *           不计时、不提醒、不重置 busySince/streakMs/nudged；恢复 busy 后从原
- *           streakMs 继续累计（恢复当次不补算未知空窗，避免把观测盲区算成忙碌）。
+ *           不计时、不提醒、不重置 busySince/streakMs/nudgeSeq/lastRemindedBusyMs；
+ *           恢复 busy 后从原 streakMs 继续累计（恢复当次不补算未知空窗，
+ *           避免把观测盲区算成忙碌）。
  * - 日期（Asia/Shanghai）变化：只清零 busyMsToday/nudgesToday；连续忙碌段
- *   （state/busySince/streakMs/nudged）跨日延续，不结束本段。
+ *   （state/busySince/streakMs/nudgeSeq/lastRemindedBusyMs）跨日延续，不结束本段。
  * - 不在 targets 里的记录：applySample/prune 时剪除（Map 大小 ≤ 在岗项目负责人数）。
  */
 import { createHash } from "node:crypto";
+import { occupancyDayKey, occupancyDayStartMs } from "./occupancy-time.js";
+import { occupancyReminderText } from "./occupancy-prompt.js";
+export { occupancyDayKey, occupancyDayStartMs, occupancyReminderText };
 
 export const OCCUPANCY_THRESHOLD_MS = 5 * 60 * 1000;
 export const OCCUPANCY_SAMPLE_INTERVAL_MS = 60 * 1000;
-const DAY_FORMATTER = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Shanghai",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-/** 本地日期键（Asia/Shanghai，YYYY-MM-DD）；用于跨日清零。 */
-export function occupancyDayKey(nowMs) {
-  return DAY_FORMATTER.format(new Date(nowMs));
-}
-
-/** 当日本地零点（Asia/Shanghai 固定 UTC+8、无 DST），与 occupancyDayKey 同一时区口径。 */
-export function occupancyDayStartMs(nowMs) {
-  const offsetMs = 8 * 60 * 60 * 1000;
-  const dayMs = 24 * 60 * 60 * 1000;
-  return Math.floor((nowMs + offsetMs) / dayMs) * dayMs - offsetMs;
-}
-
-/**
- * 提醒 id：同一段连续忙碌（sessionId + busySince）稳定不变，便于宿主去重与失败重试；
- * idle 后再进入新的连续忙碌会得到新的 busySince，从而生成新 id。
- */
-export function occupancyReminderId(sessionId, busySince) {
-  return `plugin-project-owner-busy:${createHash("sha256").update(`${sessionId}:${busySince}`).digest("hex").slice(0, 12)}`;
-}
-
-/** 提醒文案：只提示长时间自干可分派，不附带参数模板（参数由工具 schema 与报错 nextAction 教）。 */
-export function occupancyReminderText(minutes) {
-  return `【在岗提醒】已连续忙碌约 ${minutes} 分钟。若正在亲自做多轮批量工作，可用 cluster_task 或 subagent 下放，把时间留给方向、派工和验收。派工前少量取数、等待子任务返回、用户明确要求你亲自处理或少量收尾可继续。`;
+export function occupancyReminderId(sessionId, busySince, nudgeSeq = 1) {
+  const base = `plugin-project-owner-busy:${createHash("sha256").update(`${sessionId}:${busySince}`).digest("hex").slice(0, 12)}`;
+  return Number.isInteger(nudgeSeq) && nudgeSeq > 1 ? `${base}:${nudgeSeq}` : base;
 }
 
 function normalizeTargets(targets) {
@@ -89,6 +68,20 @@ function positiveMs(value, fallback, { allowZero = false } = {}) {
   return value;
 }
 
+function freshRecord(day) {
+  return {
+    state: "unknown",
+    day,
+    busySince: null,
+    streakMs: 0,
+    busyMsToday: 0,
+    nudgeSeq: 0,
+    nudgesToday: 0,
+    lastRemindedBusyMs: null,
+    lastSampleAt: null,
+  };
+}
+
 export function createOccupancyTracker({ thresholdMs, sampleIntervalMs, now } = {}) {
   const threshold = positiveMs(thresholdMs, OCCUPANCY_THRESHOLD_MS);
   const interval = positiveMs(sampleIntervalMs, OCCUPANCY_SAMPLE_INTERVAL_MS);
@@ -99,23 +92,9 @@ export function createOccupancyTracker({ thresholdMs, sampleIntervalMs, now } = 
   };
   const resolveNow = (nowMs) => (Number.isFinite(nowMs) ? nowMs : currentNow());
 
-  /** @type {Map<string, object>} */
   const records = new Map();
 
-  function freshRecord(day) {
-    return {
-      state: "unknown",
-      day,
-      busySince: null,
-      streakMs: 0,
-      busyMsToday: 0,
-      nudged: false,
-      nudgesToday: 0,
-      lastSampleAt: null,
-    };
-  }
-
-  /** 跨日（Asia/Shanghai）：只清零当日统计；保留连续忙碌段与已提醒状态。 */
+  /** 跨日（Asia/Shanghai）：只清零当日统计；保留连续忙碌段与提醒进度。 */
   function rollover(record, nowMs) {
     const day = occupancyDayKey(nowMs);
     if (record.day === day) return;
@@ -135,9 +114,14 @@ export function createOccupancyTracker({ thresholdMs, sampleIntervalMs, now } = 
     return record;
   }
 
-  /** 当前记录是否到了该返一条提醒的时刻（只按已观测到的连续忙碌时长判定）。 */
+  /** 当前记录是否到了该返一条提醒的时刻（只看已观测到的连续忙碌时长）。 */
   function reminderDue(record) {
-    return Boolean(record && !record.nudged && record.busySince != null && record.streakMs >= threshold);
+    return Boolean(
+      record
+      && record.busySince != null
+      && record.streakMs >= threshold
+      && (record.lastRemindedBusyMs == null || record.streakMs - record.lastRemindedBusyMs >= threshold),
+    );
   }
 
   function reminderOf(sessionId, record) {
@@ -145,11 +129,23 @@ export function createOccupancyTracker({ thresholdMs, sampleIntervalMs, now } = 
     const minutes = Math.max(1, Math.round(busyMs / 60_000));
     return {
       sessionId,
-      id: occupancyReminderId(sessionId, record.busySince),
+      id: occupancyReminderId(sessionId, record.busySince, record.nudgeSeq + 1),
       minutes,
       busyMs,
       text: occupancyReminderText(minutes),
     };
+  }
+
+  /** 压缩等场景取本段仍未处理的强提醒正文；不改变提醒进度、不产生新间隔。 */
+  function pendingReminder(sessionId, nowMs) {
+    if (typeof sessionId !== "string" || !sessionId) return null;
+    const at = resolveNow(nowMs);
+    const record = records.get(sessionId);
+    if (!record || record.busySince == null) return null;
+    const busyMs = record.streakMs + (record.state === "busy" && Number.isFinite(record.lastSampleAt) ? Math.max(0, at - record.lastSampleAt) : 0);
+    if (busyMs < threshold) return null;
+    const minutes = Math.max(1, Math.round(busyMs / 60_000));
+    return { sessionId, minutes, busyMs, text: occupancyReminderText(minutes) };
   }
 
   /** 只保留 targets 里的记录；返回剪除条数。 */
@@ -164,12 +160,7 @@ export function createOccupancyTracker({ thresholdMs, sampleIntervalMs, now } = 
     return removed;
   }
 
-  /**
-   * 应用一轮批量样本。返回本轮应投递的提醒数组（可能为空）。
-   * @param {number} nowMs
-   * @param {string[]} targets 去重后的在岗项目负责人 sessionId
-   * @param {Map<string, boolean|undefined>|Record<string, boolean|undefined>} runningById
-   */
+  /** 应用一轮批量样本，返回本轮应投递的提醒数组。 */
   function applySample(nowMs, targets, runningById) {
     const at = resolveNow(nowMs);
     const ids = normalizeTargets(targets);
@@ -190,7 +181,8 @@ export function createOccupancyTracker({ thresholdMs, sampleIntervalMs, now } = 
           // 新的一段忙碌（首次观测或 idle 之后）：从现在起算。
           record.busySince = at;
           record.streakMs = 0;
-          record.nudged = false;
+          record.nudgeSeq = 0;
+          record.lastRemindedBusyMs = null;
         }
         // 从 unknown/unavailable 恢复到 busy：保留本段 streak 与已送达的提醒进度，
         // 本次不补算盲区时长（未知期间不计时），后续连续 busy 样本继续累计。
@@ -202,7 +194,8 @@ export function createOccupancyTracker({ thresholdMs, sampleIntervalMs, now } = 
         record.state = "idle";
         record.busySince = null;
         record.streakMs = 0;
-        record.nudged = false;
+        record.nudgeSeq = 0;
+        record.lastRemindedBusyMs = null;
         record.lastSampleAt = at;
       } else {
         // 缺行 / 非 boolean / 抛错 / 超时：不计时、不提醒、不重置。
@@ -213,21 +206,20 @@ export function createOccupancyTracker({ thresholdMs, sampleIntervalMs, now } = 
     return reminders;
   }
 
-  /**
-   * 投递成功后标记本段提醒已送达：nudged=true、nudgesToday++（同一段重复调用幂等；
-   * 未到期的提前调用不接受；同一段后续不再产生提醒）。
-   * 兼容 markReminded(sessionId) 与 markReminded(sessionId, nowMs)。
-   */
+  /** 投递成功后推进提醒进度；同一间隔内幂等，未到阈值不接受。 */
   function markReminded(sessionId, nowMs) {
     if (typeof sessionId !== "string" || !sessionId) return false;
+    const at = resolveNow(nowMs);
     const record = records.get(sessionId);
     if (!record) return false;
-    if (Number.isFinite(nowMs)) rollover(record, nowMs);
+    if (Number.isFinite(nowMs)) rollover(record, at);
     if (!reminderDue(record)) return false;
-    record.nudged = true;
+    record.lastRemindedBusyMs = record.streakMs;
+    record.nudgeSeq += 1;
     record.nudgesToday += 1;
     return true;
   }
+
 
   /**
    * 标记为不可用（无 sessionController / 只读实例等）：不计时、不提醒、不重置。
@@ -302,6 +294,7 @@ export function createOccupancyTracker({ thresholdMs, sampleIntervalMs, now } = 
     markReminded,
     markUnavailable,
     prune,
+    pendingReminder,
     view,
     get size() { return records.size; },
   };

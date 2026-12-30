@@ -2,7 +2,7 @@
  * occupancy-delivery.js — 在岗项目负责人提醒的逐条真实投递（由 engine 在 supervisor tick 调用）。
  *
  * 只有宿主投递返回 delivered===true 才 markReminded 并记入 outcome.delivered；失败/抛错不计数、
- * 记日志，下一轮同一段以同一 id 重试。零持久化、零定时器。
+ * 记日志，下一轮同一间隔以同一 id 重试，成功后推进下一次提醒。零持久化、零定时器。
  */
 export async function deliverOccupancyReminders(engine, reminders, { now, tracker, outcome }) {
   for (const reminder of reminders) {

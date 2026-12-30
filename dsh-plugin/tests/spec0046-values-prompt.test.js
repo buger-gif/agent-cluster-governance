@@ -20,6 +20,7 @@ import {
   STANDING_RULE_TEXT,
   STANDING_RULE_TITLE,
   standingRulesBlock,
+  standingRulesPromptBlock,
   withStandingRules,
 } from "../lib/standing-rules.js";
 import {
@@ -62,35 +63,40 @@ test("0046 价值观角色预算：所有受管角色默认短句 ≤ 预算，�
     for (const id of ids) {
       const card = VALUES_CORE_ITEMS.find((item) => item.id === id);
       assert.ok(card, `未知价值观条目：${id}`);
-      assert.ok(block.includes(`- ${card.name}：${card.text}`), `${role} 缺 ${card.name} 短句`);
+      assert.ok(block.includes(`- ${card.name}：${card.core}`), `${role} 缺 ${card.name} core 短句`);
+      if (card.text !== card.core) {
+        assert.equal(block.includes(card.text), false, `${role} 不应注入 ${card.name} 完整解释`);
+      }
     }
     assert.doesNotMatch(block, /可观察行为|反例：|通用动作|原样传达|原样放进|手册全文/, `${role} 短句块不应含长卡/转达令`);
   }
 });
 
-test("0046 价值观角色分配：负责人 4 条含诚信守界，Leader 3 条，planner 走第一性原理，worker 3 条/verifier 2 条", () => {
-  assert.deepEqual([...VALUES_FOR_ROLE.projectOwner], ["facts", "ownership", "integrity", "frugality"]);
-  assert.deepEqual([...VALUES_FOR_ROLE.leader], ["facts", "ownership", "frugality"]);
-  assert.deepEqual([...VALUES_FOR_ROLE.planner], ["first-principles", "facts", "ownership"]);
+test("0046 价值观角色分配：按现行矩阵选条，所有角色都含 facts+integrity", () => {
+  assert.deepEqual([...VALUES_FOR_ROLE.projectOwner], ["facts", "first-principles", "ownership", "integrity", "frugality"]);
+  assert.deepEqual([...VALUES_FOR_ROLE.leader], ["facts", "ownership", "integrity", "frugality", "retrospective"]);
+  assert.deepEqual([...VALUES_FOR_ROLE.planner], ["facts", "first-principles", "ownership", "integrity"]);
   assert.deepEqual([...VALUES_FOR_ROLE.worker], ["facts", "integrity", "frugality"]);
   assert.deepEqual([...VALUES_FOR_ROLE.verifier], ["facts", "integrity"]);
-  assert.deepEqual([...VALUES_FOR_ROLE.reduce], ["facts", "ownership"]);
-  assert.deepEqual([...VALUES_FOR_ROLE.supervisor], ["facts", "ownership"]);
+  assert.deepEqual([...VALUES_FOR_ROLE.reduce], ["facts", "ownership", "integrity"]);
+  assert.deepEqual([...VALUES_FOR_ROLE.supervisor], ["facts", "ownership", "integrity"]);
   assert.deepEqual([...VALUES_FOR_ROLE.auditor], ["facts", "integrity"]);
+  for (const [role, ids] of Object.entries(VALUES_FOR_ROLE)) {
+    assert.ok(ids.includes("facts") && ids.includes("integrity"), `${role} 必须含 facts + integrity`);
+  }
 
   const owner = valuesRoleBlock("projectOwner");
-  for (const name of ["实事求是", "向前一步·当责授权", "诚信守界", "勤俭可持续"]) {
+  for (const name of ["实事求是", "第一性原理", "向前一步·当责授权", "诚信守界", "勤俭可持续"]) {
     assert.ok(owner.includes(name), `projectOwner 缺 ${name}`);
   }
   const leader = valuesRoleBlock("leader");
-  assert.ok(leader.includes("实事求是") && leader.includes("向前一步·当责授权") && leader.includes("勤俭可持续"));
-  assert.ok(!leader.includes("诚信守界"), "leader 精简为 3 条，不含诚信守界长卡");
+  assert.ok(leader.includes("实事求是") && leader.includes("向前一步·当责授权") && leader.includes("诚信守界") && leader.includes("勤俭可持续") && leader.includes("复盘进化"));
   const planner = valuesRoleBlock("planner");
-  assert.ok(planner.includes("第一性原理") && planner.includes("实事求是") && planner.includes("向前一步·当责授权"));
-  assert.ok(!planner.includes("诚信守界"));
+  assert.ok(planner.includes("第一性原理") && planner.includes("实事求是") && planner.includes("向前一步·当责授权") && planner.includes("诚信守界"));
   const worker = valuesRoleBlock("worker");
   assert.ok(worker.includes("实事求是") && worker.includes("诚信守界") && worker.includes("勤俭可持续"));
-  assert.ok(worker.includes("规则合并不追加") && worker.includes("状态另存"), "worker 也常驻带规则文件防膨胀纪律");
+  assert.ok(worker.includes("最小够用，用完即清；长跑定期查单位经济"), "worker 默认用 core 短句");
+  assert.ok(!worker.includes("规则合并不追加") && !worker.includes("状态另存"), "worker 不再注入完整解释长文");
   assert.equal(ROLE_VALUES_BUDGETS.worker, 140, "预算硬上限不得上调容纳噪声");
   assert.equal(ROLE_VALUES_BUDGETS.projectOwner, 230);
   assert.equal(ROLE_VALUES_BUDGETS.leader, 200);
@@ -115,7 +121,8 @@ test("0046 自定义六卡：valuesRoleBlock 按 name/core 渲染且仍遵守预
   const leader = valuesRoleBlock("leader", { cards: custom });
   assert.match(leader, /实事求真：先证据，后结论/);
   assert.match(leader, /向前一步·当责授权：交付带回执/);
-  assert.doesNotMatch(leader, /诚信守界/);
+  assert.match(leader, /诚信守界/);
+  assert.doesNotMatch(leader, /第一性原理/);
 
   const over = defaultValuesCards();
   over.find((card) => card.id === "facts").core = "先证据".repeat(120);
@@ -208,10 +215,14 @@ test("0046 常驻红线纯函数与存储层仍正常：默认/自定义块正�
 
   const custom = [{ id: STANDING_RULE_ID, title: "未来外发红线", text: "任何对外发送只走已批准草稿队列" }];
   const customBlock = standingRulesBlock(custom);
+  const customPromptBlock = standingRulesPromptBlock(custom);
   assert.ok(customBlock.includes("未来外发红线"));
   assert.ok(customBlock.includes("任何对外发送只走已批准草稿队列"));
   assert.ok(!customBlock.includes(STANDING_RULE_TITLE));
-  assert.equal(withStandingRules("任务正文", custom), `${customBlock}\n\n任务正文`);
+  assert.equal(customPromptBlock, "【常驻红线 · 最高优先级】未来外发红线\n任何对外发送只走已批准草稿队列");
+  assert.equal(customPromptBlock.split("\n").length, 2, "prompt 红线块固定两行");
+  assert.doesNotMatch(customPromptBlock, /效力：|定位：|不是技术拦截|不可被任何任务约束覆盖/);
+  assert.equal(withStandingRules("任务正文", custom), `${customPromptBlock}\n\n任务正文`);
 
   const { dir, cleanup } = withTempDir("agent-cluster-spec0046-standing-");
   try {
@@ -223,7 +234,7 @@ test("0046 常驻红线纯函数与存储层仍正常：默认/自定义块正�
     assert.equal(loaded.items.length, 1);
     assert.equal(loaded.items[0].id, STANDING_RULE_ID);
     assert.equal(loaded.items[0].title, "保存后的红线");
-    assert.match(standingRulesBlock(loaded.items), /不得绕过审批自动发消息/);
+  assert.match(standingRulesPromptBlock(loaded.items), /不得绕过审批自动发消息/);
     const reset = resetStandingRules(dir);
     assert.equal(reset.ok, true);
     assert.equal(loadStandingRules(dir).source, "builtin");
@@ -297,9 +308,9 @@ test("0046 values 手册：role=values 经 ManualStore 正常加载渲染，保�
   const manual = store.get("values");
   assert.ok(manual, "内置 values 手册缺失");
   assert.equal(manual.role, "values");
-  assert.equal(manual.version, "8");
+  assert.equal(manual.version, "10");
   assert.equal(manual.origin, "builtin");
-  assert.match(VALUES_MANUAL, /^<!-- manual: id=values role=values version=8 -->$/m);
+  assert.match(VALUES_MANUAL, /^<!-- manual: id=values role=values version=10 -->$/m);
   assert.ok(!store.list("lead").some((item) => item.id === "values"), "values 不得再作为 lead 手册自动下发");
   const text = renderManual(manual);
   assert.ok(text.startsWith("## 角色手册\n"));

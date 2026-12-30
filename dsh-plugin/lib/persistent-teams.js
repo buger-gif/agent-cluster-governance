@@ -811,7 +811,7 @@ export class PersistentTeamRegistry {
    * （team_history_full），由上层先归档，不静默删证。
    * @returns {{team: object, assignment: object}}
    */
-  beginAssignment({ teamId, goal, doneWhen, boundary, model = null, at } = {}) {
+  beginAssignment({ teamId, goal, doneWhen, boundary, model = null, taskId = null, at } = {}) {
     const team = this._requireTeam(teamId);
     if (team.status !== "active") {
       throw new PersistentTeamError("team_not_active", `team ${teamId} is not active`, {
@@ -820,7 +820,7 @@ export class PersistentTeamRegistry {
       });
     }
     const goalText = inputText("goal", goal, { max: 8000 });
-    const doneWhenText = inputText("doneWhen", doneWhen, { max: 8000 });
+    const doneWhenText = inputText("doneWhen", doneWhen, { max: 8000 }); const assignmentTaskId = optionalInputText("taskId", taskId, { max: 200 });
     const running = team.assignments.find((assignment) => assignment.state === "running");
     if (running) {
       throw new PersistentTeamError("team_busy", `team ${teamId} already has a running assignment`, {
@@ -848,7 +848,7 @@ export class PersistentTeamRegistry {
       summary: null,
       usage: { input: 0, output: 0, cached: 0, known: false },
       goal: goalText,
-      doneWhen: doneWhenText,
+      doneWhen: doneWhenText, ...(assignmentTaskId ? { taskId: assignmentTaskId } : {}),
       ...(normalizedBoundary ? { boundary: normalizedBoundary } : {}),
       ...(assignmentModel ? { model: assignmentModel } : {}),
     };

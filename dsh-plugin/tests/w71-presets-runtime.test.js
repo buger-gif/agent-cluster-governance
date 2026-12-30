@@ -483,10 +483,12 @@ test("W71 runtime-info 单源：版本与捆绑 SKILL 头同步，公开任务�
   assert.equal(pkg.version, RUNTIME_VERSION);
   assert.equal(RUNTIME_VERSION, "0.1.1");
   assert.equal(DEFAULTS_VERSION, "2026-12-18.1");
-  assert.equal(SKILL_VERSION, "40");
+  assert.equal(SKILL_VERSION, "44");
   assert.equal(PLAN_SCHEMA_VERSION, 4);
   const skillText = readBundledSkill();
   assert.equal(bundledSkillPath(), join(root, "skill", "agent-cluster", "SKILL.md"));
+  assert.equal(bundledSkillPath("prompt-craft"), join(root, "skill", "prompt-craft", "SKILL.md"));
+  assert.match(readBundledSkill("prompt-craft"), /^name: prompt-craft$/m);
   assert.equal(parseSkillVersion(skillText), null, "现行 SKILL 不带头部版本");
   assert.match(skillText, /^# 集群治理 · 项目负责人手册$/m);
   assert.equal(/\bW\d+\b|20\d{2}-\d{2}-\d{2}|(?<![A-Za-z0-9_-])v\d+(?:[–-]v?\d+)?(?![A-Za-z0-9_])/.test(skillText), false, "SKILL 不得写工单号/日期/可见版本");
@@ -504,7 +506,7 @@ test("W71 runtime-info 单源：版本与捆绑 SKILL 头同步，公开任务�
     assert.equal(re.test(task.description), false, "当前工具 description 不得回灌旧流程噪声");
   }
   assert.equal(RUNTIME_CAPABILITIES.planSchemaVersion, 4);
-  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "40");
+  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "44");
 });
 
 test("W71 inspectSkill 只读状态：missing/current/stale/locally_modified/other_instance；绝不写文件", () => {
@@ -546,6 +548,8 @@ test("W71 inspectSkill 只读状态：missing/current/stale/locally_modified/oth
     assert.equal(info.defaultsVersion, DEFAULTS_VERSION);
     assert.equal(info.skill.status, "other_instance");
     assert.equal(info.skill.installedVersion, 10);
+    assert.equal(info.skills["agent-cluster"].status, "other_instance");
+    assert.equal(info.skills["prompt-craft"].status, "missing");
     assert.equal(info.capabilities.planSchemaVersion, 4);
     assert.deepEqual(info.capabilities.topologies, [...TOPOLOGIES]);
     assert.deepEqual(info.capabilities.presets, { batch: 1, dag: 1, serial: 1, continuous: 1 });
@@ -553,6 +557,8 @@ test("W71 inspectSkill 只读状态：missing/current/stale/locally_modified/oth
     assert.ok(info.capabilities.policyFields.includes("concurrency"));
     const missing = buildRuntimeInfo({ version: "test", home: join(dir, "none"), stateDir: join(dir, "none-state"), instanceId: "inst-1", sourceText: source });
     assert.equal(missing.skill.status, "missing");
+    assert.equal(missing.skills["agent-cluster"].status, "missing");
+    assert.equal(missing.skills["prompt-craft"].status, "missing");
     assert.equal(missing.skillVersion, Number(SKILL_VERSION));
     assert.deepEqual([...SKILL_STATUSES], ["current", "stale", "locally_modified", "other_instance", "missing"]);
   } finally {
@@ -582,8 +588,10 @@ test("W71 /api/state 含只读 runtime；复用同一 runtimeInfo、不写 marke
     assert.equal(state.ok, true);
     assert.equal(state.runtime.version, RUNTIME_VERSION);
     assert.equal(state.runtime.defaultsVersion, DEFAULTS_VERSION);
-    assert.equal(state.runtime.skillVersion, 40);
+    assert.equal(state.runtime.skillVersion, 44);
     assert.equal(state.runtime.skill.status, "current");
+    assert.equal(state.runtime.skills["agent-cluster"].status, "current");
+    assert.equal(state.runtime.skills["prompt-craft"].status, "missing");
     assert.equal(existsSync(join(stateDir, "skill-owner.json")), false, "state 只读探测不得写 marker");
     assert.deepEqual(state.runtime.capabilities.presets, { batch: 1, dag: 1, serial: 1, continuous: 1 });
     // 缺省（不传 runtimeInfo）的旧构造仍能给出 runtime，不崩。

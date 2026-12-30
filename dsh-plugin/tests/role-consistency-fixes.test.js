@@ -35,7 +35,7 @@ const readBundled = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8")
 
 const SKILL = readBundled("../skill/agent-cluster/SKILL.md");
 const MAPREDUCE = readBundled("../skill/agent-cluster/reference/mapreduce.md");
-const SKILL_AUTHORING = readBundled("../skill/agent-cluster/reference/project-skill-authoring.md");
+const SKILL_AUTHORING = readBundled("../skill/prompt-craft/reference/project-skill-authoring.md");
 const LEAD = readBundled("../skill/manuals/lead.md");
 const SUPERVISOR = readBundled("../skill/manuals/supervisor.md");
 const CONTRACT_V4 = readBundled("../../docs/specs/contracts/tool-schemas-v4.md");
@@ -204,8 +204,8 @@ test("契约 v4 / 0045 / README：公开 action 含 resume、verifier 不持 clu
 
   const hygiene = checkSkillHygiene(loadRepoHygieneInput(PLUGIN_ROOT));
   assert.ok(
-    CONTRACT_V4.includes(`${hygiene.sizes.skillBytes}/9000`),
-    `契约 v4 应记录当前 SKILL ${hygiene.sizes.skillBytes}/9000 bytes`,
+    CONTRACT_V4.includes(`${hygiene.sizes.skillBytes}/8700`),
+    `契约 v4 应记录当前 SKILL ${hygiene.sizes.skillBytes}/8700 bytes`,
   );
 
   assert.doesNotMatch(SPEC_0045, /verifier[^\n]*view\/report/, "0045 不得再写 verifier 有 view/report");

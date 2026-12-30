@@ -49,14 +49,14 @@ test("manuals W68: lead.md 是内置手册，清单/解析/hash 齐全", () => {
     assert.ok(manual, `内置清单缺少 ${id}`);
     assert.equal(manual.origin, "builtin");
     assert.equal(manual.role, id);
-    assert.equal(manual.version, id === "lead" ? "10" : id === "cell-leader" ? "2" : id === "executor" ? "2" : "1");
+    assert.equal(manual.version, id === "lead" ? "11" : id === "cell-leader" ? "2" : id === "executor" ? "2" : "1");
     assert.match(manual.hash, /^[a-f0-9]{64}$/);
     assert.ok(manual.checklist.length >= 2, `${id} 验收清单应保持`);
     assert.ok(renderManual(manual).includes("## 验收清单"), `${id} 渲染应包含验收清单`);
   }
   const lead = store.get("lead");
   assert.ok(lead.id === "lead" && lead.role === "lead");
-  assert.equal(lead.version, "10");
+  assert.equal(lead.version, "11");
   assert.equal(lead.origin, "builtin");
   assert.ok(lead.checklist.length >= 3, "lead 手册应保留至少 3 条验收清单");
 });
@@ -69,14 +69,14 @@ test("manuals W74/W76: values.md 是 values 角色内置手册，含六条卡/�
   assert.ok(manual, "内置清单缺少 values");
   assert.equal(manual.origin, "builtin");
   assert.equal(manual.role, "values");
-  assert.equal(manual.version, "8");
+  assert.equal(manual.version, "10");
   assert.match(manual.hash, /^[a-f0-9]{64}$/);
   assert.deepEqual(manual.checklist, [], "values 是软纪律，不新增验收清单硬核对项");
   assert.ok(store.list("values").some((item) => item.id === "values"), "values 角色应自动发现 values");
   const text = renderManual(manual);
   assert.ok(text.startsWith("## 角色手册\n"));
   assert.ok(!text.includes("角色手册（"), "渲染头不得暴露内部手册 id 与版本");
-  for (const pattern of [/六条统一版/, /行为纪律（必须遵守；非工具自动硬闸门）/, /实事求是——有据才说，错了就改/, /第一性原理——从目标和约束推导，不照抄惯例/, /向前一步·当责授权——授权内主动补位，授权后不甩责/, /诚信守界——红线不交易，签字不代劳/, /勤俭可持续——最小够用，用完即清/, /复盘进化——把教训变成机制/, /一页 6 条卡/, /自检 6 问/, /经营审查四问/, /每可验收结果真实成本/, /单任务方法/, /同口径前后对比或证据/, /没有证据的「继续观察」不算完成/, /completed 只是执行结束/, /delivered 只待独立复核/, /verified 须独立复核通过/, /accepted 只由真人/, /prompt\.context/ , /不渲长卡/, /派工文本不手抄全文/]) {
+  for (const pattern of [/六条统一版/, /行为纪律（必须遵守；非工具自动硬闸门）/, /实事求是——有据才说，错了就改/, /第一性原理——从目标和约束推导，不照抄惯例/, /向前一步·当责授权——授权内主动补位，授权后不甩责；报告带证据、下一步、负责人与 ETA/, /诚信守界——红线不交易，签字不代劳/, /勤俭可持续——最小够用，用完即清/, /复盘进化——把教训变成机制/, /一页 6 条卡/, /自检 6 问/, /经营审查四问/, /每可验收结果真实成本/, /单任务方法/, /同口径前后对比或证据/, /没有证据的「继续观察」不算完成/, /completed 只是执行结束/, /delivered 只待独立复核/, /verified 须独立复核通过/, /accepted 只由真人/, /prompt\.context/ , /不渲完整解释/, /派工文本不手抄价值观/, /core 短句/]) {
     assert.match(text, pattern, `values 手册缺少：${pattern}`);
   }
   assert.doesNotMatch(text, /## 验收清单/);
@@ -100,7 +100,7 @@ test("manuals W68/0045: lead 手册明确固定 Leader 的本人动作、成员�
     ["send_message 催办纠偏", /用 `send_message` 给本队成员催办纠偏/],
     ["成员不能再派/调治理工具", /成员看不到上级对话，也不能再分派或调用治理\/团队工具/],
     ["成员最终回复自动回传", /成员最终回复自动回传给你/],
-    ["价值观走 prompt.context 不转抄", /由插件经 `prompt\.context` 按角色注入精选短句[^\n]*不转抄价值观/],
+    ["价值观走 prompt.context 不转抄", /按角色由插件经 `prompt\.context` 注入 core 短句[^\n]*不转抄价值观/],
     ["不自动催办", /不会自动催办/],
     ["状态口径 verified/accepted", /verified 须独立复核通过；accepted 只由真人最终或明确关口接受/],
     ["delivered 只待独立复核", /`delivered` 只是待独立复核，不是 accepted/],

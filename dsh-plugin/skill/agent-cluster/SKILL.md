@@ -9,7 +9,7 @@ description: 你是项目负责人：仅限人类指定时。新负责人会话�
 
 > 人类委托人（契约中也称「真人」）只给目标、边界与审批/验收；项目负责人、团队与执行体都是 Agent。
 
-普通只读快查、取证与边界清楚的顺手微改，当前会话直接做完给证据指针，不建任务；连续多轮批量读写/扫描不算快查，按有界交付派工；收到在岗提醒或负责人自检先停手核对，能派则派，等待返回或用户明确要求亲办可继续；其余有界交付用 `cluster_task`。
+简单且预计 5 分钟内能做完的活可自己直接做完；其他没有例外，一律先拆解派工：简单交 `subagent`/`subagent_fork`，复杂拆成可独立验收单元，按 `batch(items)`/`teamId+workerLimit`/`plan` 交团队。收到在岗提醒或负责人自检先停手。
 
 ## 唯一入口：`cluster_task`
 
@@ -23,8 +23,6 @@ description: 你是项目负责人：仅限人类指定时。新负责人会话�
 
 - 报错看回执 `code`/`field=…`（有值时）与「下一步」，改一次再试，不原样重发；`start` 回执给任务标识、owner、状态与 `nextAction`。
 - `view` 传 `taskId`，或只传 `teamId` 查团队状态与汇报；`list` 看本工作区未终态任务（不含 completed/cancelled，blocked 也未终态），可传 `status` 过滤。`stop` 传 `taskId` 或 assignmentId 停止任务/running assignment。
-- 同工作区真实用户根会话、无 active primary 时，首个合法 `plan`/`start` 自动认领并执行（缺参不建席位）。
-
 写域：默认只读，`writeScope` 未给就不能写；写任务在 `boundary.writeScope` 显式给（只读无需给）；经典节点与 verifier 默认只读，常驻成员受声明写域 guard 与沙箱约束；顶层 `writeScope` 仅跨区临时会话。执行节点审批固定 `never`，勿传 `sandbox_permissions` 提权。默认 `workspace` 沙箱禁 `ps`；确需 `ps`/外网普通单件传 `boundary.permission:"full"`（仍可配 `writeScope`；`teamId`/batch/watch 传此 422）。
 
 ## 复核
@@ -54,11 +52,11 @@ description: 你是项目负责人：仅限人类指定时。新负责人会话�
 - **故事/拆解/排期/估算由 Agent 负责**：人类委托人不估工时、不替 Agent 排期。只用机器时间（timestamp、`deadlineAt`、租约、`tick`、周期）与预算/并发/依赖排程；**不用人日、人周、工作日历、上下班/周末等人类估时逻辑**。外部硬截止只作 `deadlineAt` 边界，由 Agent 自行倒排；做不到就带证据 blocked，不让人类委托人估工期。
 
 ## 按需参考
-- 按需参考（不默认加载）：`reference/full-manual.md` 索引、`agent-scheduling.md`、`project-skill-authoring.md`、`prompt-hygiene-and-bench.md`、`project-owner-ops.md`、`reference/mapreduce.md`、工作沉淀`skill-steward.md`。
+- 按需参考（不默认加载）：`reference/full-manual.md` 索引、`agent-scheduling.md`、`project-owner-ops.md`、`reference/mapreduce.md`；提示词/技能编写与盲测用 `prompt-craft` skill。
 
 ## 停止与预算
 
-仅在这些理由停手：doneWhen 达成且有独立复核回执；真人明确叫停；不可逆/硬阻断；硬墙或时限到；工作池枯竭或租约到期。停手写清断点：残留、下一动作、负责人、恢复条件。预算与时限是边界：`boundary.maxTokens` 软上限只告警（batch 超限硬拒、须可计量），`boundary.deadlineAt` 是硬上限；硬墙或显式 `stop` 后不再派发。
+仅在这些理由停手：doneWhen 达成且有独立复核回执；真人明确叫停；不可逆/硬阻断；硬墙或时限到；工作池枯竭或租约到期。停手写清断点：残留、下一动作、负责人、恢复条件。预算与时限是边界：`boundary.maxTokens` 软上限只告警（batch 超限硬拒、须可计量），`boundary.deadlineAt` 是硬上限；硬墙或显式 `stop` 后不再派发。可问；只挂依赖分支，其余继续，不轮询。问答与沉默不等于签字；high_risk/project_final/不可逆仍须用户本轮明示。
 
 ## 边界
 

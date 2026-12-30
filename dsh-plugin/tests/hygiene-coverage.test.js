@@ -408,7 +408,7 @@ test("0040: 价值观面板可见文案锚点与 panel↔client 同步；注释�
 
   // 仅 client 漂移（安全文案）也必须报，防止只改 panel 没重建 client。
   bad = repoInput();
-  const label = "口径来源：内置 values 手册（values-core）· 六卡展示；注入按角色精选短句";
+  const label = "口径来源：内置 values 手册（values-core）· 六卡展示；注入按角色精选 core 短句";
   assert.ok(bad.client.includes(label));
   bad.client = bad.client.replace(label, `${label}（旧口径）`);
   assert.ok(hasCode(checkSkillHygiene(bad), "PANEL_VALUES_CLIENT_DRIFT"), "panel/client 可见文案不同步应报");
@@ -524,7 +524,7 @@ test("0040: 真 CLI main 走同一完整 loader，stdout 旧体检行不变且 s
   assert.equal(child.status, 0, `${child.stdout}\n${child.stderr}`);
   assert.match(
     child.stdout.trim(),
-    /^skill hygiene ok: skill v\d+, manuals .*SKILL \d+\/9000 bytes, baseline \d+\/900 chars$/,
+    /^skill hygiene ok: skill v\d+, manuals .*SKILL \d+\/8700 bytes, baseline \d+\/900 chars$/,
     "旧消费者依赖的成功 stdout 行必须保持原形态（新覆盖不污染 stdout）",
   );
   assert.match(child.stderr, /工具 description \d+ 个内部定义 \+ 5 个公开工具\/\d+ 个参数\/\d+ 字符/, "真 CLI 必须把内部定义和当前 5 个公开工具都算入覆盖");

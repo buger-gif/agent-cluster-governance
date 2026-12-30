@@ -10,6 +10,7 @@ import {
   taskFailure, taskListRows, resolveTaskWorkspace, teamMatchesWorkspace, taskCardFrom,
 } from "./tools-task-helpers.js";
 import { executeTeamAction } from "./tools-team.js";
+import { notifyPoolLeader, poolBatchNextAction } from "./tools-pool-notify.js";
 
 async function handleTempSessionStart(runtime, input, exec) {
   // 0045 §6：显式 workspaceId 不走普通交办（normalizeTaskStart 也不接受这些字段）：
@@ -253,26 +254,6 @@ function buildTaskStartFailure(engine, normalized, started, taskId) {
       entry: taskId ? { tool: "cluster_task", args: { action: "view", taskId } } : { tool: "cluster_task", args: { action: "start", goal: normalized.goal, doneWhen: normalized.doneWhen } },
     },
   });
-}
-
-async function notifyPoolLeader(runtime, normalized, taskId, full, poolActiveTeams) {
-  const engine = runtime.engine;
-  if (!(normalized.config === "batch" && Array.isArray(poolActiveTeams) && poolActiveTeams.length > 0
-    && typeof engine?.notifyPoolLeaderForBatch === "function")) return null;
-  const targetCampaign = full || { id: taskId };
-  try { return await engine.notifyPoolLeaderForBatch(targetCampaign, poolActiveTeams[0]); }
-  catch (error) { return { delivered: false, error: String(error?.message || error).slice(0, 200) }; }
-}
-
-function poolBatchNextAction(poolDispatch, taskId) {
-  if (!poolDispatch) return null;
-  return {
-    owner: "agent", verb: "view",
-    text: poolDispatch.delivered
-      ? `已通知团队 ${poolDispatch.notifiedTeamId} 的 Leader 用 next 领取；用 action=view 或 list 观察领取与独立复核进度。`
-      : "工作池已创建但自动唤醒 Leader 未确认送达；请用团队交办或消息提醒常驻 Leader 用 action=next 领取本池，并用 action=view 观察进度。",
-    entry: { tool: "cluster_task", args: { action: "view", taskId } },
-  };
 }
 
 function buildStartedFallbackValue(normalized, started, taskId, poolDispatch, poolNextAction, watchBinding) {

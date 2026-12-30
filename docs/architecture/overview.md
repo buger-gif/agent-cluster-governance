@@ -57,7 +57,7 @@ DSH host
 2. 归一：调用者身份来自真实 `exec.agent`/Host 注入；`workspaceId`/路径、团队、角色、claim/attempt 与状态由插件校验，`ActionKey`/`revision`/`lease`/`inputHash`/`outputDir` 由插件内部生成。
 3. 构型：无 `items/schedule` 是单件，有 `items` 是批次工作池，有 `schedule` 是值守，有 `gates` 才产生真人关口；复杂异构任务才需要 `plan → start(planId)`。
 4. 调度：工作进入内部任务/campaign 与 unit/claim 流水线；`CapacityScheduler` 按 effectiveK 与项目并行度发租约，受预算与依赖约束。
-5. 执行：`runner` 建独立会话（或可回退的 subagent），按角色裁剪工具面并注入角色手册/价值观短句；从会话事件取结果、usage、停止原因，严格解析结构化结果。
+5. 执行：`runner` 建独立会话（或可回退的 subagent），按角色裁剪工具面并注入角色手册、core 价值观短句与两行常驻红线短块；从会话事件取结果、usage、停止原因，严格解析结构化结果。
 6. 权限：按 `readonly/workspace/full` 设置并回读权限预设，结束时再核对；漂移即判失败并 fail-closed。
 7. 复核：`complete(delivered)` 后自动派不同执行实体独立复核，通过记 `verified`；`verified` 不等于真人 `accepted`。
 8. 收口：有界等待与终态回执；终态清理运行资源，保留断点、证据与账本；重启时仍 `running` 的常驻交办按 `failed/runtime_restarted` 有界收口。
@@ -117,7 +117,7 @@ DSH host
 ## 7. 状态机
 
 - 交办/工作项：`open → running → delivered → verified`，以及 `blocked / released / stopped`；`accepted` 只用于项目/阶段最终结果或明确真人关口。
-- 内部 campaign：`planning → planned → running → listening/awaiting-human/paused/deferred/blocked → completed|cancelled`；终态只读。
+- 内部 campaign：`planning → planned → running → listening/awaiting-human/paused/deferred/blocked → completed|cancelled`；终态只读。节点级 `awaiting-human`/`deferred` 只挂起该节点及依赖闭包，独立分支仍在 running 内继续；只有等待闭包外没有可推进的 `pending/running/queued` 分支时才整体进入 `awaiting-human/deferred`。
 - 权限：`node.permission ∈ readonly | workspace | full`；verify/audit 恒 readonly，unit 不得高于任务边界。
 - 完成口径：`verified` 需要独立复核证据；`unknown/submitted/notExercised` 一律不算通过。
 - 失败语义：fail-closed 优先于便利——未知 risk/writeMode/owner、不可能的 deadline、模型不存在、路径逃逸一律拒绝并落事件。
@@ -164,8 +164,8 @@ bash scripts/gate.sh --quick                 # ESM 语法 + build_client --check
 | 契约 | `docs/specs/contracts/*.md` |
 | 维护 runbook | `docs/implementation/runbooks/*.md` |
 
-## 11. 运行期价值观覆盖层
+## 11. 运行期价值观与常驻红线覆盖层
 
-- **模块分工**：`lib/values-core.js` 保留内置六卡与 `valuesCoreBlock(cards?)` 渲染；`lib/values-store.js` 负责覆盖层的校验、规范化、原子读写与清空；`lib/server.js` 暴露面板读取投影与人类写路由；`lib/engine.js` 做路径解析与只读保护；`lib/planner.js` 的 `nodePrompt` 消费可选卡片。
-- **数据流**：人类在 `#/values` 编辑 → `POST /api/values`（回环 + 同源 + token + 已验证人类）→ 写入 `<stateDir>/shared/values.json`，或 `reset` 删除该文件 → 之后新组装节点提示词 / 新尝试现读 → `valuesCoreBlock(customCards)`。坏文件 fail-safe 回退内置并标 `corrupt:true`；无覆盖回内置精简基线。
+- **模块分工**：`lib/values-core.js` 保留六条完整卡、`valuesCoreBlock(cards?)`（文档/面板/校验用完整渲染）与 `valuesRoleBlock(role,{cards})`（角色 core 短句）；`lib/standing-rules.js` 维护红线全文、完整展示块与两行 prompt 短块；`lib/values-store.js`/`standing-rules-store.js` 负责覆盖层的校验、规范化、原子读写与清空；`lib/server.js` 暴露面板读取投影与人类写路由；`lib/engine.js` 做路径解析与只读保护；`lib/role-surface.js` 的受管角色 `prompt.context` 消费角色短句与红线短块，并对 active Owner 安装同一来源的管理基线（order 230，`lib/project-owner-goal-surface.js#PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT`）；`nodePrompt` 不拼管理基线/红线/价值观。
+- **数据流**：人类在 `#/values` 编辑 → `POST /api/values` / `POST /api/standing-rules`（回环 + 同源 + token + 已验证人类）→ 写入 `<stateDir>/shared/values.json` / `standing-rules.json`，或 `reset` 删除 → 之后新组装的受管角色提示词上下文（`valuesRoleBlock(customCards)` 与 `standingRulesPromptBlock(items)`）现读。坏文件 fail-safe 回退内置并标 `corrupt:true`；无覆盖回内置默认。
 - **边界与审计**：只改运行期共享文件，不改仓库内置文案/手册/证据，不追溯已冻结提示词；不新增工具、审批/验收/容量语义、revision、SSE 事件或账本事件。读写契约见 `docs/specs/contracts/state-files.md`、`rest-api.md`、`rest-v3.md`、`panel-v3.md`、`panel-projection-v3.md`、`manuals-v3.md`。

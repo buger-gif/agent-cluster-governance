@@ -22,6 +22,7 @@ import {
   createRuntime,
   disposeRuntime,
   installSkill,
+  installSkills,
   resolveConfig,
   resolveStateDir,
   runtimeReadiness,
@@ -800,6 +801,121 @@ test("skill: 文件缺失重建保留其他 claim；次级 claimant 安全升级
   assert.equal(dropDefault.removed, true, "升级后仍要等全部 claim 离开才删除");
 });
 
+test("skills: 安装 agent-cluster 与 prompt-craft 各自目录/reference/marker，清理两个且不留空目录", () => {
+  const home = tempDir();
+  const stateDir = path.join(home, "state");
+  const installed = installSkills({ home, stateDir, instanceId: "multi", applyId: "a1" });
+  assert.equal(installed.ok, true, JSON.stringify(installed.skills));
+  assert.deepEqual(installed.skills.map((item) => item.skill), ["agent-cluster", "prompt-craft"]);
+
+  const agent = skillPaths({ home, stateDir });
+  const craft = skillPaths({ home, stateDir, skill: "prompt-craft" });
+  assert.equal(agent.marker, path.join(stateDir, "skill-owner.json"));
+  assert.equal(craft.marker, path.join(stateDir, "skill-owner-prompt-craft.json"));
+  for (const paths of [agent, craft]) {
+    assert.equal(existsSync(paths.file), true, paths.file);
+    assert.equal(existsSync(paths.marker), true, paths.marker);
+    assert.equal(existsSync(path.join(paths.dir, "reference")), true, paths.dir);
+  }
+  assert.equal(existsSync(path.join(agent.dir, "reference", "mapreduce.md")), true);
+  for (const moved of ["project-skill-authoring.md", "prompt-hygiene-and-bench.md", "skill-steward.md"]) {
+    assert.equal(existsSync(path.join(agent.dir, "reference", moved)), false, `agent-cluster 不应再安装 ${moved}`);
+    assert.equal(existsSync(path.join(craft.dir, "reference", moved)), true, `prompt-craft 缺 ${moved}`);
+  }
+  const craftMarker = JSON.parse(readFileSync(craft.marker, "utf8"));
+  assert.equal(craftMarker.skill, "prompt-craft");
+  assert.equal(craftMarker.digest, readMarkerDigest(craft.file));
+  assert.equal(craftMarker.files["SKILL.md"], craftMarker.digest);
+  assert.ok(craftMarker.files["reference/skill-steward.md"]);
+
+  for (const item of installed.skills) {
+    const cleaned = cleanupInstalledSkill({ skill: item, stateDir, instanceId: "multi", applyId: "a1" });
+    assert.equal(cleaned.removed, true, `${item.skill}: ${JSON.stringify(cleaned)}`);
+  }
+  for (const paths of [agent, craft]) {
+    assert.equal(existsSync(paths.file), false);
+    assert.equal(existsSync(paths.dir), false);
+    assert.equal(existsSync(paths.marker), false);
+  }
+});
+
+test("prompt-craft: HMR 共享 claim、本地修改的 SKILL/reference 不覆盖且卸载保留未改外副本", () => {
+  const sha = (text) => createHash("sha256").update(text, "utf8").digest("hex");
+  const home = tempDir();
+  const stateDir = path.join(home, "state");
+  const primary = installSkill({ home, stateDir, skill: "prompt-craft", instanceId: "default", applyId: "p1" });
+  const isolated = installSkill({ home, stateDir, skill: "prompt-craft", instanceId: "ac-isolated", applyId: "i1" });
+  assert.equal(primary.ok, true);
+  assert.equal(isolated.ok, true);
+  const paths = skillPaths({ home, stateDir, skill: "prompt-craft" });
+  let marker = JSON.parse(readFileSync(paths.marker, "utf8"));
+  assert.equal(marker.claims.length, 2);
+  assert.equal(cleanupInstalledSkill({ skill: isolated, instanceId: "ac-isolated", applyId: "i1", stateDir }).reason, "shared_by_other_instance");
+  assert.equal(existsSync(paths.file), true);
+  assert.equal(cleanupInstalledSkill({ skill: primary, instanceId: "default", applyId: "p1", stateDir }).removed, true);
+  assert.equal(existsSync(paths.file), false);
+  assert.equal(existsSync(paths.marker), false);
+
+  const home2 = tempDir();
+  const stateDir2 = path.join(home2, "state");
+  const installed = installSkill({ home: home2, stateDir: stateDir2, skill: "prompt-craft", instanceId: "default", applyId: "a1" });
+  assert.equal(installed.ok, true);
+  const paths2 = skillPaths({ home: home2, stateDir: stateDir2, skill: "prompt-craft" });
+  const modifiedRef = path.join(paths2.dir, "reference", "skill-steward.md");
+  writeFileSync(modifiedRef, `${readFileSync(modifiedRef, "utf8")}\n本地修改\n`, "utf8");
+  const modifiedDigest = sha(readFileSync(modifiedRef, "utf8"));
+  const upgraded = installSkill({ home: home2, stateDir: stateDir2, skill: "prompt-craft", instanceId: "default", applyId: "a2" });
+  assert.equal(upgraded.ok, true);
+  assert.equal(sha(readFileSync(modifiedRef, "utf8")), modifiedDigest, "本地修改的 reference 不得被覆盖");
+  assert.ok(upgraded.skippedReferences.includes("reference/skill-steward.md"));
+  const cleaned = cleanupInstalledSkill({ skill: upgraded, stateDir: stateDir2, instanceId: "default", applyId: "a2" });
+  assert.equal(cleaned.removed, false);
+  assert.equal(cleaned.reason, "locally_modified");
+  assert.equal(existsSync(paths2.file), false, "未改的 SKILL 应清理");
+  assert.equal(existsSync(path.join(paths2.dir, "reference", "project-skill-authoring.md")), false, "未改 reference 应清理");
+  assert.equal(existsSync(modifiedRef), true, "本地修改的 reference 应保留");
+
+  const home3 = tempDir();
+  const stateDir3 = path.join(home3, "state");
+  const installed3 = installSkill({ home: home3, stateDir: stateDir3, skill: "prompt-craft", instanceId: "default", applyId: "b1" });
+  assert.equal(installed3.ok, true);
+  writeFileSync(installed3.path, `${readFileSync(installed3.path, "utf8")}\n本地修改\n`, "utf8");
+  const refused = installSkill({ home: home3, stateDir: stateDir3, skill: "prompt-craft", instanceId: "default", applyId: "b2" });
+  assert.equal(refused.ok, false);
+  assert.match(refused.reason, /本地修改/);
+  assert.equal(cleanupInstalledSkill({ skill: installed3, stateDir: stateDir3, instanceId: "default", applyId: "b1" }).removed, false);
+  assert.equal(existsSync(installed3.path), true);
+  marker = JSON.parse(readFileSync(skillPaths({ home: home3, stateDir: stateDir3, skill: "prompt-craft" }).marker, "utf8"));
+  assert.equal(marker.skill, "prompt-craft");
+});
+
+test("skills: 旧 marker（无 files）升级 agent-cluster 时保留 claim 并备份旧 reference", () => {
+  const home = tempDir();
+  const stateDir = path.join(home, "state");
+  const paths = skillPaths({ home, stateDir });
+  const first = installSkill({ home, stateDir, instanceId: "default", applyId: "a1" });
+  const shared = installSkill({ home, stateDir, instanceId: "ac-isolated", applyId: "i1" });
+  assert.equal(first.ok, true);
+  assert.equal(shared.ok, true);
+  const marker = JSON.parse(readFileSync(paths.marker, "utf8"));
+  delete marker.files;
+  writeFileSync(paths.marker, JSON.stringify(marker), "utf8");
+  const oldRef = path.join(paths.dir, "reference", "mapreduce.md");
+  writeFileSync(oldRef, "旧版 reference 内容", "utf8");
+  const upgraded = installSkill({ home, stateDir, instanceId: "default", applyId: "a2" });
+  assert.equal(upgraded.ok, true, upgraded.reason);
+  assert.notEqual(readFileSync(oldRef, "utf8"), "旧版 reference 内容");
+  const backups = readdirSync(path.join(paths.dir, "reference")).filter((name) => name.includes(".bak-"));
+  assert.equal(backups.length, 1, "旧版无 digest reference 升级前必须留备份");
+  const nextMarker = JSON.parse(readFileSync(paths.marker, "utf8"));
+  assert.deepEqual(new Set(nextMarker.claims.map((claim) => claim.instanceId)), new Set(["default", "ac-isolated"]));
+  assert.equal(nextMarker.instanceId, "default");
+});
+
+function readMarkerDigest(file) {
+  return createHash("sha256").update(readFileSync(file, "utf8"), "utf8").digest("hex");
+}
+
 test("apply: 技能随 apply 安装、随统一 disposer 清理", async () => {
   const home = tempDir();
   const { ctx, state } = makeCtx();
@@ -812,9 +928,16 @@ test("apply: 技能随 apply 安装、随统一 disposer 清理", async () => {
   const marker = JSON.parse(readFileSync(runtime.skill.markerPath, "utf8"));
   assert.equal(marker.instanceId, "default");
   assert.equal(marker.applyId, runtime.applyId);
+  assert.equal(marker.path, runtime.skill.path);
+  const promptCraft = runtime.skills.find((item) => item.skill === "prompt-craft");
+  assert.equal(promptCraft?.ok, true);
+  assert.equal(existsSync(promptCraft.path), true);
+  assert.equal(existsSync(promptCraft.markerPath), true);
   await state.disposers[0]();
   assert.equal(existsSync(runtime.skill.path), false);
   assert.equal(existsSync(runtime.skill.markerPath), false);
+  assert.equal(existsSync(promptCraft.path), false);
+  assert.equal(existsSync(promptCraft.markerPath), false);
 });
 
 test("manuals: v3 默认共享 shared/manuals，旧 store 注入沿用根 manuals", () => {

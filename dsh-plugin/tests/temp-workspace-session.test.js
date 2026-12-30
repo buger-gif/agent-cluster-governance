@@ -335,6 +335,59 @@ test("result return: completed turn is delivered once to the sponsor from tick, 
   assert.equal(s.sent.length, 1);
 });
 
+test("sendToSponsor 回退 prompt 按真实回执：ok:false / accepted:false 不记送达，成功才完成", async (t) => {
+  const s = setup();
+  t.after(s.cleanup);
+  const result = await s.task.execute(basePayload({ writeScope: ["src"] }), exec());
+  assert.equal(result.ok, true);
+  s.engine.steerSession = async () => ({ delivered: false, reason: "no_agent" });
+  const controller = s.host.services.get("sessionController");
+  const prompts = [];
+  let response = { ok: false, error: "host rejected" };
+  controller.prompt = async (request) => { prompts.push(request); return response; };
+
+  assert.equal((await s.service.tick(NOW + 1000)).delivered, 0);
+  let record = s.service.get(result.taskId);
+  assert.equal(record.status, "active");
+  assert.equal(record.result.attempts, 1);
+  assert.match(record.lastError, /result_delivery_failed/);
+
+  response = { accepted: false, reason: "host busy" };
+  assert.equal((await s.service.tick(NOW + 2000)).delivered, 0);
+  record = s.service.get(result.taskId);
+  assert.equal(record.status, "active", "accepted:false 不能当成已回传");
+  assert.equal(record.result.attempts, 2);
+
+  response = { accepted: true };
+  assert.equal((await s.service.tick(NOW + 3000)).delivered, 1);
+  record = s.service.get(result.taskId);
+  assert.equal(record.status, "completed");
+  assert.equal(record.result.deliveredVia, "sessionController.prompt");
+  assert.equal(prompts.length, 3);
+});
+
+test("sendToSponsor 停机负责人抑制：steer 返回 suppressed 或抛错时都不回退 prompt 假送达", async (t) => {
+  const s = setup();
+  t.after(s.cleanup);
+  const record = { id: "temp-suppressed", workspaceId: "ws-target", sponsorSessionId: "owner-src" };
+  s.engine.isProjectOwnerStoodDown = () => true;
+  const controller = s.host.services.get("sessionController");
+  let promptCalls = 0;
+  controller.prompt = async () => { promptCalls += 1; return { accepted: true }; };
+
+  s.engine.steerSession = async () => ({ delivered: false, suppressed: true, reason: "projectOwner_stood_down" });
+  let delivered = await s.service.sendToSponsor(record, "结果", { idSuffix: "result", sourceKind: "plugin-temp-session-result" });
+  assert.equal(delivered.delivered, false);
+  assert.equal(delivered.suppressed, true);
+  assert.equal(promptCalls, 0, "suppressed 不能回退 prompt 绕过停机闸门");
+
+  s.engine.steerSession = async () => { throw new Error("steer boom"); };
+  delivered = await s.service.sendToSponsor(record, "结果", { idSuffix: "expired", sourceKind: "plugin-temp-session-expired" });
+  assert.equal(delivered.delivered, false);
+  assert.equal(delivered.suppressed, true);
+  assert.equal(promptCalls, 0, "steerSession 抛错/缺失时仍按停机抑制处理");
+});
+
 test("expiry: tick at expiresAt cancels session, downgrades to read-only, notifies sponsor once", async (t) => {
   const s = setup({ host: { holdTurn: true } });
   t.after(s.cleanup);

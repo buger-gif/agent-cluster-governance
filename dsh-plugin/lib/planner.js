@@ -219,11 +219,10 @@ function nodeLeadLines(node) {
   return [
     "你是本单元的受管 lead：通过原生 subagent 工具直接委派一阶成员（无需注册任何工具，插件自动归属与计量）。",
     `最多直接委派 ${Number.isInteger(node.teamSize) ? node.teamSize : 0} 名一阶成员；成员不能再派或调用治理工具。`,
-    "成员交付只是子任务材料，不由成员充当独立验收；你必须亲自核验整合，并产出完整可验收结果与证据。",
+    "成员交付只是子任务材料，不由成员充当独立验收；你必须亲自核验整合，并产出完整可验收结果与证据；你的单元结果不是最终验收，最终接受只由真人或明确关口决定，不由你自签。",
     "尽量一次并行派完，不要超过上限；成员 prompt 只写子任务与输入指针；本队工作用 cluster_task 的 list/view/report 只读查看与汇报（不领池/交割/停止任务），跨队协调用 cluster_peers/cluster_peer_send。",
   ];
 }
-
 function nodeObjectiveAndTitleLines(campaign, node) {
   const lines = [];
   // 0047 G10：同一 goal 不在 campaign 目标/阶段任务/具体工作里重复；taskText 已含完整
@@ -320,15 +319,15 @@ function nodeKindLines(node) {
     lines.push(`需要判定的单元：${(node.verifies || []).join(", ") || node.deps.join(", ")}`);
   }
   if (node.kind === "audit") {
-    lines.push("你是独立审计者：按 MissionComplete 口径检查分母是否全部验收、证据是否齐全。只读核对，不修改产物。");
+    lines.push("你是独立审计者：按 MissionComplete 口径检查分母是否全部验收、证据是否齐全。只读核对，不修改产物、不代签；最终接受不由你决定。");
   }
   if (node.kind === "integrate") {
-    lines.push("你是集成者：把上游产物合成一个可交付结果，冲突要显式说明。");
+    lines.push("你是集成者：把上游产物合成一个可交付结果，冲突要显式说明；不自行验收、不代签，最终接受不由你决定。");
   }
   if (node.kind === "cell") {
     lines.push("你是小组（cell）组长：汇总组内单元产物产出组结论，核对成员是否真的完成，冲突显式列出。");
     lines.push(`组内单元：${(node.verifies || node.deps || []).join(", ")}`);
-    lines.push("小组接受条件：子单元全部验收通过、组结论与证据齐全；任一项不满足输出 groupAccepted=false。");
+    lines.push("小组接受条件：子单元全部验收通过、组结论与证据齐全；任一项不满足输出 groupAccepted=false；组结果不是最终验收，不替代 verifier/真人，不代签。");
   }
   return lines;
 }
@@ -351,6 +350,7 @@ export function nodePrompt({ campaign, node, deps, manualText: _manualText, valu
   const attemptRoot = attemptId ? `work/attempts/${String(campaignId).replace(/[^a-zA-Z0-9._-]/g, "_")}/${String(node.id).replace(/[^a-zA-Z0-9._-]/g, "_")}/${attemptId}` : null;
   if (attemptId) lines.push(`本次 attemptId：${attemptId}${attemptRoot ? ` · attempt 根：${attemptRoot}/` : ""}。请在结果证据里带 producerAttemptId=${attemptId}。`);
   if (node.kind === "unit" && node.teamRole === "lead") lines.push(...nodeLeadLines(node));
+  if (node.kind === "unit" && node.teamRole !== "lead") lines.push("你是受管执行单元：只做本单元并交付真实产物与证据；不自验、不派工、不代签、不对外承诺；结果不是最终验收，由插件或真人按现行流程复核与接受。");
   lines.push(...nodeObjectiveAndTitleLines(campaign, node));
   lines.push(...nodeDoneWhenLines(campaign, node));
   if (node.writeScope) lines.push(`写入范围（只许改这里）：${node.writeScope}`);

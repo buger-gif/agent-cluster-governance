@@ -14,10 +14,10 @@
  *    停止理由、view/list 覆盖全部未终态任务、角色工具面如实；lead 手册口径与
  *    values-core 六条顺序同 values 手册一致，且价值观按角色预算下发；
  *  - 旧编排/名册词汇与旧长手册章节不得回到默认 SKILL；
- *  - 体量硬预算：SKILL 9000 bytes、values-core 默认输出 900 字符、各手册字节上限；
+ *  - 体量硬预算：SKILL 8700 bytes、values-core 默认输出 900 字符、各手册字节上限；
  *    自定义六条卡完整渲染另设 opt-in 上限 4000 字符（默认 900 绝不上调）；
  *  - 覆盖面：真实 createClusterTools / createPeerTools / workspace 工具与嵌套参数 description、
- *    standingRulesBlock()、renderManual() 渲染结果（含渲染头）、valuesCoreBlock(defaultValuesCards())，
+ *    standingRulesBlock()/standingRulesPromptBlock()、renderManual() 渲染结果（含渲染头）、valuesCoreBlock(defaultValuesCards())，
  *    以及 web/panel.js 与 lib/client.js 中价值观面板区域的可见字符串字面量（注释不算）。
  * 任一项不合规都阻断（exit 1）；预算告警也不是 advisory。
  *
@@ -32,15 +32,22 @@ import { LEAD_ALLOWED_TOOLS, NODE_DENIED_TOOLS } from "../lib/node-surface.js";
 import { createPeerTools } from "../lib/peer-comm.js";
 import { createPublicTools, PUBLIC_TOOL_NAMES } from "../lib/public-surface.js";
 import { createTeamReportTools } from "../lib/team-report.js";
-import { standingRulesBlock } from "../lib/standing-rules.js";
+import {
+  STANDING_RULES,
+  STANDING_RULE_PRECEDENCE,
+  STANDING_RULE_TITLE,
+  standingRulesBlock,
+  standingRulesPromptBlock,
+} from "../lib/standing-rules.js";
 import { createClusterTools } from "../lib/tools.js";
-import { defaultValuesCards, valuesCoreBlock, valuesRoleBlock, VALUES_FOR_ROLE, ROLE_VALUES_BUDGETS } from "../lib/values-core.js";
+import { defaultValuesCards, valuesCoreBlock, valuesRoleBlock, VALUES_CORE_ITEMS, VALUES_FOR_ROLE, ROLE_VALUES_BUDGETS } from "../lib/values-core.js";
 import { createWorkspaceToolDefinitions } from "../lib/workspace-tools.js";
 import { persistentTeamAssignmentPrompt } from "../lib/engine.js";
 import { narrowTaskParameters } from "../lib/role-tool-profile.js";
+import { PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT } from "../lib/project-owner-goal-surface.js";
 
-/** 硬预算（bytes）：默认 SKILL 一页卡上限 9000；旧长手册只留非默认参考，超限须删冗余。 */
-export const SKILL_BYTES_LIMIT = 9000;
+/** 硬预算（bytes）：默认 SKILL 一页卡上限 8700；旧长手册只留非默认参考，超限须删冗余。 */
+export const SKILL_BYTES_LIMIT = 8700;
 /** 公开 peer 工具顶层 description 上限（字符）：防内部实现细节/扫描器文案回弹。 */
 export const PUBLIC_PEER_DESCRIPTION_CHARS_LIMIT = 300;
 /** 项目负责人窄 cluster_task schema 的序列化长度上限（字符）：防全量工具参数回灌进负责人面。 */
@@ -61,8 +68,10 @@ export const MANUAL_BYTES_LIMITS = Object.freeze({
 export const VALUES_CORE_CHARS_LIMIT = 900;
 /** 自定义六条卡完整渲染块的 opt-in 上限：仅 valuesCoreBlock(customCards)，不得回写默认 900。 */
 export const VALUES_CORE_CUSTOM_CHARS_LIMIT = 4000;
+/** 角色提示词里常驻红线短块（标题+原文两行）的字符上限：说明长尾只留面板/文档。 */
+export const STANDING_RULES_PROMPT_CHARS_LIMIT = 200;
 /** 价值观页保存边界（新文案）；空白忽略后逐字比较。旧「子代理提示词」/手抄转达口径另判负。 */
-export const PANEL_VALUES_SCOPE_COPY = "保存后只影响之后新组装的各角色价值观上下文（在岗项目负责人、常驻 Leader、成员与节点按角色精选生效）；已发出的提示词、历史证据与账本不改写。";
+export const PANEL_VALUES_SCOPE_COPY = "保存后只影响之后新组装的各角色价值观上下文（在岗项目负责人、常驻 Leader、成员与节点按角色精选核心句生效）；已发出的提示词、历史证据与账本不改写。";
 /** 价值观页 toolbar 与来源标签的必备可见文案（panel 与 client 都必须同步存在）。 */
 export const PANEL_VALUES_REQUIRED_COPIES = Object.freeze([
   PANEL_VALUES_SCOPE_COPY,
@@ -84,6 +93,17 @@ export const VALUES_CORE_ORDER = Object.freeze([
   "勤俭可持续",
   "复盘进化",
 ]);
+/** 各角色价值观短句矩阵（与 values-core.js VALUES_FOR_ROLE 同源；所有角色都含 facts + integrity）。 */
+export const VALUES_ROLE_MATRIX = Object.freeze({
+  projectOwner: Object.freeze(["facts", "first-principles", "ownership", "integrity", "frugality"]),
+  leader: Object.freeze(["facts", "ownership", "integrity", "frugality", "retrospective"]),
+  planner: Object.freeze(["facts", "first-principles", "ownership", "integrity"]),
+  worker: Object.freeze(["facts", "integrity", "frugality"]),
+  verifier: Object.freeze(["facts", "integrity"]),
+  reduce: Object.freeze(["facts", "ownership", "integrity"]),
+  supervisor: Object.freeze(["facts", "ownership", "integrity"]),
+  auditor: Object.freeze(["facts", "integrity"]),
+});
 /** 必须存在的内置手册（缺一即阻断）。 */
 export const REQUIRED_MANUALS = Object.freeze([
   "executor",
@@ -478,6 +498,10 @@ export function checkSkillHygiene(input = {}) {
   const panel = String(input.panel ?? "");
   const client = String(input.client ?? "");
   const reference = String(input.reference ?? "");
+  const promptCraftSkill = String(input.promptCraftSkill ?? "");
+  const promptCraftReferences = input.promptCraftReferences && typeof input.promptCraftReferences === "object"
+    ? input.promptCraftReferences
+    : {};
   const runtimeSources = input.runtimeSources && typeof input.runtimeSources === "object" ? input.runtimeSources : {};
   const runtimeSourceFiles = Object.keys(runtimeSources);
 
@@ -512,6 +536,8 @@ export function checkSkillHygiene(input = {}) {
   const teamReportToolEntries = collectToolDescriptionEntries(teamReportToolDefinitions, "lib/team-report.js");
   const toolDescriptionEntries = [...clusterToolEntries, ...workspaceToolEntries, ...peerToolEntries];
   const standingRulesText = String(input.standingRulesBlock ?? "");
+  const standingRulesPrompt = String(input.standingRulesPromptBlock ?? "");
+  const ownerBaseline = String(input.ownerManagementBaseline ?? "");
   const customValuesBlock = String(input.valuesCoreCustomBlock ?? "");
   const roleValuesInput = input.valuesRoleBlocks && typeof input.valuesRoleBlocks === "object" ? input.valuesRoleBlocks : null;
   const roleValuesBlocks = {};
@@ -616,6 +642,12 @@ export function checkSkillHygiene(input = {}) {
   }
   if (!standingRulesText) {
     add("P1", "COVERAGE_STANDING_RULES_MISSING", "lib/standing-rules.js", 1, "未提供 standingRulesBlock() 的真实输出");
+  }
+  if (!standingRulesPrompt) {
+    add("P1", "COVERAGE_STANDING_RULES_PROMPT_MISSING", "lib/standing-rules.js", 1, "未提供 standingRulesPromptBlock() 的真实输出");
+  }
+  if (!ownerBaseline) {
+    add("P1", "COVERAGE_OWNER_BASELINE_MISSING", "lib/project-owner-goal-surface.js", 1, "未提供项目负责人管理基线的真实输出");
   }
   if (!customValuesBlock) {
     add("P1", "COVERAGE_VALUES_CUSTOM_MISSING", "lib/values-core.js", 1, "未提供 valuesCoreBlock(defaultValuesCards()) 的完整渲染块");
@@ -811,6 +843,8 @@ export function checkSkillHygiene(input = {}) {
     scanPromptNoise(block, `lib/values-core.js#valuesRoleBlock(${role})`);
   }
   scanPromptNoise(standingRulesText, "lib/standing-rules.js");
+  scanPromptNoise(standingRulesPrompt, "lib/standing-rules.js#standingRulesPromptBlock");
+  scanPromptNoise(ownerBaseline, "lib/project-owner-goal-surface.js#management-baseline");
   scanStalePrompt(skill, skillFile);
   for (const [id, rendered] of Object.entries(renderedManuals)) {
     scanStalePrompt(rendered, `skill/manuals/${id}.md`);
@@ -821,6 +855,8 @@ export function checkSkillHygiene(input = {}) {
     scanStalePrompt(block, `lib/values-core.js#valuesRoleBlock(${role})`);
   }
   scanStalePrompt(standingRulesText, "lib/standing-rules.js");
+  scanStalePrompt(standingRulesPrompt, "lib/standing-rules.js#standingRulesPromptBlock");
+  scanStalePrompt(ownerBaseline, "lib/project-owner-goal-surface.js#management-baseline");
   scanStalePrompt(teamAssignmentPrompt, "lib/engine.js");
   scanImplementationNoise(teamAssignmentPrompt, "lib/engine.js", "常驻团队交办 prompt");
   for (const entry of toolDescriptionEntries) {
@@ -854,6 +890,21 @@ export function checkSkillHygiene(input = {}) {
   }
   scanForbidden(standingRulesText.split("\n"), "lib/standing-rules.js", add, "P1");
   scanCarrierVocabulary(standingRulesText.split("\n"), "lib/standing-rules.js", add, "P1");
+  scanForbidden(standingRulesPrompt.split("\n"), "lib/standing-rules.js#standingRulesPromptBlock", add, "P1");
+  scanForbidden(ownerBaseline.split("\n"), "lib/project-owner-goal-surface.js#management-baseline", add, "P1");
+  if (ownerBaseline && !ownerBaseline.includes("生产/不可逆变更任务书写清风险、回滚/止损、负责人、ETA/恢复条件")) {
+    add("P1", "SEMANTIC_OWNER_BASELINE_CHANGE_SAFETY", "lib/project-owner-goal-surface.js#management-baseline", 1, "项目负责人管理基线须写明生产/不可逆变更任务书的风险、回滚/止损、负责人、ETA/恢复条件");
+  }
+  if (ownerBaseline && (!ownerBaseline.includes("提问不停止其他工作")
+    || !ownerBaseline.includes("只挂起依赖该决定的分支")
+    || !ownerBaseline.includes("不轮询等回复"))) {
+    add("P1", "SEMANTIC_OWNER_BASELINE_NONBLOCKING_WAIT", "lib/project-owner-goal-surface.js#management-baseline", 1, "项目负责人管理基线须写明可问但提问不停止其他工作、只挂起依赖该决定的分支、其余继续、不轮询等待");
+  }
+  if (ownerBaseline && (!ownerBaseline.includes("问与答都不等于签字")
+    || !ownerBaseline.includes("用户本轮明示")
+    || !ownerBaseline.includes("project_final"))) {
+    add("P1", "SEMANTIC_OWNER_BASELINE_SIGNATURE", "lib/project-owner-goal-surface.js#management-baseline", 1, "项目负责人管理基线须写明问答不等于签字，不可逆/越权/对外承诺与 high_risk/project_final 仍须用户本轮明示");
+  }
   for (const entry of toolDescriptionEntries) {
     for (const rule of FORBIDDEN_TERMS) {
       if (rule.re.test(entry.text)) add("P1", rule.code, entry.file, 1, rule.message);
@@ -877,6 +928,51 @@ export function checkSkillHygiene(input = {}) {
     if (name === "full-manual.md" || typeof text !== "string") continue;
     scanSkillForbidden(text.split("\n"), `skill/agent-cluster/reference/${name}`, add, "P1");
     scanForbidden(text.split("\n"), `skill/agent-cluster/reference/${name}`, add, "P1");
+  }
+  // 提示词/技能编写与盲测已拆到 prompt-craft skill；agent-cluster 只保留指针，避免双权威。
+  const movedReferenceNames = ["project-skill-authoring.md", "prompt-hygiene-and-bench.md", "skill-steward.md"];
+  if (!promptCraftSkill.trim()) {
+    add("P1", "COVERAGE_PROMPT_CRAFT_SKILL_MISSING", "skill/prompt-craft/SKILL.md", 1, "未提供 prompt-craft SKILL.md，无法核对拆分后的提示词/技能编写入口");
+  } else {
+    scanPromptNoise(promptCraftSkill, "skill/prompt-craft/SKILL.md");
+    scanSkillForbidden(promptCraftSkill.split("\n"), "skill/prompt-craft/SKILL.md", add, "P1");
+    scanForbidden(promptCraftSkill.split("\n"), "skill/prompt-craft/SKILL.md", add, "P1");
+    for (const name of movedReferenceNames) {
+      if (!promptCraftSkill.includes(name)) {
+        add("P1", "SEMANTIC_PROMPT_CRAFT_REFERENCE", "skill/prompt-craft/SKILL.md", 1, `prompt-craft SKILL 缺少按需 reference 指针：${name}`);
+      }
+    }
+  }
+  if (Object.keys(promptCraftReferences).length === 0) {
+    add("P1", "COVERAGE_PROMPT_CRAFT_REFERENCES_MISSING", "skill/prompt-craft/reference/", 1, "未提供 prompt-craft reference 文件，无法确认拆分后的详版参考仍在");
+  }
+  for (const [name, text] of Object.entries(promptCraftReferences)) {
+    if (typeof text !== "string") continue;
+    const file = `skill/prompt-craft/reference/${name}`;
+    scanSkillForbidden(text.split("\n"), file, add, "P1");
+    scanForbidden(text.split("\n"), file, add, "P1");
+  }
+  for (const name of movedReferenceNames) {
+    if (!Object.hasOwn(promptCraftReferences, name) || !String(promptCraftReferences[name] ?? "").trim()) {
+      add("P1", "SEMANTIC_PROMPT_CRAFT_REFERENCE_MISSING", `skill/prompt-craft/reference/${name}`, 1, `prompt-craft 缺少按需参考 ${name}`);
+    }
+    if (Object.hasOwn(referenceFiles, name)) {
+      add("P1", "AGENT_CLUSTER_MOVED_REFERENCE", `skill/agent-cluster/reference/${name}`, 1, `${name} 已移入 prompt-craft skill，不得在 agent-cluster 保留第二份`);
+    }
+  }
+  if (promptCraftSkill.trim() && !String(promptCraftReferences["prompt-hygiene-and-bench.md"] ?? "").includes("## 6. 盲测方法（共享）")) {
+    add("P1", "SEMANTIC_PROMPT_CRAFT_SHARED_BENCH", "skill/prompt-craft/reference/prompt-hygiene-and-bench.md", 1, "prompt-hygiene-and-bench.md 须保留共享的 `## 6. 盲测方法` 章节");
+  }
+  if (!/\bprompt-craft\b/.test(skill)) {
+    add("P1", "SEMANTIC_AGENT_CLUSTER_PROMPT_CRAFT_POINTER", "skill/agent-cluster/SKILL.md", 1, "agent-cluster SKILL 须指向 prompt-craft skill（提示词/技能编写与盲测）");
+  }
+  for (const name of movedReferenceNames) {
+    if (skill.includes(name)) {
+      add("P1", "AGENT_CLUSTER_MOVED_REFERENCE", "skill/agent-cluster/SKILL.md", 1, `agent-cluster SKILL 不得再列出已移出的 reference：${name}`);
+    }
+    if (reference.includes(name)) {
+      add("P1", "AGENT_CLUSTER_MOVED_REFERENCE", "skill/agent-cluster/reference/full-manual.md", 1, `agent-cluster 索引不得再列出已移出的 reference：${name}`);
+    }
   }
   // README 只扫现行基线行（`文档基线` 所在行；其他历史段落不改写）
   const baselineIdx = readmeLines.findIndex((l) => l.includes("文档基线"));
@@ -997,7 +1093,7 @@ export function checkSkillHygiene(input = {}) {
     { code: "SEMANTIC_EXECUTION_ENTITIES", re: /执行实体只有\s*`session`\s*和\s*`subagent`/, message: "SKILL 现行正文缺执行实体只有 session 和 subagent" },
     { code: "SEMANTIC_OWNER_IS_ROLE", re: /owner 是角色，不是某个 session/, message: "SKILL 现行正文须写明 owner 是角色不是某个 session/attempt" },
     { code: "SEMANTIC_ATTEMPT_CONTINUES_SAME_TASK", re: /(?:换 attempt 或会话|新 attempt\/session)[^\n]{0,10}接续同一(?:个)? task id/, message: "SKILL 现行正文缺「换 attempt/会话接续同一个 task id」" },
-    { code: "SEMANTIC_QUICK_READONLY_SELF_SERVICE", re: /普通只读快查[^\n]*(?:当前会话|当前 session)[^\n]*直接做完[^\n]*不建任务/, message: "SKILL 现行正文缺「普通只读快查在当前会话直接做完、不建任务」" },
+    { code: "SEMANTIC_SELF_SERVICE_UNDER_FIVE_MINUTES", re: /简单且预计 5 分钟内能做完的活可自己直接做完/, message: "SKILL 现行正文缺「简单且预计 5 分钟内能做完的活可自己直接做完」" },
     { code: "SEMANTIC_INDEPENDENT_VERIFY_DEFAULT", re: /独立复核由插件自动产生|插件自动安排[^\n]{0,30}独立 verifier/, message: "SKILL 现行正文缺独立复核由插件自动产生（不可跳过/改成自验）" },
     { code: "SEMANTIC_VERIFIER_DISTINCT_ENTITY", re: /生产者与独立 verifier 必须是不同的执行实体/, message: "SKILL 现行正文须写明生产者与独立 verifier 是不同执行实体" },
     { code: "SEMANTIC_NO_ACCEPTANCE_WITHOUT_EVIDENCE", re: /没有独立复核回执与可回读证据，不得称已验收或已交付/, message: "SKILL 现行正文缺「没有独立复核回执与可回读证据，不得称已验收或已交付」" },
@@ -1010,6 +1106,8 @@ export function checkSkillHygiene(input = {}) {
     { code: "SEMANTIC_STOP_REASONS", re: /仅在这些理由停手[^\n]*doneWhen[^\n]*真人明确叫停[^\n]*硬墙或时限到/, message: "SKILL 现行正文缺停止理由（doneWhen 达成/真人叫停/不可逆红线/硬墙时限）" },
     { code: "SEMANTIC_STOP_HANDOFF", re: /停手写清断点[^\n]*残留[^\n]*下一动作[^\n]*负责人[^\n]*恢复条件/, message: "SKILL 现行正文缺停手断点四件：残留/下一动作/负责人/恢复条件" },
     { code: "SEMANTIC_HARD_STOP_NO_DISPATCH", re: /硬墙或显式\s*`?stop`?\s*后不再派发/, message: "SKILL 现行正文缺「硬墙或显式 stop 后不再派发」" },
+    { code: "SEMANTIC_WAIT_NONBLOCKING", re: /可问；只挂依赖分支，其余继续，不轮询/, message: "SKILL 现行正文缺「可问但只挂依赖分支、其余继续、不轮询」的等待边界" },
+    { code: "SEMANTIC_SKILL_SIGNATURE", re: /问答与沉默不等于签字；high_risk\/project_final\/不可逆仍须用户本轮明示/, message: "SKILL 停止段须写明问答/沉默不等于签字，high_risk/project_final/不可逆仍须用户本轮明示" },
     { code: "SEMANTIC_VIEW_LIST_ALL_NONTERMINAL", re: /`list`[^\n]{0,80}(?:未终态|未终态任务)[^\n]{0,120}completed\/cancelled[^\n]{0,120}`status`[^\n]{0,20}过滤/, message: "SKILL 现行正文缺 list 覆盖本工作区所有未终态任务（含 blocked）且支持 status 过滤" },
     { code: "SEMANTIC_RECEIPT_FIELDS", re: /`start` 回执[^\n]*任务标识[^\n]*owner[^\n]*`nextAction`/, message: "SKILL 现行正文缺 start 回执的实有字段（任务标识、owner、nextAction）" },
     { code: "SEMANTIC_ERROR_FIELDS", re: /报错[^\n]*`code`[^\n]*(?:`field=…`|field=)[^\n]*下一步/, message: "SKILL 现行正文缺报错读法：回执 code + 文本 field=…（有值时）+「下一步」指令；不得写 nextAction.text/error.code" },
@@ -1140,6 +1238,49 @@ export function checkSkillHygiene(input = {}) {
       add("P1", "SEMANTIC_VALUES_ROLE_CONTEXT", "lib/values-core.js", 1, `valuesRoleBlock(${role}) 不得渲染 behaviors/反例/通用动作长尾，只下发精选短句`);
     }
   }
+  // ---- 角色价值观矩阵 / core 短句 / 常驻红线 prompt 短块 ----
+  for (const [role, expectedIds] of Object.entries(VALUES_ROLE_MATRIX)) {
+    const ids = Array.isArray(VALUES_FOR_ROLE[role]) ? [...VALUES_FOR_ROLE[role]] : null;
+    if (!ids || !sameOrder(ids, [...expectedIds])) {
+      add("P0", "VALUES_ROLE_MATRIX", "lib/values-core.js", 1, `VALUES_FOR_ROLE.${role} 应为 ${expectedIds.join("/")}；实际 ${ids ? ids.join("/") : "缺失"}`);
+      continue;
+    }
+    if (!ids.includes("facts") || !ids.includes("integrity")) {
+      add("P0", "VALUES_ROLE_UNIVERSAL", "lib/values-core.js", 1, `VALUES_FOR_ROLE.${role} 必须同时包含 facts 与 integrity`);
+    }
+    const block = roleValuesBlocks[role] ?? valuesRoleBlock(role);
+    if (typeof block !== "string" || !block) continue;
+    for (const id of ids) {
+      const item = VALUES_CORE_ITEMS.find((entry) => entry.id === id);
+      if (!item) continue;
+      if (!block.includes(`- ${item.name}：${item.core}`)) {
+        add("P1", "SEMANTIC_VALUES_ROLE_CORE", "lib/values-core.js", 1, `valuesRoleBlock(${role}) 缺 ${item.name} 的 core 短句「${item.core}」；默认不得改回完整 text`);
+      }
+      if (item.text !== item.core && block.includes(item.text)) {
+        add("P1", "SEMANTIC_VALUES_ROLE_FULL_TEXT", "lib/values-core.js", 1, `valuesRoleBlock(${role}) 不得注入 ${item.name} 的完整 text 长句`);
+      }
+    }
+  }
+  if (standingRulesPrompt) {
+    if (!standingRulesPrompt.startsWith("【常驻红线 · 最高优先级】")) {
+      add("P1", "SEMANTIC_STANDING_RULES_PROMPT_HEAD", "lib/standing-rules.js#standingRulesPromptBlock", 1, "常驻红线 prompt 短块必须以【常驻红线 · 最高优先级】开头");
+    }
+    if (standingRulesPrompt.split("\n").length !== 2) {
+      add("P1", "SEMANTIC_STANDING_RULES_PROMPT_SHAPE", "lib/standing-rules.js#standingRulesPromptBlock", 1, "常驻红线 prompt 短块必须只有标题/原文两行");
+    }
+    if (/效力：|定位：|不是技术拦截|不可被任何任务约束覆盖/.test(standingRulesPrompt)) {
+      add("P1", "SEMANTIC_STANDING_RULES_PROMPT_TAIL", "lib/standing-rules.js#standingRulesPromptBlock", 1, "常驻红线 prompt 短块不得带效力/定位/不是技术拦截等说明长尾（只留面板帮助与文档）");
+    }
+    if (!standingRulesPrompt.includes(STANDING_RULE_TITLE)) {
+      add("P1", "SEMANTIC_STANDING_RULES_PROMPT_TITLE", "lib/standing-rules.js#standingRulesPromptBlock", 1, "常驻红线 prompt 短块缺当前内置标题");
+    }
+    if (standingRulesPrompt.length > STANDING_RULES_PROMPT_CHARS_LIMIT) {
+      add("P2", "BUDGET_STANDING_RULES_PROMPT", "lib/standing-rules.js#standingRulesPromptBlock", 1, `常驻红线 prompt 短块 ${standingRulesPrompt.length}/${STANDING_RULES_PROMPT_CHARS_LIMIT} 字符超硬预算；说明长尾不得回流 prompt`);
+    }
+  }
+  if (standingRulesText && (!standingRulesText.includes(STANDING_RULE_PRECEDENCE) || !standingRulesText.includes("不是技术拦截"))) {
+    add("P1", "SEMANTIC_STANDING_RULES_DISPLAY", "lib/standing-rules.js#standingRulesBlock", 1, "完整展示块须保留最高优先级效力与「不是技术拦截」定位（供面板帮助/校验/文档）");
+  }
 
   // ---- 体量硬预算 ----
   const skillBytes = Buffer.byteLength(skill, "utf8");
@@ -1184,6 +1325,8 @@ export function checkSkillHygiene(input = {}) {
     },
     referenceBytes: Buffer.byteLength(reference, "utf8"),
     standingRulesChars: standingRulesText.length,
+    standingRulesPromptChars: standingRulesPrompt.length,
+    ownerBaselineChars: ownerBaseline.length,
     renderedManuals: Object.keys(renderedManuals).length,
     valuesCoreCustomChars: customBlockChars,
     valuesRoleChars: roleValuesChars,
@@ -1194,7 +1337,7 @@ export function checkSkillHygiene(input = {}) {
   const peerCharReport = Object.entries(publicPeerDescriptionChars)
     .map(([name, chars]) => `${name}=${chars}`)
     .join("、");
-  const coverageNote = `覆盖（仅本次自动体检，不含语义审阅）：工具 description ${toolCount} 个内部定义 + ${publicToolDefinitions.length} 个公开工具/${toolParamDescriptions} 个参数/${toolDescriptionChars} 字符；rendered 手册 ${Object.keys(renderedManuals).length} 本；reference ${Buffer.byteLength(reference, "utf8")} bytes（不加载）；standingRulesBlock ${standingRulesText.length} 字符；自定义价值观完整渲染 ${customBlockChars} 字符；panel/client 可见文案字面量 ${panelCopy.entries.length}/${clientCopy.entries.length} 条；runtime 运行时文案源文件 ${runtimeSourceFiles.length} 个；公开 peer description 字符 ${peerCharReport}/${PUBLIC_PEER_DESCRIPTION_CHARS_LIMIT}；负责人窄 cluster_task schema ${ownerTaskSchemaChars ?? "未读到"}/${OWNER_TASK_SCHEMA_CHARS_LIMIT} 字符`;
+  const coverageNote = `覆盖（仅本次自动体检，不含语义审阅）：工具 description ${toolCount} 个内部定义 + ${publicToolDefinitions.length} 个公开工具/${toolParamDescriptions} 个参数/${toolDescriptionChars} 字符；rendered 手册 ${Object.keys(renderedManuals).length} 本；reference ${Buffer.byteLength(reference, "utf8")} bytes（不加载）；standingRulesBlock ${standingRulesText.length} 字符 / prompt 短块 ${standingRulesPrompt.length} 字符；自定义价值观完整渲染 ${customBlockChars} 字符；panel/client 可见文案字面量 ${panelCopy.entries.length}/${clientCopy.entries.length} 条；runtime 运行时文案源文件 ${runtimeSourceFiles.length} 个；公开 peer description 字符 ${peerCharReport}/${PUBLIC_PEER_DESCRIPTION_CHARS_LIMIT}；负责人窄 cluster_task schema ${ownerTaskSchemaChars ?? "未读到"}/${OWNER_TASK_SCHEMA_CHARS_LIMIT} 字符`;
 
   const versions = { skill: skillVersion, manuals: manualVersions, valuesCore: coreVer ? coreVer[1] : null };
   const sizes = {
@@ -1204,6 +1347,7 @@ export function checkSkillHygiene(input = {}) {
     valuesCoreCustomChars: customBlockChars,
     valuesRoleChars: roleValuesChars,
     standingRulesChars: standingRulesText.length,
+    standingRulesPromptChars: standingRulesPrompt.length,
     toolCount,
     toolParamDescriptions,
     toolDescriptionChars,
@@ -1232,6 +1376,12 @@ export function loadRepoHygieneInput(pluginRoot) {
         .filter((f) => f.endsWith(".md")).sort()
         .map((f) => [f, read(`skill/agent-cluster/reference/${f}`)]),
     ),
+    promptCraftSkill: read("skill/prompt-craft/SKILL.md"),
+    promptCraftReferences: Object.fromEntries(
+      readdirSync(join(pluginRoot, "skill", "prompt-craft", "reference"))
+        .filter((f) => f.endsWith(".md")).sort()
+        .map((f) => [f, read(`skill/prompt-craft/reference/${f}`)]),
+    ),
     manuals,
     valuesCore: read("lib/values-core.js"),
     // 以下都是真实函数的现算输出/定义（不是测试或字面量副本）：main 也走同一个 loader。
@@ -1241,6 +1391,8 @@ export function loadRepoHygieneInput(pluginRoot) {
       Object.keys(VALUES_FOR_ROLE).map((role) => [role, valuesRoleBlock(role)]),
     ),
     standingRulesBlock: standingRulesBlock(),
+    standingRulesPromptBlock: standingRulesPromptBlock(),
+    ownerManagementBaseline: PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT,
     tools: createClusterTools({ engine: {} }),
     publicTools: createPublicTools({ engine: {}, stateDir: null }),
     // 常驻团队汇报工具：只取 description/parameters；传给工具的 engine 永不执行。

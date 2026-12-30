@@ -1,9 +1,9 @@
-/**
- * 目标会话不在运行态时，由宿主 sessionController.prompt(queue) 唤醒并投递。
- * 仅由显式要求唤醒的调用方使用（如 peer 消息、空闲未收口负责人提醒）；普通 duty/report 投递仍保持 no_agent 语义。
- */
+/** 目标会话不在运行态时，由宿主 sessionController.prompt(queue) 唤醒并投递（仅显式要求唤醒的调用方使用）。 */
 import { randomUUID } from "node:crypto";
-
+/** 宿主 sessionController.prompt 回执判定：拒绝可能表现为 accepted:false、ok:false（带 error）或 delivered:false，均算未送达。 */
+export function promptDeliveryRejected(response) {
+  return Boolean(response && (response.accepted === false || response.ok === false || response.delivered === false));
+}
 export async function wakeSessionWithPrompt(engine, sessionId, text) {
   let sessionController = null;
   try {
@@ -21,8 +21,7 @@ export async function wakeSessionWithPrompt(engine, sessionId, text) {
       content: [{ type: "text", text: String(text ?? "") }],
       mode: "queue",
     }, new AbortController().signal);
-    // 宿主契约：拒绝可能表现为 accepted:false，也可能表现为 ok:false（带 error）；两者都算失败。
-    if (response?.accepted === false || response?.ok === false) {
+    if (promptDeliveryRejected(response)) {
       return {
         delivered: false,
         reason: "wake_rejected",

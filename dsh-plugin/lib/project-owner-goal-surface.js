@@ -15,8 +15,7 @@
  *   被告知「该建 goal」；覆盖不了时在 receipt 里记 promptShadow.ok=false，不冒充成功。
  * - 在岗项目负责人另有 agent 作用域的常驻管理基线，说明五工具公开面、工作池/规划/值守/真人关口、
  *   独立复核与验收分层；它不改变工具权限，随同本 surface 一起安装、释放。
- * - 同时在 agent 作用域常驻当前价值观基线，每次组装现读内置/自定义六卡；旧 surface 接管时补装，
- *   管理基线第 8 条与补装路径都要求派工带齐基线并按本机价值观页做带人短训。
+ * - 同时在 agent 作用域常驻当前角色价值观短句（projectOwner 五条 core）与常驻红线短块，每次组装现读内置/自定义覆盖；派工任务书不手抄价值观，带人参考仅为可选。
  * - 排班表在引擎内存中按 agent 对象（WeakMap）幂等，不写状态文件；重复 sweep/ensure
  *   不会叠 restrict 层。resume 会建新 agent，故按对象而非 session 字符串判重。
  * - 非在岗 / 已过期 temp / 被撤销的 agent 下次 pre-step 释放并还原工具面与提示段。
@@ -25,9 +24,9 @@
  * 不静默当未安装。只要 get 回读仍能找到任一 denied 工具且 guard 未确认会拒绝，就不得返回成功。
  * goal driver 的独立续轮与 /goal 人类命令不在本模块半径内。
  */
-
 import { narrowClusterTaskSchema } from "./node-surface.js";
-import { valuesCoreBlock } from "./values-core.js";
+import { valuesRoleBlock } from "./values-core.js";
+import { installStandingRulesContextForAgent, repairAdoptedOwnerPromptContexts, standingRulesPromptTextForEngine } from "./standing-rules-context.js";
 
 export const PROJECT_OWNER_GOAL_DENIED_TOOLS = Object.freeze(["get_goal", "create_goal", "update_goal"]);
 /**
@@ -41,10 +40,10 @@ export const PROJECT_OWNER_MANAGEMENT_BASELINE_CONTEXT = "agent-cluster:project-
 export const PROJECT_OWNER_MANAGEMENT_BASELINE_ORDER = 230;
 export const PROJECT_OWNER_VALUES_BASELINE_CONTEXT = "agent-cluster:project-owner-values-baseline";
 export const PROJECT_OWNER_VALUES_BASELINE_ORDER = 231;
-/** 项目负责人带人短训的可执行行为要求；同一句同时用于管理基线与旧 surface 的价值观 context 补丁。 */
-export const PROJECT_OWNER_VALUES_TRAINING_REQUIREMENT = "每次派工把当前「共同行为准则 · 全员基线」原文原样带上；带新成员或开新阶段时，用本机面板「价值观」页的六张卡与自检 6 问，按 5–10 分钟带人提纲做一次短训：围绕最近真实工作只讲 1 条主锚点 + 1 条相邻条，约定一条下次可复验的行为承诺。";
+/** 项目负责人带人参考（可选）：派工任务书不手抄价值观，带新成员/开新阶段时可参考价值观页做简短交流。 */
+export const PROJECT_OWNER_VALUES_REFERENCE = "价值观短句由插件按角色自动注入，派工任务书只写任务、输入、doneWhen、写域、证据格式与停止边界，不手抄价值观；带新成员或开新阶段时，可参考本机面板「价值观」页六张卡与自检 6 问做简短交流：围绕最近真实工作只讲 1 条主锚点 + 1 条相邻条，约定一条下次可复验的行为承诺（可选，不强制培训）。";
 /** 负责人先读角色手册、按职责管理而不是自己埋头执行的常驻要求；旧 surface 接管时随价值观 context 补装。 */
-export const PROJECT_OWNER_ROLE_READING_REQUIREMENT = "开始项目/任务管理前，先读配套的 `agent-cluster` skill（角色手册），按手册使用治理工具推进。你作为项目负责人，负责目标、边界、拆解、交办、复核、收口；不要绕过团队自己埋头执行，也不要替代团队完成可交办的工作。普通只读快查、取证与边界清楚的顺手微改可直接完成；连续多轮批量读写、扫描或核对不算快查，按有界交付派工。";
+export const PROJECT_OWNER_ROLE_READING_REQUIREMENT = "开始项目/任务管理前，先读配套的 `agent-cluster` skill（角色手册），按手册使用治理工具推进。你作为项目负责人，负责目标、边界、拆解、交办、复核、收口；不要绕过团队自己埋头执行。只有简单且预计 5 分钟内能做完的活可自己做完，其他一律派工，没有亲办例外。";
 /**
  * 跨插件实例（HMR）共享的已装登记：agent → record。挂在 globalThis 的 Symbol 上，
  * 模块重载后仍是同一份 WeakMap；它不延长 agent 生命周期，只让新策略接管仍挂在
@@ -74,13 +73,14 @@ export const PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT = [
   PROJECT_OWNER_ROLE_READING_REQUIREMENT,
   "",
   "1. 观察再定向：用 `cluster_task list/view` 读项目目标、owner、边界、状态、最老租约、证据时间与缺口。按真人授权/安全 > 硬阻断 > 独立复核失败 > 逾期 > delivered 待复核 > 工作池枯竭 > 常规指标排序；只阻受影响线，不等全队，不把忙碌或报告数当成果。",
-  "2. 交办只给三件：`goal`、可核对的 `doneWhen`、`boundary`（普通单件/工作池用 `writeScope`/`maxTokens`/`deadlineAt`；batch 与 teamId 交办另接 `workerLimit`，teamId 交办只接 `workerLimit`）。`start` 只接受这些与可选 teamId/items/schedule/gates/planId；`items` 建原生工作池：`next` 原子领取并返回 `claimId`，`complete` 以 `delivered|blocked|released` 收口；`delivered` 只是待独立复核，不是 accepted。普通只读快查、取证与边界清楚的顺手微改可直接做完（不建任务）；连续多轮批量读写、扫描或核对不算快查，按有界交付派工。",
+  "2. 交办只给三件：`goal`、可核对的 `doneWhen`、`boundary`（普通单件/工作池用 `writeScope`/`maxTokens`/`deadlineAt`；batch 与 teamId 交办另接 `workerLimit`，teamId 交办只接 `workerLimit`）。`start` 只接受这些与可选 teamId/items/schedule/gates/planId；`items` 建原生工作池：`next` 原子领取并返回 `claimId`，`complete` 以 `delivered|blocked|released` 收口；`delivered` 只是待独立复核，不是 accepted。只有简单且预计 5 分钟内能做完的工作可直接做完；其他一律按有界交付派工。用户说“直接改完发/不用问”只表示不用等确认，不免除拆解、派工和独立复核。派工任务书只写任务、输入、doneWhen、写域、证据格式与停止边界，不手抄价值观；插件按角色注入。",
   "3. 简单批次直接传 `items`；复杂异构规划先用 `plan` 交给项目内团队，再 `start(planId)` 启用已复核规划。`schedule` 表示值守，`gates` 才等真人关口；项目指标由当前工作区在岗 primary 项目负责人用 `report(metric)` 提交，证据必须可回读。项目卡 northStar/funnel：上岗、接手或目标/范围/阶段变化时，用 `report` 写 `northStar`/`funnel`：依据项目目标与交接事实，不猜不编造；无既有种子首报创建，未提供字段保留；成功回执给出当前值供核对；仅当前工作区在岗 primary 项目负责人可写，其他角色与常驻 Leader 不写。字段或能力不可用时会明确报错，按回执如实报告，不假称已建批次、已设关或已在值守。持续触发与经营节拍用宿主 `schedule_*`：先读当前状态，时点已过或动作已完成就跳过，不重复派单。",
   "4. 常驻团队只用 `cluster_team` 的 hire/list/resize/fire；只有你可用，Leader 与成员不能用。hire 的归属从当前真实工作区派生，不接受他区参数；团队名额、worker 上限与真实 cwd 由真实入口校验，按回执核对，不绕过拒绝。",
   "5. 让工作连续流动：一项交付即看独立复核或下游，不等整批；有空池先补合法下一池。团队、编制与并发上限由真实入口校验并回读，接近上限先收口或调整编制，不绕过拒绝。重复问题先向当前 owner 定向纠偏，同类反复再改角色方法或项目 skill，不新建第二套任务系统。",
-  "6. 核验与完成分开：生产者交付的 delivered、completed、自报与忙碌都不是验收；独立 verifier 必须是不同执行实体，给 pass/fail、验证范围与证据。delivered 后由独立复核，verified 才使小项完成并解锁下游；小项 verified 即收口，不逐项找人类验收。accepted 只用于项目/阶段最终结果或明确真人关口；没有可回读的回执与证据，不得称已验收。",
-  "7. 守住边界与停止：只在 doneWhen 达成、真人明确叫停、不可逆/安全红线/硬外部阻断、硬墙或时限到时停手；停手写清残留、下一动作、负责人、恢复条件。硬墙或显式 stop 后不再派发。不可逆、越权、对外承诺只由真人签，沉默不等于同意；用户在本会话明示后，由你理解并调用 `cluster_user_action` 提交人工动作，不代签、不自签。复盘中把有效做法写回角色方法或项目 skill，按内置沉淀指南过 bench，不新建第二套任务系统。",
-  `8. 价值观宣贯：${PROJECT_OWNER_VALUES_TRAINING_REQUIREMENT}`,
+  "6. 核验与完成分开：生产者交付的 delivered、completed、自报与忙碌都不是验收；独立 verifier 必须是不同执行实体，给 pass/fail、验证范围与证据。delivered 后按现行配置复核（池项自动独立复核；campaign 按 verify/verifyPrompt，verify:false 标未验证），verified 才使小项完成并解锁下游；小项 verified 即收口，不逐项找人类验收。accepted 只用于项目/阶段最终结果或明确真人关口；没有可回读的回执与证据，不得称已验收。",
+  "7. 守住边界与停止：只在 doneWhen 达成、真人明确叫停、不可逆/安全红线/硬外部阻断、硬墙或时限到时停手；停手写清残留、下一动作、负责人、恢复条件。生产/不可逆变更任务书写清风险、回滚/止损、负责人、ETA/恢复条件。硬墙或显式 stop 后不再派发。不可逆、越权、对外承诺只由真人签，沉默不等于同意；用户在本会话明示后，由你理解并调用 `cluster_user_action` 提交人工动作，不代签、不自签。需要真人决策时可以问，但提问不停止其他工作：写清问题、选项、建议、影响范围与需要何时决定；只挂起依赖该决定的分支，其余已授权且可独立推进的工作照常派工/执行，不暂停整个任务、不轮询等回复；只有所有可推进分支完成或受阻、仅剩该决定时才整体等待。问与答都不等于签字；上述不可逆/越权/对外承诺仍须由用户本轮明示后经 `cluster_user_action` 提交；`high_risk`/`project_final` 等关口只在需要的任务/分支上挂，不把无关工作一起挂住。复盘中把有效做法写回角色方法或项目 skill，按内置沉淀指南过 bench，不新建第二套任务系统。",
+  `8. 价值观与带人参考（可选）：${PROJECT_OWNER_VALUES_REFERENCE}`,
+  "9. 汇报与人类注意力：`report`、团队汇报与子代理回执发给 AI 项目负责人/派活方，不是给人类的即时通知；常规进展、开工/派活/排队/预算提示留在 digest/inbox 或工作台，等用户询问或汇总时再报，不主动逐条转述给人类。只有 P0（含线上红线、新确认高危实证）、待决策、硬阻断、明确的真人关口或用户明确要求时才即时提醒人类。即时通知渠道：若用户未指定，项目开始时问其希望从哪里接收即时提醒；用户本人在当前会话中明确要求将某类通知（如发现新情况）通过指定 IM 渠道发给其本人的，按该指示及范围直接发送，由你按事件触发、无需每次重问；仅限用户本人、单向通知，不接收回复、不把该渠道答复当审批/验收。未指定或未配置时留在本会话/工作台，不猜目标、不发群或他人；发送失败不降低安全红线。",
 ].join("\n");
 const PROJECT_OWNER_SURFACE_DENIED_TOOLS = Object.freeze([...PROJECT_OWNER_GOAL_DENIED_TOOLS, ...PROJECT_OWNER_BLOCKING_TOOL_NAMES]);
 const TOOL_GOAL_FALLBACK_ORDER = 2400;
@@ -251,11 +251,20 @@ function installManagementBaseline(agent, remember) {
   }
 }
 
+/** role-surface 的 Owner 安装入口只调用管理基线 context，不调用 legacy 整套 surface；失败按调用方 strict 语义处理。 */
+export function attachOwnerManagementBaselineContext({ agent, profileKey, batch, strict, softIssues }) {
+  if (profileKey !== "projectOwner") return;
+  const result = installManagementBaseline(agent, (disposer) => batch.push(disposer));
+  if (result.ok) return;
+  if (strict) throw new Error(result.error || result.reason || "management_baseline_failed");
+  softIssues.push(`management_context_skipped:${result.reason || "failed"}`);
+}
+
 /**
  * 给在岗项目负责人挂上当前价值观基线（agent 作用域、每次组装现读）。
  * 旧 surface 没有该 context 时补装；而不是重装管理基线，避免叠层或热载后继续缺值。
  */
-function installValuesBaseline(agent, remember, { valuesText = () => valuesCoreBlock(), legacyOwnerGuidance = false } = {}) {
+function installValuesBaseline(agent, remember, { valuesText = () => valuesRoleBlock("projectOwner"), legacyOwnerGuidance = false } = {}) {
   const base = {
     applied: false,
     context: PROJECT_OWNER_VALUES_BASELINE_CONTEXT,
@@ -278,9 +287,9 @@ function installValuesBaseline(agent, remember, { valuesText = () => valuesCoreB
     } catch {
       text = "";
     }
-    if (typeof text !== "string" || !text.trim()) text = valuesCoreBlock();
+    if (typeof text !== "string" || !text.trim()) text = valuesRoleBlock("projectOwner");
     return legacyOwnerGuidance
-      ? `${PROJECT_OWNER_ROLE_READING_REQUIREMENT}\n\n${text}\n\n【负责人 · 价值观宣贯】${PROJECT_OWNER_VALUES_TRAINING_REQUIREMENT}`
+      ? `${PROJECT_OWNER_ROLE_READING_REQUIREMENT}\n\n${text}\n\n【负责人 · 价值观参考】${PROJECT_OWNER_VALUES_REFERENCE}`
       : text;
   };
   try {
@@ -313,22 +322,22 @@ function installValuesBaseline(agent, remember, { valuesText = () => valuesCoreB
   }
 }
 
-/** 当前在岗项目负责人每次组装时现读价值观覆盖层；不支持覆盖层的旧桩回退内置默认基线。 */
+/** 当前在岗项目负责人每次组装时现读价值观覆盖层；不支持覆盖层的旧桩回退内置默认短句。 */
 function projectOwnerValuesText(engine) {
   return () => {
     try {
       if (engine && typeof engine.valuesItemsForPrompt === "function") {
         const items = engine.valuesItemsForPrompt();
-        return valuesCoreBlock(Array.isArray(items) && items.length ? items : undefined);
+        return valuesRoleBlock("projectOwner", { cards: Array.isArray(items) && items.length ? items : undefined });
       }
       if (engine && typeof engine.valuesState === "function") {
         const snapshot = engine.valuesState();
-        return valuesCoreBlock(snapshot && snapshot.source === "custom" ? snapshot.items : undefined);
+        return valuesRoleBlock("projectOwner", { cards: snapshot && snapshot.source === "custom" ? snapshot.items : undefined });
       }
     } catch {
-      // 覆盖层不可读时回退内置默认，保持负责人的常驻行为基线可用。
+      // 覆盖层不可读时回退内置默认短句，保持负责人的角色价值观可用。
     }
-    return valuesCoreBlock();
+    return valuesRoleBlock("projectOwner");
   };
 }
 
@@ -340,7 +349,7 @@ function projectOwnerValuesText(engine) {
  * @param {{now?: () => Date, remember?: (disposer: unknown) => void, valuesText?: string | (() => string)}} [options]
  */
 export function installProjectOwnerGoalSurface(agent, {
-  now = () => new Date(), remember = () => {}, valuesText = () => valuesCoreBlock(),
+  now = () => new Date(), remember = () => {}, valuesText = () => valuesRoleBlock("projectOwner"), standingRulesText = () => standingRulesPromptBlock(),
 } = {}) {
   const sessionId = projectOwnerAgentSessionId(agent);
   const at = () => {
@@ -393,11 +402,11 @@ export function installProjectOwnerGoalSurface(agent, {
   const unguarded = [...new Set([...unverified, ...unguardedGuard])];
   const promptShadow = shadowGoalPrompt(agent, remember);
   const managementGuidance = installManagementBaseline(agent, remember);
-  // 旧版管理基线没有宣贯条目；补装时把同一条要求放进新值 context，让旧 surface 的在岗负责人也拿到。
   const valuesGuidance = installValuesBaseline(agent, remember, {
     valuesText,
     legacyOwnerGuidance: managementGuidance.adopted === true,
   });
+  const standingRulesGuidance = installStandingRulesContextForAgent(agent, remember, { standingRulesText });
   // 项目负责人不经 runner 的 NodeSurface，但同样的 ROLE_RULES 收窄必须落在它自己的
   // agent 作用域：schema 只列其真实可用 action（不列 Leader 的 next/complete 等）。
   // 老测试桩只有 {name} 时跳过；真实 schema 缺 register 或回读不一致均 fail-closed。
@@ -418,7 +427,7 @@ export function installProjectOwnerGoalSurface(agent, {
   } : null;
   // 只有「确认已从作用域消失」或「确实会 guard 拒绝」的名字才算关闭。
   // restrict 之后仍可见且 guard 未确认，或回读本身失败，都 fail-closed。
-  const ok = unguarded.length === 0 && managementGuidance.ok && valuesGuidance.ok && roleSchemaOk;
+  const ok = unguarded.length === 0 && [managementGuidance, valuesGuidance, standingRulesGuidance].every((item) => item.ok) && roleSchemaOk;
   // method / mechanism 是同一事实的两个字段名：只有确认关闭时才能宣称实际用了哪条路径。
   const method = ok
     ? (verifiedAbsent.length === denied.length ? "tools.restrict" : (
@@ -438,13 +447,13 @@ export function installProjectOwnerGoalSurface(agent, {
     stillVisible,
     promptShadow,
     managementGuidance,
-    valuesGuidance,
+    valuesGuidance, standingRulesGuidance,
     roleSchema: roleSchemaReceipt,
     appliedAt: at(),
     reason: ok ? null : (
       unguarded.length > 0 ? "goal_surface_unverified"
         : (!managementGuidance.ok ? "management_baseline_unavailable"
-          : (!valuesGuidance.ok ? "values_baseline_unavailable" : "role_schema_unavailable"))
+          : (!valuesGuidance.ok ? "values_baseline_unavailable" : (!standingRulesGuidance.ok ? "standing_rules_baseline_unavailable" : "role_schema_unavailable")))
     ),
   };
 }
@@ -459,7 +468,7 @@ export function createProjectOwnerGoalPolicy({
   const policyId = Symbol("projectOwnerGoalPolicy");
   const states = new WeakMap();
   const ownedAgents = new Set(); // 本实例仍持有并负责释放的活 agent（可迭代，供 dispose 回收）
-  const valuesText = projectOwnerValuesText(engine);
+  const valuesText = projectOwnerValuesText(engine); const standingRulesText = standingRulesPromptTextForEngine(engine);
   const recent = new Map(); // sessionId → 最近 receipt（只读诊断；不是幂等键）
   let disposed = false;
 
@@ -534,23 +543,14 @@ export function createProjectOwnerGoalPolicy({
     const shared = registry.get(agent);
     if (shared) {
       if (shared.sessionId === sessionId && shared.receipt && shared.receipt.ok === true) {
-        // 旧 surface 的 receipt 没有价值观 guidance：在不重装管理基线/restrict 的前提下补装，
-        // 让当前在岗负责人热载后也拿到当前值与宣贯要求；失败不缓存、不抢所有权，下一步重试。
-        if (!shared.receipt.valuesGuidance || shared.receipt.valuesGuidance.ok !== true) {
-          const valuesGuidance = installValuesBaseline(agent, (disposer) => {
-            if (!Array.isArray(shared.disposers)) shared.disposers = [];
-            shared.disposers.push(disposer);
-          }, { valuesText, legacyOwnerGuidance: true });
-          if (!valuesGuidance.ok) {
-            const failed = {
-              ...shared.receipt, ok: false, installed: false,
-              reason: "values_baseline_unavailable", valuesGuidance,
-            };
-            recent.set(sessionId, failed);
-            logger(`projectOwner values baseline unavailable on adopted surface (${sessionId}): ${valuesGuidance.reason || "unknown"}${valuesGuidance.error ? ` — ${valuesGuidance.error}` : ""}; retry on next step`);
-            return failed;
-          }
-          shared.receipt.valuesGuidance = valuesGuidance;
+        // 旧 surface 的 receipt 可能缺价值观或红线 guidance：补装当前 core 短句/红线短块。
+        const repaired = repairAdoptedOwnerPromptContexts(agent, shared, {
+          valuesText, standingRulesText, installValues: installValuesBaseline,
+        });
+        if (!repaired.ok) {
+          recent.set(sessionId, repaired.failed);
+          logger(`projectOwner ${repaired.reason} on adopted surface (${sessionId}): ${repaired.error}; retry on next step`);
+          return repaired.failed;
         }
         // 热重载：旧策略的 effects 仍有效，由新策略接管所有权；旧实例之后的 dispose/release
         // 发现 policyId 已变，不会错误释放现在由本实例负责的 surface。
@@ -571,7 +571,7 @@ export function createProjectOwnerGoalPolicy({
     let receipt;
     try {
       receipt = installProjectOwnerGoalSurface(agent, {
-        now, remember: rememberFor(sessionId, disposers), valuesText,
+        now, remember: rememberFor(sessionId, disposers), valuesText, standingRulesText,
       });
     } catch (error) {
       releaseDisposers(disposers, sessionId);

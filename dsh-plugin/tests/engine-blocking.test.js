@@ -153,36 +153,34 @@ test("blocking: 投影（get/list/summary）带 blocked.code", async () => {
   }
 });
 
-test("blocking: dep=deferred 时 deadlock 判定为 dependency_unsatisfiable（不再静默停）", async () => {
-  const { dir, cleanup } = withTempDir("ac-blocking-deadlock-deferred-");
-  const { engine } = makeEngine(dir, makeRunner());
-  try {
-    await engine.init();
-    const campaign = craftedCampaign({
-      id: "c_deadlock_deferred",
-      status: "running",
-      nodes: [
-        unitNode({ id: "u1", status: "deferred" }),
-        unitNode({ id: "u2", status: "pending", deps: ["u1"] }),
-      ],
-      units: [{ id: "u1", nodeId: "u1", status: "deferred" }, { id: "u2", nodeId: "u2", status: "pending" }],
-    });
-    engine.store.saveCampaign(campaign);
-    await engine.step(engine.get(campaign.id), new AbortController().signal);
-    const after = engine.get(campaign.id);
-    assert.equal(after.status, "blocked");
-    assert.equal(after.blocked.code, "dependency_unsatisfiable");
-    assert.equal(after.blocked.nodeId, "u2");
-    assert.deepEqual(after.blocked.evidence.dependencies, [{ id: "u1", status: "deferred" }]);
-    assert.match(after.blockedReason, /依赖不可满足/);
-    assert.equal(after.reports.filter((item) => item.kind === "p0").length >= 1, true);
-  } finally {
-    cleanup();
+test("blocking: dep=deferred/awaiting-human 属于等待闭包，不误判 dependency_unsatisfiable", async () => {
+  for (const [depStatus, expected] of [["deferred", "deferred"], ["awaiting-human", "awaiting-human"]]) {
+    const { dir, cleanup } = withTempDir(`ac-blocking-wait-${expected}-`);
+    const { engine } = makeEngine(dir, makeRunner());
+    try {
+      await engine.init();
+      const campaign = craftedCampaign({
+        id: `c_wait_${expected}`,
+        status: "running",
+        nodes: [
+          unitNode({ id: "u1", status: depStatus }),
+          unitNode({ id: "u2", status: "pending", deps: ["u1"] }),
+        ],
+        units: [{ id: "u1", nodeId: "u1", status: depStatus }, { id: "u2", nodeId: "u2", status: "pending" }],
+      });
+      engine.store.saveCampaign(campaign);
+      await engine.step(engine.get(campaign.id), new AbortController().signal);
+      const after = engine.get(campaign.id);
+      assert.equal(after.status, expected, "整单进入等待，不得把人类等待误判为依赖死锁");
+      assert.equal(after.blocked?.code === "dependency_unsatisfiable", false);
+    } finally {
+      cleanup();
+    }
   }
 });
 
-test("blocking: dep=awaiting-human / cancelled / missing 同样 blocked 且 evidence 带状态", async () => {
-  for (const [depStatus, expected] of [["awaiting-human", "awaiting-human"], ["cancelled", "cancelled"], [null, "missing"]]) {
+test("blocking: dep=cancelled / missing 仍 blocked 且 evidence 带状态", async () => {
+  for (const [depStatus, expected] of [["cancelled", "cancelled"], [null, "missing"]]) {
     const { dir, cleanup } = withTempDir(`ac-blocking-deadlock-${expected}-`);
     const { engine } = makeEngine(dir, makeRunner());
     try {

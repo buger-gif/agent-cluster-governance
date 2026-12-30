@@ -23,8 +23,9 @@ const MODEL_CATALOG = [
   { provider: "moonshot", model: "kimi-k3", name: "Kimi K3", tier: 3 },
 ];
 
-function projectOwnerBusyId(sessionId, busySinceMs) {
-  return `plugin-project-owner-busy:${createHash("sha256").update(`${sessionId}:${busySinceMs}`).digest("hex").slice(0, 12)}`;
+function projectOwnerBusyId(sessionId, busySinceMs, seq = 1) {
+  const base = `plugin-project-owner-busy:${createHash("sha256").update(`${sessionId}:${busySinceMs}`).digest("hex").slice(0, 12)}`;
+  return seq > 1 ? `${base}:${seq}` : base;
 }
 
 function makeEngine(dir, {
@@ -345,7 +346,7 @@ test("duty：内容没变时 persistDutyState 不重写（写放大收口）", a
   }
 });
 
-test("W60：在岗项目负责人连续运行 5 分钟经真实 tick 真实投递一次、继续忙不重复（idle 后重新计时并新 id）", async () => {
+test("W60：在岗项目负责人连续忙碌每 5 分钟持续投递；idle 后本段结束，下一段重新计时并新 id", async () => {
   const { dir, cleanup } = withTempDir("agent-cluster-project-owner-busy-");
   try {
     const steers = [];
@@ -371,7 +372,6 @@ test("W60：在岗项目负责人连续运行 5 分钟经真实 tick 真实投�
     await engine.init();
     const claimed = engine.claimProjectOwner({ workspaceId: "ws-1", sessionId: "project-owner-s1" });
     assert.equal(claimed.ok, true);
-    // 不需要任何 campaign：在岗项目负责人本身即目标（名册来源）。
     const tickAt = async (ms) => { clock = t0 + ms; const r = await engine.supervisorTick(clock); assert.equal(r.ticked, true); };
 
     await tickAt(0);
@@ -393,32 +393,42 @@ test("W60：在岗项目负责人连续运行 5 分钟经真实 tick 真实投�
     assert.equal(calls.state + calls.inspect, 0, "绝不调用 inspect/state");
 
     await tickAt(7 * 60 * 1000);
-    assert.equal(steers.length, 1, "同一忙碌段继续忙不重复投递（不再周期提醒）");
+    assert.equal(steers.length, 1, "下一间隔未满不重复投递");
     const busyView = engine.projectOwnersView().workspaces[0].primary.occupancy;
     assert.equal(busyView.state, "busy");
     assert.equal(busyView.nudgesToday, 1);
     assert.equal(busyView.busyForMs, 7 * 60 * 1000);
 
+    await tickAt(10 * 60 * 1000);
+    assert.equal(steers.length, 2, "连续忙碌到下一个 5 分钟继续提醒");
+    assert.equal(steers[1].id, projectOwnerBusyId("project-owner-s1", t0, 2));
+    assert.equal(steers[1].source?.kind, "plugin-project-owner-reminder");
+    assert.match(steers[1].content?.[0]?.text || "", /^【在岗提醒】已连续忙碌约 10 分钟/);
+    assert.equal(engine.projectOwnersView().workspaces[0].primary.occupancy.nudgesToday, 2);
+
+    await tickAt(11 * 60 * 1000);
+    assert.equal(steers.length, 2, "未满下一间隔不重复");
+
     // 空闲一轮：本段归零；再次忙起来重新计时，满 5 分钟再提醒一次（新 id）。
     running = false;
-    await tickAt(8 * 60 * 1000);
+    await tickAt(12 * 60 * 1000);
     assert.equal(engine.projectOwnersView().workspaces[0].primary.occupancy.state, "idle");
     running = true;
-    await tickAt(9 * 60 * 1000);
-    assert.equal(steers.length, 1, "新的一段从 0 起算，不立即提醒");
-    await tickAt(14 * 60 * 1000);
-    assert.equal(steers.length, 2, "第二段满 5 分钟再投递一次");
-    assert.notEqual(steers[1].id, steers[0].id, "新的一段生成新 id");
-    assert.equal(steers[1].id, projectOwnerBusyId("project-owner-s1", t0 + 9 * 60 * 1000));
-    assert.equal(engine.projectOwnersView().workspaces[0].primary.occupancy.nudgesToday, 2, "第二段重新计数");
+    await tickAt(13 * 60 * 1000);
+    assert.equal(steers.length, 2, "新的一段从 0 起算，不立即提醒");
+    await tickAt(18 * 60 * 1000);
+    assert.equal(steers.length, 3, "第二段满 5 分钟再投递一次");
+    assert.notEqual(steers[2].id, steers[1].id, "新的一段生成新 id");
+    assert.equal(steers[2].id, projectOwnerBusyId("project-owner-s1", t0 + 13 * 60 * 1000));
+    assert.equal(engine.projectOwnersView().workspaces[0].primary.occupancy.nudgesToday, 3, "第二段重新累计计数");
     assert.equal(calls.state + calls.inspect, 0);
-    assert.equal(calls.list, 7);
+    assert.equal(calls.list, 9);
   } finally {
     cleanup();
   }
 });
 
-test("W60 在岗提醒阈值可配置：supervisorBusyNudgeMs=20s 时 20 秒首次真实投递，同一段继续忙不再重复", async () => {
+test("W60 在岗提醒阈值可配置：supervisorBusyNudgeMs=20s 时 20 秒首次、之后每 20 秒重复", async () => {
   const { dir, cleanup } = withTempDir("ac-busy-nudge-cfg-");
   try {
     const steers = [];
@@ -449,17 +459,18 @@ test("W60 在岗提醒阈值可配置：supervisorBusyNudgeMs=20s 时 20 秒首�
     assert.equal(steers[0].source?.kind, "plugin-project-owner-reminder");
     clock = t0 + 40 * 1000;
     await engine.supervisorTick(clock);
-    assert.equal(steers.length, 1, "同一段继续忙不重复投递");
+    assert.equal(steers.length, 1, "下一间隔未满不重复投递");
     const view = engine.projectOwnersView().workspaces[0].primary.occupancy;
     assert.equal(view.nudgesToday, 1);
     assert.equal(view.thresholdMs, 20000);
     assert.equal(view.busyForMs, 40000);
 
-    // 再连续忙满一个 20s（42s）仍属同一段：不重复提醒、不重复计数。
+    // 再连续忙 2s（距上次送达 21 秒）满下一个 20s 间隔：继续提醒，id 追加序号。
     clock = t0 + 42 * 1000;
     await engine.supervisorTick(clock);
-    assert.equal(steers.length, 1, "同一段超过一个阈值窗口仍不重复");
-    assert.equal(engine.projectOwnersView().workspaces[0].primary.occupancy.nudgesToday, 1);
+    assert.equal(steers.length, 2, "连续忙碌满下一个 20 秒间隔继续提醒");
+    assert.equal(steers[1].id, projectOwnerBusyId("project-owner-s1", t0, 2));
+    assert.equal(engine.projectOwnersView().workspaces[0].primary.occupancy.nudgesToday, 2);
   } finally {
     cleanup();
   }

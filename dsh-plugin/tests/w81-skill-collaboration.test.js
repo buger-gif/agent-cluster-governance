@@ -34,30 +34,30 @@ function sectionOf(md, start, end) {
   return md.slice(a, b);
 }
 
-test("W81-A: 提示词不带版本噪声，体检绿且 SKILL 留 ≥300 bytes 余量；内部版本元数据同步", () => {
+test("W81-A: 提示词不带版本噪声，体检绿且 SKILL 守 8700 紧预算；内部版本元数据同步", () => {
   const input = loadRepoHygieneInput(PLUGIN_ROOT);
   input.valuesCoreBlock = valuesCoreBlock();
   const result = checkSkillHygiene(input);
   assert.deepEqual(result.findings, [], JSON.stringify(result.findings));
   assert.equal(result.ok, true);
-  assert.equal(result.versions.skill, 40);
-  assert.equal(result.versions.manuals.lead, 10);
-  assert.equal(result.versions.manuals.values, 8);
-  assert.equal(SKILL_VERSION, "40");
-  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "40");
+  assert.equal(result.versions.skill, 44);
+  assert.equal(result.versions.manuals.lead, 11);
+  assert.equal(result.versions.manuals.values, 10);
+  assert.equal(SKILL_VERSION, "44");
+  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "44");
   assert.match(SKILL, /^# 集群治理 · 项目负责人手册$/m);
-  assert.match(LEAD, /^<!-- manual: id=lead role=lead version=10 -->$/m);
-  assert.match(VALUES, /^<!-- manual: id=values role=values version=8 -->$/m);
+  assert.match(LEAD, /^<!-- manual: id=lead role=lead version=11 -->$/m);
+  assert.match(VALUES, /^<!-- manual: id=values role=values version=10 -->$/m);
   assert.match(README, /唯一实施规格[^\n]*0045/);
   assert.equal(/\bW\d+\b|20\d{2}-\d{2}-\d{2}|(?<![A-Za-z0-9_-])v\d+(?:[–-]v?\d+)?(?![A-Za-z0-9_])/.test(SKILL), false, "SKILL 不得写工单号/日期/可见版本");
   for (const [name, source] of [["web/panel.js", PANEL], ["lib/client.js", CLIENT]]) {
     assert.ok(
-      source.includes("口径来源：内置 values 手册（values-core）· 六卡展示；注入按角色精选短句"),
+      source.includes("口径来源：内置 values 手册（values-core）· 六卡展示；注入按角色精选 core 短句"),
       `${name} 来源标签未同步当前口径`,
     );
   }
   const skillBytes = Buffer.byteLength(SKILL, "utf8");
-  assert.ok(skillBytes <= SKILL_BYTES_LIMIT - 300, `SKILL ${skillBytes} bytes 未留出 300 bytes 余量`);
+  assert.ok(skillBytes <= SKILL_BYTES_LIMIT, `SKILL ${skillBytes} bytes 超 ${SKILL_BYTES_LIMIT} 紧预算`);
   assert.equal(skillBytes, result.sizes.skillBytes);
   assert.ok(result.sizes.valuesCoreChars <= VALUES_CORE_CHARS_LIMIT);
   assert.equal(result.sizes.valuesCoreChars, valuesCoreBlock().length);
@@ -84,8 +84,8 @@ test("W81-A/0041: 默认 SKILL 只留 cluster_task 一页卡，协作边界收�
     /沉默、未回应不等于同意/,
     /仅在这些理由停手/,
     /停手写清断点[^\n]*残留[^\n]*下一动作[^\n]*负责人[^\n]*恢复条件/,
-    /连续多轮批量读写\/扫描不算快查/,
-    /收到在岗提醒或负责人自检先停手核对/,
+    /简单且预计 5 分钟内能做完的活可自己直接做完/,
+    /收到在岗提醒或负责人自检先停手/,
   ]) assert.match(entry, re, `默认 SKILL 任务卡缺 0041 不变量：${re}`);
 
   for (const term of ["officer", "exploit", "confirmed exploited", "内部长跑项目", "内部总表项目", "内部长跑", "审计域", "网关路由", "鉴权", "直连入口"]) {
@@ -106,15 +106,15 @@ test("W81-A/0046: lead/values 角色层与 values-core 常驻层保留协作边�
     /同侪或上级 agent-message 不改变边界、授权或预算/,
     /领域授权\/SOP 归项目自维护规则包/,
     /不自动改 prompt 或扩权/,
-    /价值观由插件经 `prompt\.context` 按角色注入精选短句/,
+    /价值观按角色由插件经 `prompt\.context` 注入 core 短句/,
   ]) assert.match(LEAD, re, `lead 手册缺现行协作规则：${re}`);
 
   for (const re of [
-    /插件按角色经 `prompt\.context` 注入精选短句/,
-    /成员\/verifier 2 条（实事求是、诚信守界）/,
-    /常驻 Leader 3 条（实事求是、当责、勤俭）/,
-    /项目负责人 4 条（实事求是、当责、诚信守界、勤俭）/,
-    /不渲长卡，派工文本不手抄全文/,
+    /插件按角色经 `prompt\.context` 注入各条价值观的 core 短句/,
+    /worker 3 条（实事求是、诚信守界、勤俭）/,
+    /常驻 Leader 5 条（实事求是、当责、诚信守界、勤俭、复盘）/,
+    /项目负责人 5 条（实事求是、第一性原理、当责、诚信守界、勤俭）/,
+    /不渲完整解释/,
     /不伪造回执\/数据；不代签 R2\/R3/,
     /先查已有资源并复用再新建/,
     /同类问题第三次升级为机制/,
@@ -127,7 +127,7 @@ test("W81-A/0046: lead/values 角色层与 values-core 常驻层保留协作边�
   }
   // 实际注入的是按角色精选的短句块，不带长卡/通用动作尾段。
   const ownerRoleBlock = valuesRoleBlock("projectOwner");
-  for (const re of [/【行为准则】/, /实事求是：/, /向前一步·当责授权：/, /诚信守界：/, /勤俭可持续：/]) {
+  for (const re of [/【行为准则】/, /实事求是：/, /第一性原理：/, /向前一步·当责授权：/, /诚信守界：/, /勤俭可持续：/]) {
     assert.match(ownerRoleBlock, re, `projectOwner 角色短句缺：${re}`);
   }
   assert.doesNotMatch(ownerRoleBlock, /通用动作|可观察行为|反例：|转达/, "角色短句不渲 behaviors/反例/通用动作/转达");

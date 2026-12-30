@@ -757,7 +757,7 @@ export function memberIdentityGuidanceText({ self } = {}) {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 120) || "unknown-member";
-  return `你是受管执行成员（名字：${selfName}）：最终结果直接写在最终回复里，会自动交回给派活的上级。`;
+  return `你是受管执行成员（名字：${selfName}）：最终结果直接写在最终回复里，会自动交回给派活的上级。只做上级交给你的子任务，在任务边界内交付；不派工、不自验、不代签、不对外承诺；最终接受不由你决定。`;
 }
 
 /** namesOf 是宿主权威身份源；取不到时退回 session/agent id，绝不伪造父子名字。 */

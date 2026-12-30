@@ -23,37 +23,47 @@ function setupWorld(t) {
   return { engine, injected, setClock: (v) => { clock = v; }, advance: (ms) => { clock += ms; }, now: () => clock };
 }
 
-test("① 负责人下沉提醒：30 分钟内 25 次 bash 且 0 派工触发；有派工或次数不足不触发；60 分钟冷却；非 primary 会话完全不计", (t) => {
+test("① 负责人下沉提醒：30 分钟内 25 次 bash 且 0 次真实派工触发；失败回执不算；成功派工或次数不足不触发；60 分钟冷却；非 primary 完全不计", (t) => {
   const w = setupWorld(t);
   for (let i = 0; i < 24; i++) w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "bash" });
   assert.equal(w.injected.length, 0, "24 次执行未达 25 阈值不提醒");
 
-  // 插一次 subagent 派工：delegateCount > 0 抑制
-  w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "subagent", args: { prompt: "x" } });
-  for (let i = 0; i < 5; i++) w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "write", args: { file_path: "/tmp/out.txt" } });
-  assert.equal(w.injected.length, 0, "窗口内有派工/派子代理时不提醒下沉");
+  // 失败回执不算真实派工；成功回执才计入。
+  w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "subagent", args: { prompt: "x" }, callId: "sub-fail" });
+  const failed = w.engine.recordOwnerToolResult({
+    sessionId: "owner-1", callId: "sub-fail", isError: false, text: "Error: agent name is already used",
+  });
+  assert.equal(failed?.delegated, false, "失败回执不算派工");
+  w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "subagent", args: { prompt: "x" }, callId: "sub-ok" });
+  const ok = w.engine.recordOwnerToolResult({
+    sessionId: "owner-1", callId: "sub-ok", isError: false, text: "started subagent reviewer",
+  });
+  assert.equal(ok?.delegated, true, "成功回执才记为真实派工");
 
-  // 等 31 分钟让上述 30 次滑出窗口后，纯连续 25 次 bash（无派工）触发
+  for (let i = 0; i < 5; i++) w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "write", args: { file_path: "/tmp/out.txt" } });
+  assert.equal(w.injected.length, 0, "窗口内有真实派工时不提醒下沉");
+
+  // 等 31 分钟让上述事件滑出窗口后，纯连续 25 次 bash（无成功派工）触发。
   w.advance(31 * 60 * 1000);
   for (let i = 0; i < 25; i++) w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "bash" });
   const driftMsgs = w.injected.filter((m) => m.source?.kind === "plugin-owner-exec-drift");
-  assert.equal(driftMsgs.length, 1, "连续 25 次执行 0 派工触发 1 次确定性下沉提醒");
+  assert.equal(driftMsgs.length, 1, "连续 25 次执行 0 真实派工触发 1 次确定性下沉提醒");
   const driftText = driftMsgs[0].content[0].text;
-  assert.match(driftMsgs[0].content[0].text, /25 次/);
+  assert.match(driftText, /25 次/);
   assert.match(driftText, /^【负责人提醒】/);
-  assert.match(driftText, /没有派工或派子代理/);
-  assert.match(driftText, /cluster_task 或 subagent 下放/);
-  assert.match(driftText, /方向、协调和验收/);
-  assert.match(driftText, /用户明确要求你亲自处理/);
-  assert.match(driftText, /等待子任务返回/);
-  assert.match(driftText, /少量收尾/);
+  assert.match(driftText, /没有成功派工或派子代理/);
+  assert.match(driftText, /拆解—构型—团队—复核/);
+  assert.match(driftText, /subagent\/subagent_fork/);
+  assert.match(driftText, /即使已有 subagent 或常驻团队/);
+  assert.match(driftText, /都不是例外/);
+  assert.doesNotMatch(driftText, /用户明确要求你亲自处理|等待子任务返回|派工前少量取数|能由他人独立完成的工作/);
   assert.doesNotMatch(driftText, /只提醒不拦截|确定性提醒|不加开关|轻量只读核对|不必等到可并行/);
 
-  // 冷却内继续 bash 不再重复提醒
+  // 冷却内继续 bash 不再重复提醒。
   for (let i = 0; i < 10; i++) w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "bash" });
   assert.equal(w.injected.filter((m) => m.source?.kind === "plugin-owner-exec-drift").length, 1, "60 分钟冷却生效");
 
-  // 非 primary（普通 worker 会话）永远不计
+  // 非 primary（普通 worker 会话）永远不计。
   for (let i = 0; i < 40; i++) w.engine.recordOwnerToolCallBehavior({ sessionId: "some-worker-sid", toolName: "bash" });
   assert.equal(w.injected.length, 1, "非在岗 primary 会话不产生任何提醒");
 });
@@ -129,4 +139,50 @@ test("② 价值指标停滞提醒：指标A 停滞 90 分钟而 northStar 仍�
   w.engine.teamList = () => [{ id: "t-o", workspaceId: "ws-o", status: "active", assignments: [{ id: "a-r", state: "running" }] }];
   const n2 = w.engine.notifyStagnantObjectiveMetrics({ now: w.now(), campaigns: [] });
   assert.equal(n2, 1, "无 running campaign 但本区有 running 团队交办时也正常覆盖");
+});
+
+test("真实派工回执：subagent_fork / cluster_task start(teamId|items|planId) / plan(teamId) 成功才算；list、自建 single、失败回执不算", (t) => {
+  const w = setupWorld(t);
+  // 成功文案取自真实工具渲染（tools-task-start.js / tools-task-actions.js / engine.js / dsh-tool-subagent）。
+  const okCases = [
+    ["subagent", { prompt: "x" }, "started subagent helper"],
+    ["subagent_fork", { prompt: "x" }, "started subagent fork-helper"],
+    ["cluster_task", { action: "start", teamId: "team-o", goal: "g", doneWhen: "d" },
+      "已向常驻 Leader「示例团队」交办 as-1；结果未回，不代表完成。（assignmentId=as-1）"],
+    ["cluster_task", { action: "start", items: ["i-1"], goal: "g", doneWhen: "d" }, "已交办 c-2（batch/auto）\n有界工作池"],
+    ["cluster_task", { action: "start", planId: "plan-1" }, "已启用 WorkPlan plan-1，taskId=c-3；稍后用 action=view 回读。"],
+    ["cluster_task", { action: "start", planId: "plan-2" }, "已按 WorkPlan plan-2 启用任务 c-4（running）。\n任务卡"],
+    ["cluster_task", { action: "plan", teamId: "team-o", goal: "g", doneWhen: "d" },
+      "已向规划团队 team-o 交办规划（taskId=c-plan，assignmentId=as-plan）。规划团队交付 WorkPlan 后，用 cluster_task action=start 传 planId 启用。"],
+  ];
+  let n = 0;
+  for (const [toolName, args, text] of okCases) {
+    n += 1;
+    const callId = `call-ok-${n}`;
+    assert.ok(w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName, args, callId }), `候选调用应被观察：${toolName}`);
+    const result = w.engine.recordOwnerToolResult({ sessionId: "owner-1", callId, isError: false, text });
+    assert.equal(result?.delegated, true, `成功回执应记为派工：${toolName} ${JSON.stringify(args)}`);
+  }
+  const noCases = [
+    ["cluster_task", { action: "list" }, "本工作区未终态任务（0）"],
+    ["cluster_task", { action: "start", goal: "g", doneWhen: "d" }, "已交办 c-self（single/auto）"],
+    ["cluster_task", { action: "start", teamId: "team-o", goal: "g", doneWhen: "d" }, "当前没有可用团队，未交办"],
+    ["subagent", { prompt: "x" }, "Error: agent name is already used by another subagent you created"],
+    ["subagent", { prompt: "x" }, "subagent start was rejected by the host"],
+    ["cluster_task", { action: "start", planId: "plan-1" }, "交办未完成：当前环境无法启用已登记规划"],
+    ["cluster_team", { action: "hire", name: "t", charter: "c" }, "已创建团队"],
+    ["todo_write", { todos: [] }, "updated"],
+  ];
+  for (const [toolName, args, text] of noCases) {
+    n += 1;
+    const callId = `call-no-${n}`;
+    w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName, args, callId });
+    const result = w.engine.recordOwnerToolResult({ sessionId: "owner-1", callId, isError: false, text });
+    assert.notEqual(result?.delegated, true, `不应记为派工：${toolName} ${JSON.stringify(args)}`);
+  }
+  // 失败/拒绝回执不覆盖后续重试：同 callId 只处理一次。
+  const retryCall = "call-fail";
+  w.engine.recordOwnerToolCallBehavior({ sessionId: "owner-1", toolName: "subagent", args: { prompt: "x" }, callId: retryCall });
+  assert.equal(w.engine.recordOwnerToolResult({ sessionId: "owner-1", callId: retryCall, isError: true, text: "started subagent helper" })?.delegated, false, "isError=true 不算");
+  assert.equal(w.engine.recordOwnerToolResult({ sessionId: "owner-1", callId: retryCall, isError: false, text: "started subagent helper" }), null, "同一回执不重复消费");
 });

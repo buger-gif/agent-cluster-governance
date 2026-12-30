@@ -11,10 +11,11 @@ import test from "node:test";
 import { PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT } from "../lib/project-owner-goal-surface.js";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
-const REFERENCE_PATH = fileURLToPath(new URL("../skill/agent-cluster/reference/skill-steward.md", import.meta.url));
+const REFERENCE_PATH = fileURLToPath(new URL("../skill/prompt-craft/reference/skill-steward.md", import.meta.url));
 const REFERENCE = readFileSync(REFERENCE_PATH, "utf8");
 const SKILL = read("../skill/agent-cluster/SKILL.md");
 const FULL_MANUAL = read("../skill/agent-cluster/reference/full-manual.md");
+const PROMPT_CRAFT = read("../skill/prompt-craft/SKILL.md");
 const LEAD = read("../skill/manuals/lead.md");
 const README = read("../README.md");
 const ROOT_README = read("../../README.md");
@@ -34,11 +35,14 @@ test("skill-steward 参考存在且覆盖沉淀、分层、盲读与授权边界
   ]) assert.match(REFERENCE, re, `参考缺少关键语义：${re}`);
 });
 
-test("主 SKILL 与 full-manual 都指向 skill-steward.md", () => {
-  assert.match(SKILL, /工作沉淀[^\n]{0,30}`skill-steward\.md`/, "主 SKILL 按需参考缺少工作沉淀指针");
-  assert.match(FULL_MANUAL, /`skill-steward\.md`[^\n]*先看这里/, "full-manual 未把 skill-steward 列为先看入口");
-  assert.match(FULL_MANUAL, /`project-skill-authoring\.md`/);
-  assert.match(FULL_MANUAL, /`prompt-hygiene-and-bench\.md`/);
+test("agent-cluster 只指向 prompt-craft skill；prompt-craft 才索引三份写作与盲测参考", () => {
+  assert.match(SKILL, /提示词\/技能编写与盲测用 `prompt-craft` skill/);
+  assert.match(FULL_MANUAL, /加载 `prompt-craft` skill/);
+  for (const name of ["project-skill-authoring.md", "prompt-hygiene-and-bench.md", "skill-steward.md"]) {
+    assert.doesNotMatch(SKILL, new RegExp(name.replace(".", "\\.")), `agent-cluster SKILL 不应再列出 ${name}`);
+    assert.doesNotMatch(FULL_MANUAL, new RegExp(name.replace(".", "\\.")), `full-manual 不应再列出 ${name}`);
+    assert.match(PROMPT_CRAFT, new RegExp(name.replace(".", "\\.")), `prompt-craft SKILL 缺少 ${name} 指针`);
+  }
 });
 
 test("Lead 手册有自包含的沉淀与提示词边界小节", () => {
@@ -66,7 +70,9 @@ test("项目负责人管理基线在复盘时指向内置沉淀指南与 bench",
   assert.ok(PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT.includes("不新建第二套任务系统"));
 });
 
-test("两份 README 的运行期参考清单列出 skill-steward.md", () => {
+test("两份 README 的运行期参考清单列出 prompt-craft skill 与其参考", () => {
+  assert.match(README, /prompt-craft/);
   assert.match(README, /`skill-steward\.md`/);
   assert.match(ROOT_README, /skill-steward\.md/);
+  assert.match(ROOT_README, /prompt-craft/);
 });

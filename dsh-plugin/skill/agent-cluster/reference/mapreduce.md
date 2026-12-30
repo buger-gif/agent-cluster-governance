@@ -63,7 +63,7 @@
 - 项目可按上述结构不变量自建检查清单：分片唯一/原子领取、只写 claim 回执 outputDir、只读 verified、硬门单一实现、幂等/快照/隔离、唯一写者、QA hash 差分、故障换血。插件维护侧有自动 bench 与门禁，验收以真实往返用例与卫生检查为准，不以关键字自证。
 
 ## 9. 其他构型字段与示例（按需）
-- **single**：`cluster_task action=start goal="验证接口 X" doneWhen="有回执和证据"`；已有在岗负责人的普通只读快查/顺手小微改当前会话直接做完不建任务；连续多轮批量读写/扫描不算快查，按有界交付派工；需要交办、独立验收、可回查入账的在线验证用 single；仅需外网的普通单件才加 `boundary:{permission:"full"}`。
+- **single**：`cluster_task action=start goal="验证接口 X" doneWhen="有回执和证据"`；只有简单且预计 5 分钟内能做完的活可当前会话直接做完，其他一律按有界交付派工（连续多轮读写/扫描不算快查）；需要交办、独立验收、可回查入账的在线验证用 single；仅需外网的普通单件才加 `boundary:{permission:"full"}`。
 - **batch(items)**：见上文；`items` 是唯一分片标识字符串数组（一片一单位，不是输出路径），须有 active 常驻团队；写任务按项目需要给 `boundary:{writeScope:[...]}`，实际输出以 claim 回执的 `outputDir` 且在 claim `writeScope` 允许范围内为准；不要传 teamId/schedule/gates；重复 items 在建池前拒绝。
 - **teamId+workerLimit**：`cluster_task action=start teamId="<固定团队>" goal="片1：…；片2：…" doneWhen="…" boundary:{workerLimit:1}`；该构型只接 `workerLimit`（团队交办并发；不接受 writeScope 等，传会 422；写域按团队/项目既有约定）；`cluster_team maxWorkers` 是团队结构上限、不是一次交办并发，勿混。没有 items/原子领片，分片只能写进 goal 文本（固定预分片、不承诺防重）。
 - **watch**：`cluster_task action=start goal="每 60 秒检查新文件" doneWhen="发现时补派" schedule:{timing:{kind:"every",every_seconds:60}}`；常见 timing：every/after/at/daily/weekly/cron/rrule；停止用 `cluster_task action=stop taskId=...`（先删宿主定时器；修改已有定时器用 schedule_edit）；watch 只触发检查，发现新情况由负责人另起 single/batch/team 任务补派。

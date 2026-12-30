@@ -52,7 +52,7 @@
 - 公开提交身份固定为 `Agent Cluster contributors <noreply@users.noreply.github.com>`；
   不使用个人姓名、个人邮箱或公司邮箱。
 - 公开仓库可以按版本发布重建初始快照；详细历史与内部运行记录留在私有维护仓。
-- 改提醒/催办机制前先读 [reminder-mechanisms.md](docs/implementation/runbooks/reminder-mechanisms.md)；改在岗提醒保持“一段连续忙碌只提醒一次、只看忙碌时长、成功送达才计数”；其他机制按 runbook 逐项登记（有尝试计数和不同重试/上限，勿一刀切）；不得静默停投或加暗开关；同步测试与文档。
+- 改提醒/催办机制前先读 [reminder-mechanisms.md](docs/implementation/runbooks/reminder-mechanisms.md)；改在岗提醒保持“按连续忙碌进度每 5 分钟持续提醒直到确认 idle、只看连续忙碌时长、成功送达才计数、已有 subagent/常驻团队不停止、跨日只清当日统计、不硬停不拦截工具”；其他机制按 runbook 逐项登记（有尝试计数和不同重试/上限，勿一刀切）；不得静默停投或加暗开关；同步测试与文档。
 
 ## 文档地图
 
@@ -63,6 +63,6 @@
 | 稳定接口 | [docs/specs/contracts/](docs/specs/contracts/) |
 | 当前实施规格 | [docs/specs/active/](docs/specs/active/) |
 | 提醒与催办机制 | [reminder-mechanisms.md](docs/implementation/runbooks/reminder-mechanisms.md) |
-| 工作沉淀与提示词 bench | [dsh-plugin/README.md](dsh-plugin/README.md)（随 skill 安装的 `reference/skill-steward.md`） |
+| 工作沉淀与提示词 bench | [dsh-plugin/README.md](dsh-plugin/README.md)（随 skill 安装的 `prompt-craft` skill 及其 `reference/skill-steward.md`） |
 | 开发与运维流程 | [docs/implementation/runbooks/](docs/implementation/runbooks/) |
 | 贡献、行为与安全 | [CONTRIBUTING.md](CONTRIBUTING.md)、[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)、[SECURITY.md](SECURITY.md) |

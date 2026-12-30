@@ -11,7 +11,7 @@
  *
  * 约定（task-23 / spec 0003 §8.2）：
  * - 身份只来自宿主入口事实：工具的 `exec.agent` → `actorFromTool`（kind=agent/trust=host）。
- *   参数里的 approver/by 一律不是身份来源；人类 grant 只有面板验证的 human 能签。
+ *   参数里的 approver/by 一律不是身份来源；人类 grant 只能由面板验证人类或当前回合会话用户消息经项目负责人提交；agent 不得代签。
  * - 引擎错误（403/409/422）与 ConstraintError 原样渲染成「中文说明（code=…, status=…）」，
  *   不吞掉、不伪造成成功。
  * - 引擎尚未实现的能力（retryNode/reverifyNode/exportCampaign）显式返回 501 not_implemented。

@@ -94,20 +94,8 @@ test("W81-B inbox：周期进度、无进展提醒、排队超时与预算80%只
     assert.equal(throttled.throttled, true);
     assert.deepEqual(campaign.progressSnapshot, snapAfter, "throttled 时回滚 snapshot");
 
-    // 2) nudgeStaleProjectOwner：无进展催办只入 inbox
+    // 2) 50 分钟提醒已改为独立分支进展 + 主动 steer，不再写 inbox；这里继续验证无进度 digest。
     const c = store.getCampaign(id);
-    c.updatedAt = iso(nowMs - 51 * 60 * 1000);
-    c.lastProgressAt = undefined;
-    const nudged = await engine.nudgeStaleProjectOwner(nowMs);
-    const nudge = nudged.find((x) => x.campaignId === id);
-    assert.ok(nudge, "stale 项目负责人应产生催办 reportId");
-    const nudgeReport = store.getCampaign(id).reports.find((r) => r.id === nudge.reportId);
-    assert.equal(nudgeReport.deliveryState, "inbox");
-    assert.match(nudgeReport.text, /^【进度提醒】/);
-    assert.doesNotMatch(nudgeReport.text, /确定性提醒|只提醒不拦截/);
-    assert.equal(engine.reportDelivery.get(nudge.reportId), null);
-    assert.equal(texts(sink).includes("【进度提醒】"), false);
-    assert.equal(texts(sink).includes("【进度】"), false);
 
     // 3) guardProgress 无进度 digest 只入 inbox；连续窗口仍会 block 并以 P0 push（不退化）
     c.policy.noProgressMs = 1000;
