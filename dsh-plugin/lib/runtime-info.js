@@ -12,7 +12,7 @@ import { SKILL_STATUSES, inspectSkill as inspectSkillBase, parseSkillVersion, re
 export { SKILL_STATUSES, bundledSkillPath, parseSkillVersion, readBundledSkill };
 
 /** 运行时版本（与 package.json version 同步，由测试钉死）。 */
-export const RUNTIME_VERSION = "0.2.0";
+export const RUNTIME_VERSION = "0.3.0";
 /** 默认值版本：首次冻结「2026-12-18.1」，此后只增不改。 */
 export const DEFAULTS_VERSION = "2026-12-18.1";
 /** 已知 defaultsVersion 列表（只增不改；未知值 fail-closed）。 */

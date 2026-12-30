@@ -1,6 +1,6 @@
 # 只读 Quarantine 诊断与恢复 Runbook
 
-> 适用：当前版本（0.2.0 公开预览 / 开发中），存储契约 v3（`docs/specs/contracts/storage-v3.md` §8–§9）、`dsh-plugin/lib/commit-writer.js`。
+> 适用：当前版本（0.3.0 公开预览 / 开发中），存储契约 v3（`docs/specs/contracts/storage-v3.md` §8–§9）、`dsh-plugin/lib/commit-writer.js`。
 > 症状：面板实例信息只读；写操作返回 423；启动日志出现 `read-only（<code>）`；`instances/<id>/quarantine.json` 存在。
 > 一句话原则：**先只读诊断、再决定修或新建；绝不 append / 手改 / 删除账本，绝不删 `stateDir`。**
 

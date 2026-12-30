@@ -1,6 +1,6 @@
 {
   "name": "dsh-agent-cluster",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "集群治理（Agent Cluster）：人类单点接口、按任务选型模型、按依赖建子代理/独立会话、独立验收与账本审计的 DSH 插件。",
   "type": "module",
   "main": "./lib/index.js",

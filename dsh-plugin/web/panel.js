@@ -16820,6 +16820,6 @@
     mountSeat: mountSeat,
     mountDock: mountDock,
     revealSessionRow: revealSessionRow,
-    version: "0.2.0"
+    version: "0.3.0"
   };
 })(typeof window !== "undefined" ? window : undefined);

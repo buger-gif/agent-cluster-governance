@@ -8,7 +8,7 @@
 
 **给 DeepSeek Harness（DSH）用的多 Agent 治理插件。** 人类给目标和关键边界；项目负责人理解任务、拆解、组队、交办、独立复核并收口，证据和账本留痕。治理靠状态机、队列、独立复核和 hash 链，而不是只靠提示词。
 
-> **当前版本：`0.2.0`（公开预览）** · npm 包 [`dsh-agent-cluster@0.2.0`](https://www.npmjs.com/package/dsh-agent-cluster) · 要求 DSH `0.4.0-rc.1+`。
+> **当前版本：`0.3.0`（公开预览）** · npm 包 [`dsh-agent-cluster@0.3.0`](https://www.npmjs.com/package/dsh-agent-cluster) · 要求 DSH `0.4.0-rc.1+`。
 > 尚未完成最终人类验收；实际行为以当前工具契约和实测为准，不宣称生产可用。
 
 **角色约定**：**人类委托人**（契约中也称「真人」）只给目标、边界与审批/验收；**项目负责人、团队、Leader 与执行体都是 Agent**。故事、拆解、排期和估算由 Agent 负责，不使用人日、人周、工作日历或上下班等人类估时逻辑，只用机器时间（timestamp、`deadlineAt`、租约、`tick`、周期）与预算、并发和依赖排程。
@@ -31,13 +31,13 @@
 - **在 DSH 会话里**：
 
   ```text
-  plugin_manager action=install_bundle target=dsh-agent-cluster@0.2.0
+  plugin_manager action=install_bundle target=dsh-agent-cluster@0.3.0
   ```
 
 - **非 Desktop 的 CLI profile**：
 
   ```bash
-  dsh plugin --profile <profile> add dsh-agent-cluster@0.2.0
+  dsh plugin --profile <profile> add dsh-agent-cluster@0.3.0
   ```
 
 - **从源码/本地目录安装**（开发或回滚）：
@@ -157,11 +157,11 @@
   https://raw.githubusercontent.com/buger-gif/agent-cluster-governance/main/dsh-plugin/market/index.json
   ```
 
-  在 DSH 的 Plugins 里启用实验性插件「自定义插件索引」，进入「发现」→「添加索引源」，粘贴上面的地址；搜索「集群治理」或 `dsh-agent-cluster` 即可安装。索引跟随 `main` 更新，当前指向 npm 包 `dsh-agent-cluster@0.2.0`。
+  在 DSH 的 Plugins 里启用实验性插件「自定义插件索引」，进入「发现」→「添加索引源」，粘贴上面的地址；搜索「集群治理」或 `dsh-agent-cluster` 即可安装。索引跟随 `main` 更新，当前指向 npm 包 `dsh-agent-cluster@0.3.0`。
 
 - **社区市场（`dsh-market`）**：它的目录来自 `awesome-dsh-plugin` 的社区收录，需要在该仓库提交一个插件条目 PR。本仓库已准备收录材料：`dsh.bundle`、`dsh-plugin` topic、`dsh-plugin/screenshots.json`、GitHub 托管的 PNG 图标、插件简介和脱敏后的流程配图；具体流程见[插件市场收录 runbook](docs/implementation/runbooks/market-listing.md)。
 
-## 行为边界（0.2.0 公开预览）
+## 行为边界（0.3.0 公开预览）
 
 - **`teamId` 交办不进入独立复核**：向现有团队交办单件走常驻 Leader 的 `kind=completed` 报告与终态回执，不等于 `verified` 或真人 `accepted`；工作台显示为「已结束（未独立复核）」。需要逐项独立复核并以 `verified` 收口，请使用 `items` 工作池或 `planId` 工作池。
 - **默认 web profile 的 `ui-cua`**：DSH 0.4 默认 web profile 启用 `ui-cua` 时无需关闭；插件受限节点/成员会自动隐藏或拒绝调用宿主 CUA 工具，宿主无可用拦截手段时节点 fail-closed。未登记的其它 own-scoped 宿主工具仍按 `tool_still_visible` fail-closed。
