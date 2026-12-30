@@ -187,6 +187,15 @@ bash scripts/gate.sh --quick
 
 要求 Node `>=22.5`（开发/测试）；真实宿主联调需安装 DSH `0.4.0-rc.1+`（见 `engines.dsh`）。DSH `0.4.0-rc.1` 自身要求 Node `^24.22.3` 或 `>=26.13.1`。
 
+## 方法参考与致谢
+
+`prompt-craft` skill 的跨会话迭代设计参考了 SkillHone 的方法与开源实现（决策史、练习/验收分离、评估与优化分权、运行期可复现缺陷入口）：
+
+- 论文：Zhiwei Li, Yong Hu, “SkillHone: A Harness for Continual Agent Skill Evolution Through Persistent Decision History”, EMNLP 2026 Industry Track, [arXiv:2606.08671](https://arxiv.org/abs/2606.08671)
+- 开源实现：[Tencent/SkillHone](https://github.com/Tencent/SkillHone)
+
+本项目的 `prompt-craft` 指引是按自身治理口径做的轻量方法改写，未复制其实现代码，也不代表 SkillHone 作者背书或合作。
+
 ## 文档
 
 - [项目指引与开源红线](AGENTS.md)、[插件说明](dsh-plugin/README.md)、[文档导航](docs/INDEX.md)
