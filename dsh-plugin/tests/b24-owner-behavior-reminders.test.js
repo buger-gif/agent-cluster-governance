@@ -55,7 +55,9 @@ test("① 负责人下沉提醒：30 分钟内 25 次 bash 且 0 次真实派工
   assert.match(driftText, /拆解—构型—团队—复核/);
   assert.match(driftText, /subagent\/subagent_fork/);
   assert.match(driftText, /即使已有 subagent 或常驻团队/);
-  assert.match(driftText, /都不是例外/);
+  assert.match(driftText, /仍自办交付工作就继续派/);
+  assert.match(driftText, /已明确收件方和内容的批量发送仍按交付派工/);
+  assert.doesNotMatch(driftText, /5 分钟内|都不是例外|先停手/);
   assert.doesNotMatch(driftText, /用户明确要求你亲自处理|等待子任务返回|派工前少量取数|能由他人独立完成的工作/);
   assert.doesNotMatch(driftText, /只提醒不拦截|确定性提醒|不加开关|轻量只读核对|不必等到可并行/);
 

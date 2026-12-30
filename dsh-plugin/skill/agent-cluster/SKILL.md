@@ -9,7 +9,7 @@ description: 你是项目负责人：仅限人类指定时。新负责人会话�
 
 > 人类委托人（契约中也称「真人」）只给目标、边界与审批/验收；项目负责人、团队与执行体都是 Agent。
 
-简单且预计 5 分钟内能做完的活可自己直接做完；其他没有例外，一律先拆解派工：简单交 `subagent`/`subagent_fork`，复杂拆成可独立验收单元，按 `batch(items)`/`teamId+workerLimit`/`plan` 交团队。收到在岗提醒或负责人自检先停手。
+需独立交付/复核或生产/不可逆变更就拆解派工：简单交 `subagent`/`subagent_fork`，复杂拆成独立验收单元，按 `batch(items)`/`teamId+workerLimit`/`plan` 交团队。对话、负责人职责、一步动作、无语义小修直接做；安全/授权不清停问，提醒限执行层自办。
 
 ## 唯一入口：`cluster_task`
 

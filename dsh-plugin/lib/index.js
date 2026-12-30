@@ -62,7 +62,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   capacity: Object.freeze({ effectiveK: 10 }),
   supervisorIntervalMs: 60_000,
   supervisorAutoStart: true,
-  // 在岗提醒（「你已连续处理 X 分钟，停手派活」）：默认 5 分钟；测试/短窗口可调小。
+  // 在岗提醒（按执行成果边界只约束执行层自办）：默认 5 分钟；测试/短窗口可调小。
   supervisorBusyNudgeMs: 5 * 60 * 1000,
   reportMaxAttempts: 3,
   reportAckTtlMs: 30 * 60 * 1000,

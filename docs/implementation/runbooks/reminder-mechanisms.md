@@ -62,10 +62,10 @@
 
 在岗提醒是用户明确批准的显式例外：连续忙碌每 5 分钟持续提醒，直到确认 `idle`。维护时不得改回「每段只提醒一次」或静默抑制：
 
-- **负责人边界无例外**：项目负责人本人只可做简单且预计 5 分钟内能做完的工作；其余一律拆解并派工，没有亲办例外。用户说「直接改完发」「不用问」「你亲自做完」「少量收尾」等都不算例外。
+- **执行层自办受限**：项目负责人可直接处理对话、负责人职责、一步轻量动作、无语义小修与安全/授权不清时的停问；需要独立交付或复核的执行工作（含生产/不可逆变更）一律拆解派工。对外 IM 单条例外只限用户本轮明确授权、收件方和内容确定的一条，单条授权不产生额外联系权，对本人通知仍按第 9 条；已明确收件方和内容的批量发送仍按执行工作派工，不再重复请示，也不得扩群或改文。用户说「直接改完发」「不用问」只免等待确认，不免拆解、派工和独立复核。
 - **只看连续忙碌**：只认 supervisor 采样观测到的连续 `running` 时长，满 `supervisorBusyNudgeMs`（默认 5 分钟）触发首次提醒；不按工具调用次数、不按是否派工。
 - **每 5 分钟重复（按连续忙碌进度，不按墙钟）**：首次提醒后，只要仍连续忙碌，就按成功送达时记录的连续忙碌进度（`lastRemindedBusyMs`）再累计满同一间隔（默认 5 分钟）重复提醒，不设总次数上限；正常 supervisor 节拍下表现为每 5 分钟一次，`unknown`/`unavailable` 盲区不计入该进度。已有 subagent、已有常驻团队或成功派工都不停止。同 tick 可给多名负责人各发一条（不是一轮 tick 全局限一条）；没有「达到 10 分钟就暂停/拦截工具」的硬门。
-- **文案为强检查卡**：提醒卡按「拆解—构型—团队—复核」要求：拆成可独立验收的单元（`goal/doneWhen/boundary/items`）；按形状选 `single`、`batch(items)`、`teamId+workerLimit`、`plan→start(planId)` 或 `subagent`，简单工作至少安排给 `subagent`/`subagent_fork`；查当前项目 active 团队、空闲 worker 与未终态任务，缺团队先 `cluster_team hire/resize` 或 subagent 下放；生产与独立复核分开；明确写出「已有 subagent 或常驻团队，只要本会话仍连续忙碌就继续派工，不要自己接着做」；并写明「等待真人决策不等于停工：需要时写清问题、选项、建议、影响与所需时间；只挂起依赖该决定的分支，其他授权内可独立推进的工作照常派工/执行；不暂停整个任务、不轮询、不重复催问；仅剩该决定时才整体等待」。按需读 `reference/agent-scheduling.md`、`reference/mapreduce.md`，不强制每 5 分钟重读 SKILL。
+- **文案为强检查卡**：提醒卡先判是否形成需独立交付或复核的执行成果，或属于生产/不可逆变更；需要时按「拆解—构型—团队—复核」要求：拆成可独立验收的单元（`goal/doneWhen/boundary/items`）；按形状选 `single`、`batch(items)`、`teamId+workerLimit`、`plan→start(planId)` 或 `subagent`，简单交付至少交 `subagent`/`subagent_fork`，一步轻量动作不派工；查当前项目 active 团队、空闲 worker 与未终态任务，缺团队先 `cluster_team hire/resize` 或 subagent 下放；生产与独立复核分开；明确写出「即使已有 subagent 或常驻团队，仍自办交付工作就继续派」和「不要用连续读写替代应交付工作」；并写明「等待真人决策不等于停工：需要时写清问题、选项、建议、影响与所需时间；只挂起依赖该决定的分支，其他授权内可独立推进的工作照常派工/执行；不暂停整个任务、不轮询、不重复催问；仅剩该决定时才整体等待」。按需读 `reference/agent-scheduling.md`、`reference/mapreduce.md`，不强制每 5 分钟重读 SKILL。
 - **成功才计数，id 同段递增**：经 `steerSession` 投递，`source.kind="plugin-project-owner-reminder"`；同一段 id 基底为 `plugin-project-owner-busy:<hash(sessionId:busySince)>`，同段后续提醒依次追加 `:<seq>`（`seq` 从 2 起）。只有 `delivered===true` 才 `markReminded`：`nudgeSeq++`、`lastRemindedBusyMs=当时 streakMs`、`nudgesToday++`；失败不计数，下一 tick 用同一 id 重试（文案按当前时长重算）。
 - **只有确认 `idle` 才结束本段**：`idle` 清空 `busySince/streakMs/nudgeSeq/lastRemindedBusyMs`，允许新段重新计时并从首条 id 重新开始；当日累计保留。
 - **跨日不清段**：跨 Asia/Shanghai 自然日只清当日 `busyMsToday`/`nudgesToday`，保留连续忙碌段与提醒进度（`state/busySince/streakMs/nudgeSeq/lastRemindedBusyMs`）；跨午夜同一段继续按进度节奏提醒。
@@ -87,7 +87,7 @@
 
 - 触发保持为在岗 primary 根会话：30 分钟滚动窗口内 `bash`/`write`/`edit`/`apply_patch` ≥25 次且 0 次真实派工；`agent.inject` 静默注入、不改变权限/状态，60 分钟冷却。
 - 真实派工只认成功回执：`subagent`/`subagent_fork`，`cluster_task start` 带 `items`/`teamId`/`planId`，`cluster_task plan` 带 `teamId`；`next`/`complete`、普通单件 `start`、失败/拒绝回执都不算。
-- 文案与在岗提醒共用同一张强检查卡（拆解—构型—团队—复核），不再列「派工前少量取数/等待子任务返回/用户明确要求亲自处理/少量收尾」等例外；只写可核查事实、行动建议，不写「只提醒不拦截」「确定性提醒」「不加开关」等机制自述，也不复述内部计数/冷却/触发实现。
+- 文案与在岗提醒共用同一张强检查卡（先按执行成果边界判是否派工，再按拆解—构型—团队—复核）；只写可核查事实、行动建议，不写「只提醒不拦截」「确定性提醒」「不加开关」等机制自述，也不复述内部计数/冷却/触发实现。
 - 它不替代每 5 分钟在岗提醒；同样不拦截/暂停工具，没有「满 10 分钟就暂停/拦截」硬门。
 
 ## 维护与变更检查单

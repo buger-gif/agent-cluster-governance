@@ -28,7 +28,7 @@ test("管理基线第 10 条：临时放宽只作用当前任务/工作段，落
   assert.match(baselineRule, /不推成长期、不写 `AGENTS\.md`/);
 });
 
-test("管理基线第 10 条：到期或新口径恢复常法，旧口径不累加；低风险可逆直接推进但不新增亲办例外", () => {
+test("管理基线第 10 条：到期或新口径恢复常法，旧口径不累加；低风险可逆直接推进但执行边界不放宽", () => {
   assert.match(baselineRule, /任务终态、工作段结束、到期点或新口径覆盖即恢复常法/);
   assert.match(baselineRule, /旧口径不累加/);
   assert.match(baselineRule, /低风险可逆直接推进/);
@@ -36,8 +36,8 @@ test("管理基线第 10 条：到期或新口径恢复常法，旧口径不累�
   assert.match(baselineRule, /回执写范围/);
   assert.match(baselineRule, /不打断用户/);
   assert.match(baselineRule, /仍按第 2 条拆解派工/);
-  assert.match(baselineRule, /不新增亲办例外/);
-  assert.ok(PROJECT_OWNER_ROLE_READING_REQUIREMENT.includes("没有亲办例外"));
+  assert.match(baselineRule, /执行边界不放宽/);
+  assert.ok(PROJECT_OWNER_ROLE_READING_REQUIREMENT.includes("否且属于对话、负责人保留动作、一步轻量动作或无语义小修就直接做"));
 });
 
 test("管理基线第 10 条：高风险仍停下问，别问我不豁免 P0/真人关口，跳过复核不得绕过独立复核或标 verified", () => {

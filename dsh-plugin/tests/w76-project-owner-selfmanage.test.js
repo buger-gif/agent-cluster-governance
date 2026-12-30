@@ -26,8 +26,8 @@ function bundledStore() {
 }
 
 test("W76: SKILL 正文只写现行规则（无可见版本/日期/工单），内部 runtime 版本元数据仍同步", () => {
-  assert.equal(SKILL_VERSION, "44");
-  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "44");
+  assert.equal(SKILL_VERSION, "45");
+  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "45");
   assert.equal(parseSkillVersion(SKILL), null);
   assert.match(SKILL, /^# 集群治理 · 项目负责人手册$/m);
   assert.ok(!/\bW\d+\b|20\d{2}-\d{2}-\d{2}|(?<![A-Za-z0-9_-])v\d+(?:[–-]v?\d+)?(?![A-Za-z0-9_])/.test(SKILL), "SKILL 不得写工单号/日期/可见版本");
@@ -43,9 +43,11 @@ test("W76/0041: 默认 SKILL 收敛为 cluster_task 一页卡，不再承载 §0
   }
   assert.doesNotMatch(SKILL, /`config=single`|`mode=auto`/, "旧 schema 字段不得回灌");
   assert.match(SKILL, /`auto`（默认）/, "当前管理方式卡缺 auto（默认）");
-  for (const re of [/执行实体只有\s*`session`\s*和\s*`subagent`/, /owner 是角色.*不是某个 session/, /同一个 task id/, /简单且预计 5 分钟内能做完的活可自己直接做完/, /证据先行/, /独立复核由插件自动产生/, /没有独立复核回执与可回读证据，不得称已验收或已交付/, /真人授权、禁自签/, /停手写清断点/, /报错看回执 `code`[^\n]*`field=…`[^\n]*「下一步」[^\n]*改一次再试/, /价值观短句由插件按角色自动注入/, /不灌进本手册或工具 description/]) {
+  for (const re of [/执行实体只有\s*`session`\s*和\s*`subagent`/, /owner 是角色.*不是某个 session/, /同一个 task id/, /需独立交付\/复核或生产\/不可逆变更就拆解派工/, /证据先行/, /独立复核由插件自动产生/, /没有独立复核回执与可回读证据，不得称已验收或已交付/, /真人授权、禁自签/, /停手写清断点/, /报错看回执 `code`[^\n]*`field=…`[^\n]*「下一步」[^\n]*改一次再试/, /价值观短句由插件按角色自动注入/, /不灌进本手册或工具 description/]) {
     assert.match(SKILL, re, `默认 SKILL 缺少 0041 不变量：${re}`);
   }
+  assert.ok(!SKILL.includes("5 分钟内"), "SKILL 不得回灌 5 分钟亲办口径");
+  assert.ok(!SKILL.includes("收到在岗提醒或负责人自检先停手"), "SKILL 不得回灌无条件停手口径");
   assert.ok(!SKILL.includes("## 0.3 项目负责人自我管理"), "旧 §0.3 长课退出默认提示词");
   for (const old of ["任务规划先行", "自我调度", "价值观培训", "5–10 分钟"]) {
     assert.ok(!SKILL.includes(old), `旧自我管理/培训长课残留：${old}`);

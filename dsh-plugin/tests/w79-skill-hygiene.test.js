@@ -45,7 +45,7 @@ test("W79: 真实仓库技能卫生体检通过，CLI 输出体检表且 exit 0�
   const result = checkSkillHygiene(repoInput());
   assert.deepEqual(result.findings, [], JSON.stringify(result.findings));
   assert.equal(result.ok, true);
-  assert.equal(result.versions.skill, 44);
+  assert.equal(result.versions.skill, 45);
   assert.equal(result.versions.valuesCore, "6");
   assert.equal(result.versions.manuals.values, 10);
   assert.equal(result.versions.manuals.lead, 11);
@@ -61,7 +61,7 @@ test("W79: 真实仓库技能卫生体检通过，CLI 输出体检表且 exit 0�
   for (const [id, limit] of Object.entries(MANUAL_BYTES_LIMITS)) {
     assert.ok(result.sizes.manuals[id] <= limit, `${id}.md 超 ${limit} bytes`);
   }
-  const summaryLine = /^skill hygiene ok: skill v44, manuals .*SKILL \d+\/8700 bytes, baseline \d+\/900 chars$/;
+  const summaryLine = /^skill hygiene ok: skill v45, manuals .*SKILL \d+\/8700 bytes, baseline \d+\/900 chars$/;
   assert.match(result.summary, summaryLine);
   assert.ok(result.sizes.standingRulesPromptChars > 0 && result.sizes.standingRulesPromptChars <= STANDING_RULES_PROMPT_CHARS_LIMIT);
   // 真 CLI 也必须 exit 0 并输出同样形态的体检表（零依赖 / 不依赖 cwd）。
@@ -279,7 +279,7 @@ test("W79: cluster_task 一页卡的关键语义缺失/被否定会被抓", () =
     ["SEMANTIC_EXECUTION_ENTITIES", (s) => s.split("执行实体只有 `session` 和 `subagent`").join("执行实体只有 session 和 worker")],
     ["SEMANTIC_OWNER_IS_ROLE", (s) => s.split("owner 是角色，不是某个 session").join("owner session")],
     ["SEMANTIC_ATTEMPT_CONTINUES_SAME_TASK", (s) => s.split("换 attempt 或会话接续").join("换 attempt 或会话另建")],
-    ["SEMANTIC_SELF_SERVICE_UNDER_FIVE_MINUTES", (s) => s.split("可自己直接做完").join("必须派工")],
+    ["SEMANTIC_SELF_SERVICE_BY_DELIVERY", (s) => s.split("需独立交付/复核或生产/不可逆变更就拆解派工").join("所有工作都可自办")],
     ["SEMANTIC_INDEPENDENT_VERIFY_DEFAULT", (s) => s.split("独立复核由插件自动产生").join("独立复核由执行者自验").split("插件自动安排").join("执行者自验")],
     ["SEMANTIC_VERIFIER_DISTINCT_ENTITY", (s) => s.split("生产者与独立 verifier 必须是不同的执行实体").join("生产者可兼独立 verifier")],
     ["SEMANTIC_NO_ACCEPTANCE_WITHOUT_EVIDENCE", (s) => s.split("没有独立复核回执与可回读证据，不得称已验收或已交付").join("自报完成即可称已验收并交付")],
@@ -382,6 +382,11 @@ test("W79: 已修正的旧字段/旧口径回流到现行提示词面会被抓�
   bad.valuesRoleBlocks.projectOwner += "\n`deadlineAt` 写成 `maxWallMs`";
   let got = checkSkillHygiene(bad);
   assert.ok(codes(got).includes("STALE_BOUNDARY_MAXWALLMS"), `负责人上下文 maxWallMs 旧字段应被抓；实际 ${codes(got).join(",")}`);
+
+  bad = repoInput();
+  bad.skill += "\n简单且预计 5 分钟内能做完的活可自己直接做完";
+  got = checkSkillHygiene(bad);
+  assert.ok(codes(got).includes("STALE_OWNER_FIVE_MINUTE_SELF_SERVICE"), `旧 5 分钟亲办口径回流应被抓；实际 ${codes(got).join(",")}`);
 
   bad = repoInput();
   bad.skill = bad.skill.replace("不猜不编造", "");

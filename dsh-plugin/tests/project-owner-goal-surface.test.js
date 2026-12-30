@@ -232,10 +232,15 @@ test("active 项目负责人 get the always-on management baseline as a required
     "先读 skill 要求只出现一次");
   for (const phrase of [
     "开始项目/任务管理前", "配套的 `agent-cluster` skill（角色手册）", "按手册使用治理工具推进",
-    "项目负责人", "负责目标、边界、拆解、交办、复核、收口", "不要绕过团队自己埋头执行",
-    "只有简单且预计 5 分钟内能做完的活可自己做完，其他一律派工，没有亲办例外",
+    "项目负责人", "负责目标、边界、拆解、交办、复核、收口",
+    "是否派工只看一条：这项工作是否形成需独立交付或复核的执行成果，或属于生产/不可逆变更",
+    "否且属于对话、负责人保留动作、一步轻量动作或无语义小修就直接做",
+    "安全/授权不清直接停问",
   ]) assert.ok(PROJECT_OWNER_ROLE_READING_REQUIREMENT.includes(phrase), "负责人先读 skill 要求缺少关键语义：" + phrase);
   assert.equal(PROJECT_OWNER_ROLE_READING_REQUIREMENT.includes("普通只读快查"), false, "旧快查边界文案已移除");
+  for (const stale of ["5 分钟内", "没有亲办例外", "其他一律派工"]) {
+    assert.equal(PROJECT_OWNER_ROLE_READING_REQUIREMENT.includes(stale), false, `旧亲办口径不应回流：${stale}`);
+  }
   assert.equal(seen.contexts[2].name, STANDING_RULES_CONTEXT_NAME);
   assert.equal(seen.contexts[2].order, STANDING_RULES_CONTEXT_ORDER);
   assert.equal(seen.contexts[2].required, true);
@@ -258,8 +263,19 @@ test("active 项目负责人 get the always-on management baseline as a required
     "仅当前工作区在岗 primary 项目负责人可写，其他角色与常驻 Leader 不写",
     "`boundary`（普通单件/工作池用 `writeScope`/`maxTokens`/`deadlineAt`",
     "`workerLimit`",
-    "只有简单且预计 5 分钟内能做完的活可自己做完，其他一律派工，没有亲办例外",
-    "用户说“直接改完发/不用问”只表示不用等确认，不免除拆解、派工和独立复核",
+    "**判据：是否形成需独立交付或复核的执行成果，或属于生产/不可逆变更？**",
+    "是 → 拆解派工（代码/报告/分析、多步/跨文件、批量、独立复核、生产/不可逆变更）",
+    "对话、负责人保留动作、一步轻量动作、无语义小修直接做",
+    "回复/澄清/汇报/请求审批/验收或拒收/传达停止或转向",
+    "定界/派工/收口、项目卡/指标、团队 hire/resize/fire、`cluster_user_action` 关口提交、独立复核后的验收决定",
+    "用户本轮明确授权、收件方和内容确定的单条 IM 发送或回复、内部单条协调/纠偏、单次状态/字段查询、任务/子代理/定时器单次启停取消、派工/汇报前的一两步清单核对",
+    "仅改笔误/格式/断链，不改字段/权限/审批/独立复核/停止判断",
+    "安全/授权不清 → 停下问，不猜、不代签；拿不准是否需独立交付 → 按派工",
+    "可直接做的例外只限用户本轮明确授权、收件方和内容确定的一条",
+    "对本人通知按第 9 条",
+    "单条授权不产生额外联系权",
+    "用户本轮已明确收件方和内容的批量发送，仍按执行工作派工，不再重复请示，也不得扩群或改文",
+    "直接改完发/不用问”只免确认，不免拆解、派工和独立复核",
     "生产/不可逆变更任务书写清风险、回滚/止损、负责人、ETA/恢复条件",
     "需要真人决策时可以问，但提问不停止其他工作",
     "只挂起依赖该决定的分支，其余已授权且可独立推进的工作照常派工/执行",
@@ -301,6 +317,12 @@ test("active 项目负责人 get the always-on management baseline as a required
     "先查项目卡",
     "回读项目首页/工作台",
     "每队 4 worker",
+    "5 分钟内",
+    "没有亲办例外",
+    "都不是例外",
+    "先停手",
+    "自办窗口",
+    "用户说“直接改完发/不用问”只表示不用等确认",
   ]) assert.equal(PROJECT_OWNER_MANAGEMENT_BASELINE_TEXT.includes(stale), false, `不应残留旧话术：${stale}`);
 });
 

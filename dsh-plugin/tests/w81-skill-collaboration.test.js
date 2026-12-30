@@ -40,11 +40,11 @@ test("W81-A: 提示词不带版本噪声，体检绿且 SKILL 守 8700 紧预算
   const result = checkSkillHygiene(input);
   assert.deepEqual(result.findings, [], JSON.stringify(result.findings));
   assert.equal(result.ok, true);
-  assert.equal(result.versions.skill, 44);
+  assert.equal(result.versions.skill, 45);
   assert.equal(result.versions.manuals.lead, 11);
   assert.equal(result.versions.manuals.values, 10);
-  assert.equal(SKILL_VERSION, "44");
-  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "44");
+  assert.equal(SKILL_VERSION, "45");
+  assert.equal(RUNTIME_CAPABILITIES.skillVersion, "45");
   assert.match(SKILL, /^# 集群治理 · 项目负责人手册$/m);
   assert.match(LEAD, /^<!-- manual: id=lead role=lead version=11 -->$/m);
   assert.match(VALUES, /^<!-- manual: id=values role=values version=10 -->$/m);
@@ -84,9 +84,12 @@ test("W81-A/0041: 默认 SKILL 只留 cluster_task 一页卡，协作边界收�
     /沉默、未回应不等于同意/,
     /仅在这些理由停手/,
     /停手写清断点[^\n]*残留[^\n]*下一动作[^\n]*负责人[^\n]*恢复条件/,
-    /简单且预计 5 分钟内能做完的活可自己直接做完/,
-    /收到在岗提醒或负责人自检先停手/,
+    /需独立交付\/复核或生产\/不可逆变更就拆解派工/,
+    /对话、负责人职责、一步动作、无语义小修直接做/,
+    /提醒限执行层自办/,
   ]) assert.match(entry, re, `默认 SKILL 任务卡缺 0041 不变量：${re}`);
+  assert.ok(!SKILL.includes("5 分钟内"), "SKILL 不得回灌 5 分钟亲办口径");
+  assert.ok(!SKILL.includes("收到在岗提醒或负责人自检先停手"), "SKILL 不得回灌无条件停手口径");
 
   for (const term of ["officer", "exploit", "confirmed exploited", "内部长跑项目", "内部总表项目", "内部长跑", "审计域", "网关路由", "鉴权", "直连入口"]) {
     assert.ok(!SKILL.includes(term), `SKILL 不应含域专属词：${term}`);

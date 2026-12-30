@@ -94,10 +94,17 @@ test("occupancy：连续忙碌满 5 分钟首条提醒，之后每 5 分钟重�
   assert.match(first.text, /plan→start\(planId\)/);
   assert.match(first.text, /subagent\/subagent_fork/);
   assert.match(first.text, /即使已有 subagent 或常驻团队/);
-  assert.match(first.text, /都不是例外/);
+  assert.match(first.text, /需独立交付或复核的执行成果，或属于生产\/不可逆变更/);
+  assert.match(first.text, /对话、负责人保留动作、一步轻量动作、无语义小修直接做/);
+  assert.match(first.text, /安全\/授权不清停下问/);
+  assert.match(first.text, /单条例外只限用户本轮明确授权/);
+  assert.match(first.text, /对本人通知按第 9 条/);
+  assert.match(first.text, /已明确收件方和内容的批量发送仍按交付派工、不再重复请示，不得扩群或改文/);
+  assert.match(first.text, /直接改完发\/不用问”只免确认/);
   assert.match(first.text, /reference\/agent-scheduling\.md/);
   assert.match(first.text, /reference\/mapreduce\.md/);
   assert.doesNotMatch(first.text, /用户明确要求你亲自处理|派工前少量取数|等待子任务返回|若正在亲自做多轮批量工作/);
+  assert.doesNotMatch(first.text, /5 分钟内|都不是例外|自办窗口|先停手/);
 
   // 投递失败/未确认：下一轮同一提醒 id，分钟数随连续忙碌更新。
   const retry = tracker.applySample(T0 + 5.5 * MIN, [id], { [id]: true });

@@ -721,6 +721,11 @@ export function checkSkillHygiene(input = {}) {
   // 已修正的旧口径/旧字段不得回流到任何现行提示词面（不扫非默认参考归档）。
   const stalePromptRules = [
     {
+      code: "STALE_OWNER_FIVE_MINUTE_SELF_SERVICE",
+      re: /简单且预计 5 分钟内能做完的活可自己直接做完|收到在岗提醒或负责人自检先停手|没有亲办例外|自办窗口已用完|都不是例外/,
+      message: "项目负责人不得回到“5 分钟亲办/无例外/收到提醒先停手”旧口径；按执行成果边界与一步动作范围判断",
+    },
+    {
       code: "STALE_BOUNDARY_MAXWALLMS",
       re: /\bmaxWallMs\b/,
       message: "公开交办边界用 writeScope/maxTokens/deadlineAt；不得把内部预算名 maxWallMs 写成公开字段",
@@ -1093,7 +1098,7 @@ export function checkSkillHygiene(input = {}) {
     { code: "SEMANTIC_EXECUTION_ENTITIES", re: /执行实体只有\s*`session`\s*和\s*`subagent`/, message: "SKILL 现行正文缺执行实体只有 session 和 subagent" },
     { code: "SEMANTIC_OWNER_IS_ROLE", re: /owner 是角色，不是某个 session/, message: "SKILL 现行正文须写明 owner 是角色不是某个 session/attempt" },
     { code: "SEMANTIC_ATTEMPT_CONTINUES_SAME_TASK", re: /(?:换 attempt 或会话|新 attempt\/session)[^\n]{0,10}接续同一(?:个)? task id/, message: "SKILL 现行正文缺「换 attempt/会话接续同一个 task id」" },
-    { code: "SEMANTIC_SELF_SERVICE_UNDER_FIVE_MINUTES", re: /简单且预计 5 分钟内能做完的活可自己直接做完/, message: "SKILL 现行正文缺「简单且预计 5 分钟内能做完的活可自己直接做完」" },
+    { code: "SEMANTIC_SELF_SERVICE_BY_DELIVERY", re: /需独立交付\/复核或生产\/不可逆变更就拆解派工/, message: "SKILL 现行正文缺「需独立交付/复核或生产/不可逆变更才拆解派工」的执行边界" },
     { code: "SEMANTIC_INDEPENDENT_VERIFY_DEFAULT", re: /独立复核由插件自动产生|插件自动安排[^\n]{0,30}独立 verifier/, message: "SKILL 现行正文缺独立复核由插件自动产生（不可跳过/改成自验）" },
     { code: "SEMANTIC_VERIFIER_DISTINCT_ENTITY", re: /生产者与独立 verifier 必须是不同的执行实体/, message: "SKILL 现行正文须写明生产者与独立 verifier 是不同执行实体" },
     { code: "SEMANTIC_NO_ACCEPTANCE_WITHOUT_EVIDENCE", re: /没有独立复核回执与可回读证据，不得称已验收或已交付/, message: "SKILL 现行正文缺「没有独立复核回执与可回读证据，不得称已验收或已交付」" },

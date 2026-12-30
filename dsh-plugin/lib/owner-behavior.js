@@ -92,7 +92,7 @@ function maybeInjectOwnerReminders(engine, tr, sessionId, nowMs) {
   if (execCount >= EXEC_MIN && delegateCount === 0 && (nowMs - tr.lastExecRemindAt) >= EXEC_CD) {
     const mins = Math.max(1, Math.round((nowMs - tr.execEvents[0].at) / 60000));
     const ok = engine._injectOwnerSoftReminder(sessionId, `exec-drift-${sessionId}`,
-      `【负责人提醒】最近约 ${mins} 分钟，你在本会话直接执行了 ${execCount} 次命令或文件修改，期间没有成功派工或派子代理。先停手，不要继续自己直接读写执行。\n${ownerDispatchCheckText()}`,
+      `【负责人提醒】最近约 ${mins} 分钟，你在本会话直接执行了 ${execCount} 次命令或文件修改，期间没有成功派工或派子代理。请按判据核对：其中若有需独立交付或复核的执行工作，或生产/不可逆变更，停下自办、按检查卡派工；若只是对话、负责人职责、一步轻量动作或无语义小修，继续；安全/授权不清停问。\n${ownerDispatchCheckText()}`,
       "plugin-owner-exec-drift");
     if (ok) { tr.lastExecRemindAt = nowMs; reminders += 1; }
   }
